@@ -1,0 +1,23 @@
+# Local production-like run: the same image as Helm (web app + core API on one origin).
+#
+#   docker compose up --build            http://localhost:4000  (app, /vocab, /auth, /github)
+#
+# Settings come from backend/core/.env (secrets included — git-ignored). For development with hot reload,
+# run app/ and backend/core/ with npm instead (README.md). Login uses the external NOMAD Keycloak
+# (backend/iam/README.md); there is no local Keycloak.
+services:
+  fairtaxonomy:
+    build: .
+    ports:
+      - "4000:4000"
+    env_file: backend/core/.env
+    environment:
+      NODE_ENV: production
+      STATIC_DIR: /app/public
+      PUBLIC_URL: http://localhost:4000
+      FRONTEND_ORIGINS: http://localhost:4000
+      # The private key is not in the image: read from the mounted folder (or set GITHUB_APP_PRIVATE_KEY in .env)
+      GITHUB_APP_PRIVATE_KEY_FILE: /run/core/github-app.private-key.pem
+      VOCAB_HTML_URL: ""
+    volumes:
+      - ./backend/core:/run/core:ro

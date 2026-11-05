@@ -1,0 +1,19 @@
+FAIRTaxonomy {{ .Chart.AppVersion }} is deployed as {{ include "fairtaxonomy.fullname" . }}-app ({{ .Values.fairtaxonomy.replicaCount }} replica(s)).
+
+  App:         {{ include "fairtaxonomy.publicUrl" . }}/
+  Vocabulary:  {{ include "fairtaxonomy.publicUrl" . }}/vocab   (HTML; .ttl .jsonld .nt .owl)
+  Health:      {{ include "fairtaxonomy.publicUrl" . }}/health
+
+Register these callback URLs:
+  GitHub App:      {{ include "fairtaxonomy.publicUrl" . }}/auth/github/callback
+  NOMAD Keycloak:  {{ include "fairtaxonomy.publicUrl" . }}/auth/keycloak/callback
+  Helmholtz ID:    {{ include "fairtaxonomy.publicUrl" . }}/auth/helmholtz/callback
+{{- if not .Values.fairtaxonomy.ingress.enabled }}
+
+No ingress:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "fairtaxonomy.fullname" . }}-app 4000:{{ .Values.fairtaxonomy.service.port }}
+{{- end }}
+{{- if .Values.fairtaxonomy.tests.enabled }}
+
+Smoke test:  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+{{- end }}

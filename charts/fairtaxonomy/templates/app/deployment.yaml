@@ -1,0 +1,101 @@
+{{- if .Values.fairtaxonomy.enabled -}}
+{{- $root := . -}}
+{{- $values := .Values.fairtaxonomy -}}
+{{- $secretEnv := include "fairtaxonomy.secretEnv" . | fromYaml -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fairtaxonomy.fullname" . }}-app
+  labels:
+    {{- include "fairtaxonomy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  {{- if not $values.autoscaling.enabled }}
+  replicas: {{ $values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "fairtaxonomy.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      annotations:
+        # Roll the pods when configuration or secrets change
+        checksum/config: {{ include (print $.Template.BasePath "/app/configmap.yaml") . | sha256sum | trunc 16 | quote }}
+        checksum/secrets: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum | trunc 16 | quote }}
+        {{- with $values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "fairtaxonomy.labels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+        {{- with $values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with $values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fairtaxonomy.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml $values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: app
+          image: "{{ $values.image.repository }}:{{ $values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ $values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 4000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "fairtaxonomy.fullname" . }}-configmap
+          env:
+            {{- range $name, $entry := $values.secrets }}
+            {{- if include "fairtaxonomy.secretProvided" (dict "root" $root "name" $name) }}
+            - name: {{ index $secretEnv $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fairtaxonomy.secretName" (dict "root" $root "name" $name) }}
+                  key: {{ $entry.key }}
+            {{- end }}
+            {{- end }}
+            {{- range $key, $value := $values.extraEnv }}
+            - name: {{ $key }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            {{- toYaml $values.startupProbe | nindent 12 }}
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            {{- toYaml $values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            {{- toYaml $values.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            # read-only root file system: a writable /tmp only
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with $values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

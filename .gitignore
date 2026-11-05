@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+*.log
+.DS_Store
+
+# local env files (never commit secrets)
+.env
+.env.local
+.env.*.local
+*.pem

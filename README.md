@@ -1,93 +1,133 @@
-# FAIRmat-Taxonomy
+# FAIRTaxonomy
 
-
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+An OWL/Turtle viewer (and, later, editor) for FAIRmat ontologies, inspired by pyLODE and WebProtégé.
+The ontology, `main.ttl`, lives at the root of this repository; the app reads it straight from GitHub.
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.mpcdf.mpg.de/nomad-lab/FAIRmat-Taxonomy.git
-git branch -M main
-git push -uf origin main
+main.ttl                 the ontology (replace with yours; samples/example-main.ttl is the showcase it starts from)
+app/                     React app (built into the image, served by core)
+backend/core/            Express API: login, GitHub proxy (user tokens stay server-side), /vocab
+backend/iam/             notes for the external NOMAD Keycloak (no own Keycloak)
+Dockerfile               one image: built app + core                     → GitLab Container Registry
+charts/fairtaxonomy/     Helm chart for that image, NOMAD-style (values, custom-values/, tests)
+helpers/                 kind / minikube setup, diagnostics (as nomad-helm-charts)
+.gitlab-ci.yml           CI on MPCDF GitLab: tests, chart lint, image, chart release (as nomad-FAIR)
+ci/                      chart-testing and yamllint configuration
+compose.yaml             the image locally (`docker compose up --build`)
+samples/                 example ontology used by the tests
 ```
 
-## Integrate with your tools
+## How it fits together
 
-* [Set up project integrations](https://gitlab.mpcdf.mpg.de/nomad-lab/FAIRmat-Taxonomy/-/settings/integrations)
+| Login | Who does what | GitHub calls go to |
+| --- | --- | --- |
+| none (public, unprotected branch) | app reads `main.ttl` from raw.githubusercontent.com | — (read-only, no comments) |
+| **GitHub** | core swaps the OAuth code for the user's GitHub token and keeps it sealed in the session token | `core/github/...`, with the user's own token (the browser never sees it) |
+| **NOMAD** (external Keycloak) | core runs OIDC, issues a session token | `core/github/...`, by the GitHub App on behalf of the user |
+| **University** (Helmholtz ID) | as NOMAD | as above |
 
-## Collaborate with your team
+The app sends the same GitHub request (path + JSON) for every user. In production, app and core are one image on one
+domain (core serves the built app); in development the Vite dev server talks to core through `VITE_API_BASE_URL`.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Configuration: one source of truth
 
-## Test and Deploy
+| Where | Local development | Production |
+| --- | --- | --- |
+| app | `app/.env.local` (public `VITE_*` values only) | runtime: `fairtaxonomy.config.app` → injected as `window.__FAIRTAXONOMY__` |
+| core | `backend/core/.env` | `fairtaxonomy.config` (ConfigMap) + `fairtaxonomy.secrets` (Secrets) of the Helm chart |
 
-Use the built-in continuous integration in GitLab.
+Locally, owner / repo default to the git remote `origin` (the repository holding `main.ttl`), for both the app and the
+core proxy allow-list. Secrets never go into the repository or into `VITE_*` variables.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+**Secure by default:** production core refuses to start without a ≥ 32-character `SESSION_SECRET` (the chart generates
+and keeps one); GitHub user tokens never reach the browser; the image holds no configuration; the pod runs non-root with
+a read-only root file system.
 
-***
+---
 
-# Editing this README
+## Run locally
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+**Prerequisites:** Node.js 22+, a GitHub account. Ports: app `5173`, core `4000`. Docker only for the image test.
 
-## Suggestions for a good README
+### 1. NOMAD Keycloak — email / institutional login (optional)
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+There is no local Keycloak. Ask the NOMAD Keycloak admins for a confidential client with redirect URI
+`http://localhost:4000/auth/keycloak/callback` and put its ID and secret into `backend/core/.env`
+(`OIDC_KEYCLOAK_*`; details in [backend/iam/README.md](backend/iam/README.md)). Until then this login stays off.
 
-## Name
-Choose a self-explaining name for your project.
+### 2. GitHub App — GitHub login + proxy
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+| Setting | Value |
+| --- | --- |
+| Callback URL | `http://localhost:4000/auth/github/callback` (add `<public URL>/auth/github/callback` for each deployment) |
+| Expire user authorization tokens | ✅ |
+| Webhook → Active | ❌ |
+| Repository permissions | Contents: Read · Issues: Read & write · Metadata: Read |
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Then: copy the **Client ID**, generate a **client secret**, note the **App ID**, **generate a private key** (save as
+`backend/core/github-app.private-key.pem`, git-ignored) and **install the app** on this repository.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### 3. Helmholtz ID — university login (optional)
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Register an OIDC client at https://login.helmholtz.de/oauthhome (test instance: https://login-dev.helmholtz.de),
+redirect URI `http://localhost:4000/auth/helmholtz/callback`, scopes `openid profile email`.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### 4. Core API
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+cd backend/core
+cp .env.example .env      # fill SESSION_SECRET, GITHUB_*, OIDC_KEYCLOAK_* (NOMAD issuer is preset)
+npm install
+npm run dev               # http://localhost:4000
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### 5. App
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```bash
+cd app
+cp .env.example .env.local   # owner/repo come from git; set VITE_API_BASE_URL if not localhost:4000
+npm install
+npm run dev                  # http://localhost:5173
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+### Branch in the URL
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+The selected branch is kept in the URL as `?branch=<name>` (e.g. `/doc?branch=dev&node=…`), so a reload or a shared
+link opens the same branch. Without it, the default branch (`VITE_GH_BRANCH`) is used.
 
-## License
-For open source projects, say how it is licensed.
+### Same image as production (Docker or a local cluster)
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+docker compose up --build      # http://localhost:4000 — app, /vocab, /auth, /github on one origin
+./helpers/kind-setup.sh        # the Helm chart on Kind: http://localhost/ (see charts/fairtaxonomy/custom-values/README.md)
+```
+
+### Tests
+
+```bash
+cd backend/core && npm test     # login flows, proxy, config safety (simulated GitHub / OIDC)
+cd app && npm test              # RDF parsing, materialization, axioms, overview, access, Redux, API routing
+```
+
+---
+
+## Production
+
+Kubernetes at MPCDF, deployed with the Helm chart — the same layout and tooling as NOMAD's
+[nomad-helm-charts](https://github.com/FAIRmat-NFDI/nomad-helm-charts). **Install, values, secrets, w3id redirects and
+testing: [charts/fairtaxonomy/README.md](charts/fairtaxonomy/README.md).**
+
+The repository lives on **MPCDF GitLab**; `.gitlab-ci.yml` (same conventions as nomad-FAIR's) runs:
+
+| Stage | Job | When | Does |
+| --- | --- | --- | --- |
+| test | `app`, `core` | changes in `app/` / `backend/core/` | lint, tests, build |
+| test | `chart` | changes in `charts/`, `ci/` | `ct lint` (version bump required towards the default branch), render every custom-values file |
+| build | `image` | default branch, tags `v*`, merge requests (build only) | image → **Deploy → Container Registry** (`<branch>`, `sha-…`; tag `v1.2.3` → `1.2.3`) |
+| release | `release chart` | tags `v*` (manual on the default branch) | chart → **Deploy → Package Registry** (Helm channel `stable`) |
+
+The ontology itself and the comment issues stay on GitHub (`FAIRmat-NFDI/fairmat-taxonomy-v2`, reached through the GitHub
+App); `/vocab` publishes its `develop` branch.
+ 

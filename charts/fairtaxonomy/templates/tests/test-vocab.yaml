@@ -1,0 +1,47 @@
+{{- if and .Values.fairtaxonomy.enabled .Values.fairtaxonomy.tests.enabled -}}
+{{- $tests := .Values.fairtaxonomy.tests -}}
+{{- $base := printf "http://%s-app:%v" (include "fairtaxonomy.fullname" .) .Values.fairtaxonomy.service.port -}}
+# `helm test <release>`: the services work together, beyond pods being Ready —
+# health, the vocabulary is loaded and served in every format, the login providers answer.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "fairtaxonomy.fullname" . }}-test
+  labels:
+    {{- include "fairtaxonomy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: test
+      image: "{{ $tests.image.repository }}:{{ $tests.image.tag }}"
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      command: [sh, -ec]
+      args:
+        - |
+          check() { echo "→ $1"; shift; curl -fsS --retry 5 --retry-connrefused --max-time 20 "$@" > /dev/null; }
+          check "health"             {{ $base }}/health
+          check "vocabulary loaded"  {{ $base }}/vocab/_status
+          curl -fsS {{ $base }}/vocab/_status | grep -q '"ready":true'
+          check "whole: Turtle"      -H 'Accept: text/turtle' {{ $base }}/vocab
+          check "whole: RDF/XML"     {{ $base }}/vocab.owl
+          {{- with $tests.term }}
+          check "term: Turtle"       -H 'Accept: text/turtle' {{ $base }}/vocab/{{ . }}
+          check "term: JSON-LD"      {{ $base }}/vocab/{{ . }}.jsonld
+          check "term: HTML"         -H 'Accept: text/html' {{ $base }}/vocab/{{ . }}
+          {{- end }}
+          check "login providers"    {{ $base }}/auth/providers
+          echo "all checks passed"
+{{- end }}

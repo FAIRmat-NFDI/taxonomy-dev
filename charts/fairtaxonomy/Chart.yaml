@@ -1,0 +1,15 @@
+apiVersion: v2
+name: fairtaxonomy
+description: Helm chart for deploying FAIRTaxonomy — the ontology playground (viewer, graph, GitHub issues) and the published vocabulary (/vocab), web app and API in one image
+type: application
+
+# This is the chart version. This version number should be incremented each time you make changes
+# to the chart and its templates, including the app version.
+# Versions are expected to follow Semantic Versioning (https://semver.org/)
+version: 0.2.0
+
+# FAIRTaxonomy application version being deployed (image tag)
+appVersion: "0.2.0"
+
+keywords: [ontology, owl, turtle, vocabulary, fairmat, nomad]
+home: https://github.com/FAIRmat-NFDI/fairmat-taxonomy-v2

@@ -1,0 +1,9 @@
+# NOMAD's test Keycloak realm (as nomad-helm-charts: "fairdi_nomad_test for test/dev").
+# Ask the NOMAD admins for a confidential client there first (backend/iam/README.md).
+fairtaxonomy:
+  config:
+    auth:
+      keycloak:
+        label: NOMAD (test)
+        realm_name: fairdi_nomad_test
+        client_id: fairtaxonomy

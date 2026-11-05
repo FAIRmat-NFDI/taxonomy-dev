@@ -1,0 +1,16 @@
+# Local cluster (Minikube): image built inside Minikube by ./helpers/minikube-setup.sh, served at http://fairtaxonomy.local
+# (add "$(minikube ip) fairtaxonomy.local" to /etc/hosts)
+fairtaxonomy:
+  replicaCount: 1
+  image:
+    repository: fairtaxonomy
+    tag: dev
+    pullPolicy: Never
+  config:
+    services:
+      api_host: fairtaxonomy.local
+      https: false
+  ingress:
+    enabled: true
+  tests:
+    enabled: true

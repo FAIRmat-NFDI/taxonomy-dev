@@ -1,0 +1,61 @@
+{{- if .Values.fairtaxonomy.enabled -}}
+{{- $config := .Values.fairtaxonomy.config -}}
+{{- $auth := $config.auth -}}
+{{- $app := $config.app -}}
+{{- $vocab := $config.vocab -}}
+{{- if not $config.services.api_host }}
+{{- fail "fairtaxonomy.config.services.api_host is required" }}
+{{- end }}
+# Environment of the app container (public settings only; secrets come from the Secrets).
+# Same names as backend/core/.env.example.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fairtaxonomy.fullname" . }}-configmap
+  labels:
+    {{- include "fairtaxonomy.labels" . | nindent 4 }}
+data:
+  NODE_ENV: "production"
+  PORT: "4000"
+  STATIC_DIR: "/app/public"
+  PUBLIC_URL: {{ include "fairtaxonomy.publicUrl" . | quote }}
+  FRONTEND_ORIGINS: {{ join "," $config.services.frontend_origins | quote }}
+  SESSION_TTL_SECONDS: {{ $config.services.session_ttl_seconds | toString | quote }}
+  # GitHub App
+  GITHUB_API_URL: {{ $config.github.api_url | quote }}
+  GITHUB_WEB_URL: {{ $config.github.web_url | quote }}
+  GITHUB_CLIENT_ID: {{ $config.github.client_id | quote }}
+  GITHUB_APP_ID: {{ $config.github.app_id | toString | quote }}
+  GITHUB_PROXY_REPOS: {{ join "," $config.github.proxy_repos | quote }}
+  # OpenID Connect
+  OIDC_PROVIDERS: {{ join "," $auth.providers | default "off" | quote }}
+  OIDC_KEYCLOAK_LABEL: {{ $auth.keycloak.label | quote }}
+  {{- if and $auth.keycloak.server_url $auth.keycloak.realm_name }}
+  OIDC_KEYCLOAK_ISSUER: {{ printf "%s/realms/%s" (trimSuffix "/" $auth.keycloak.server_url) $auth.keycloak.realm_name | quote }}
+  {{- end }}
+  OIDC_KEYCLOAK_CLIENT_ID: {{ $auth.keycloak.client_id | quote }}
+  OIDC_KEYCLOAK_SCOPES: {{ $auth.keycloak.scopes | quote }}
+  OIDC_KEYCLOAK_BUTTON: {{ $auth.keycloak.button | toString | quote }}
+  OIDC_HELMHOLTZ_LABEL: {{ $auth.helmholtz.label | quote }}
+  OIDC_HELMHOLTZ_ISSUER: {{ $auth.helmholtz.issuer | quote }}
+  OIDC_HELMHOLTZ_CLIENT_ID: {{ $auth.helmholtz.client_id | quote }}
+  OIDC_HELMHOLTZ_SCOPES: {{ $auth.helmholtz.scopes | quote }}
+  PASSWORD_PROVIDER: {{ $auth.password_provider | toString | quote }}
+  REGISTRATION_PROVIDER: {{ $auth.registration_provider | toString | quote }}
+  REGISTRATION_RATE_LIMIT: {{ $auth.registration_rate_limit | toString | quote }}
+  # Web app (public; sent to the browser as window.__FAIRTAXONOMY__)
+  VITE_GH_OWNER: {{ $app.owner | quote }}
+  VITE_GH_REPO: {{ $app.repo | quote }}
+  VITE_GH_BRANCH: {{ $app.branch | quote }}
+  VITE_ONTOLOGY_PATH: {{ $app.path | quote }}
+  VITE_PROTECTED_BRANCHES_PUBLIC: {{ $app.protected_branches_public | toString | quote }}
+  VITE_GH_ISSUES_OWNER: {{ $app.issues_owner | quote }}
+  VITE_GH_ISSUES_REPO: {{ $app.issues_repo | quote }}
+  VITE_API_BASE_URL: "/"
+  # Published vocabulary
+  VOCAB_REPO: {{ $vocab.repo | default (printf "%s/%s" $app.owner $app.repo) | quote }}
+  VOCAB_REF: {{ $vocab.ref | quote }}
+  VOCAB_PATH: {{ $vocab.path | quote }}
+  VOCAB_BASE_IRI: {{ $vocab.base_iri | quote }}
+  VOCAB_REFRESH_SECONDS: {{ $vocab.refresh_seconds | toString | quote }}
+{{- end }}
