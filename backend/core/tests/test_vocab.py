@@ -93,7 +93,7 @@ def test_status(vocab_client):
 def test_one_url_machine_formats_by_accept_header(vocab_client):
     ttl = vocab_client.get("/vocab/Sample", headers={"accept": "text/turtle"})
     assert ttl.status_code == 200 and ttl.headers["content-type"].startswith("text/turtle")
-    assert ttl.headers["vary"] == "Accept" and ttl.headers["access-control-allow-origin"] == "*"
+    assert "Accept" in ttl.headers["vary"] and ttl.headers["access-control-allow-origin"] == "*"  # CORS may add "Origin"
     assert ttl.headers["content-location"].endswith("/vocab/Sample.ttl")
     assert "owl:Restriction" in ttl.text
     assert vocab_client.get("/vocab/Sample", headers={"accept": "application/ld+json"}).headers["content-type"].startswith("application/ld+json")

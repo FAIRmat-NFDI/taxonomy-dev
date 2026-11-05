@@ -64,6 +64,8 @@ backend:
   image: $PYTHON_IMAGE
   variables:
     PIP_CACHE_DIR: $CI_PROJECT_DIR/.pip
+    PIP_ROOT_USER_ACTION: ignore   # pip runs as root in the CI container (fine there)
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
   cache:
     key:
       files: [backend/core/requirements.txt]
