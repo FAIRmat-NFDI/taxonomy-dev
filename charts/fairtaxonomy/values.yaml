@@ -21,7 +21,7 @@ fairtaxonomy:
   replicaCount: 2
 
   image:
-    # This project's Container Registry on MPCDF GitLab (Deploy → Container Registry); replace with your project path
+    # This project's Container Registry on MPCDF GitLab (Deploy → Container Registry)
     repository: gitlab-registry.mpcdf.mpg.de/nomad-lab/fairmat-taxonomy
     # Defaults to the chart's appVersion
     tag: ""

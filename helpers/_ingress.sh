@@ -34,3 +34,27 @@ kind_load_image() {
     docker save "$image" | docker exec -i "$node" ctr --namespace=k8s.io images import --snapshotter=overlayfs -
   done
 }
+
+# Kind cluster with ports 80/443 of this machine mapped to the ingress controller.
+create_kind_cluster() {
+  local name="$1"
+  cat <<EOF_KIND | kind create cluster --name "$name" --config=-
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+- role: control-plane
+  kubeadmConfigPatches:
+  - |
+    kind: InitConfiguration
+    nodeRegistration:
+      kubeletExtraArgs:
+        node-labels: "ingress-ready=true"
+  extraPortMappings:
+  - containerPort: 80
+    hostPort: 80
+    protocol: TCP
+  - containerPort: 443
+    hostPort: 443
+    protocol: TCP
+EOF_KIND
+}

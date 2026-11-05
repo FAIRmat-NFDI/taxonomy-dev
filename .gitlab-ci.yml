@@ -1,17 +1,13 @@
 # FAIRTaxonomy CI on MPCDF GitLab (same conventions as nomad-FAIR's .gitlab-ci.yml).
 # Syntax reference: https://docs.gitlab.com/ci/yaml/
 #
-#   test      app (lint, tests, build), core (tests), Helm chart (ct lint + every custom-values file)
-#   build     the image (web app + core) → this project's Container Registry ($CI_REGISTRY_IMAGE)
-#   release   the Helm chart → this project's Helm package registry (channel "stable")
+#   test      on every push (any branch) and merge request: app (lint, tests, build), core (tests),
+#             Helm chart (ct lint + every custom-values file)
+#   build     only for a tag v<version>: the image → this project's Container Registry, tag <version>
+#   release   only for a tag v<version>: the Helm chart → this project's Helm package registry (channel "stable")
 #
-# Image tags:  <branch slug> and sha-<short sha> for the default branch; <version> for a tag v<version> (= chart appVersion).
+# Release = tag v<version>, where <version> is the chart's version and appVersion in Chart.yaml.
 # No secrets are needed: GitLab provides CI_REGISTRY_* and CI_JOB_TOKEN. Production secrets live in Kubernetes only.
-
-.anchors:
-  .manual-allow_failure: &manual-allow_failure
-    when: manual
-    allow_failure: true
 
 default:
   tags:
@@ -26,10 +22,13 @@ variables:
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # a branch with an open merge request already gets the merge request pipeline
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
   auto_cancel:
     on_new_commit: interruptible
 
@@ -58,9 +57,6 @@ app:
     - npm run lint
     - npm test
     - npm run build
-  rules:
-    - changes: [app/**/*, .gitlab-ci.yml]
-    - if: $CI_COMMIT_TAG
 
 core:
   stage: test
@@ -75,9 +71,6 @@ core:
     - cd backend/core
     - npm ci
     - npm test
-  rules:
-    - changes: [backend/core/**/*, samples/**/*, .gitlab-ci.yml]
-    - if: $CI_COMMIT_TAG
 
 chart:
   stage: test
@@ -104,12 +97,10 @@ chart:
         echo "== $f"; helm template t . -f "$f" > /dev/null
       done
       helm template t . -f custom-values/production.yaml -f custom-values/tls.yaml > /dev/null
-  rules:
-    - changes: [charts/**/*, ci/**/*, .gitlab-ci.yml]
-    - if: $CI_COMMIT_TAG
 
 # ── build ────────────────────────────────────────────────────────────────────
 
+# (not called "image": that is a reserved top-level keyword in GitLab CI)
 build image:
   stage: build
   image:
@@ -118,33 +109,22 @@ build image:
   before_script:
     - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
   script:
-    - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
-        DESTINATIONS="--destination ${CI_REGISTRY_IMAGE}:${CI_COMMIT_TAG#v}"
-      elif [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
-        DESTINATIONS="--no-push"
-      else
-        DESTINATIONS="--destination ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_SLUG} --destination ${CI_REGISTRY_IMAGE}:sha-${CI_COMMIT_SHORT_SHA}"
-      fi
     - /kaniko/executor
       --context "${CI_PROJECT_DIR}"
       --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
-      ${DESTINATIONS}
+      --destination "${CI_REGISTRY_IMAGE}:${CI_COMMIT_TAG#v}"
       --cache=true
       --cache-repo "${CI_REGISTRY_IMAGE}/cache"
       --label "org.opencontainers.image.source=${CI_PROJECT_URL}"
       --label "org.opencontainers.image.revision=${CI_COMMIT_SHA}"
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes: [app/**/*, backend/core/**/*, Dockerfile, .dockerignore]
 
 # ── release ──────────────────────────────────────────────────────────────────
 
 # Publishes the chart version in Chart.yaml to the project's Helm package registry:
 #   helm repo add fairtaxonomy ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/helm/stable
-# Automatic on a tag v<version> (Chart.yaml appVersion must equal <version>); manual on the default branch.
+# Only on a tag v<version> (Chart.yaml appVersion must equal <version>).
 release chart:
   stage: release
   image:
@@ -171,5 +151,3 @@ release chart:
     expire_in: 1 week
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      <<: *manual-allow_failure

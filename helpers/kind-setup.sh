@@ -45,25 +45,7 @@ kind delete cluster --name "$CLUSTER_NAME" 2>/dev/null || true
 
 echo ""
 echo "Step 2: Creating Kind cluster (ports 80/443 on this machine)..."
-cat <<EOF_KIND | kind create cluster --name "$CLUSTER_NAME" --config=-
-kind: Cluster
-apiVersion: kind.x-k8s.io/v1alpha4
-nodes:
-- role: control-plane
-  kubeadmConfigPatches:
-  - |
-    kind: InitConfiguration
-    nodeRegistration:
-      kubeletExtraArgs:
-        node-labels: "ingress-ready=true"
-  extraPortMappings:
-  - containerPort: 80
-    hostPort: 80
-    protocol: TCP
-  - containerPort: 443
-    hostPort: 443
-    protocol: TCP
-EOF_KIND
+create_kind_cluster "$CLUSTER_NAME"
 fi
 
 echo ""

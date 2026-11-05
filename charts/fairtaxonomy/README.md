@@ -179,12 +179,11 @@ RDF/XML, one term (`tests.term`) in Turtle, JSON-LD and HTML, and the login prov
 
 ## Releases (MPCDF GitLab CI, `.gitlab-ci.yml`)
 
-- **Image:** the `image` job (kaniko, as nomad-FAIR) pushes to the project's Container Registry: `:<branch>` and
-  `:sha-<short sha>` on the default branch, `:1.2.3` for a tag `v1.2.3`. Merge requests build without pushing.
-- **Chart:** bump `version` and `appVersion` (= image tag) in `Chart.yaml`. Merge requests run `ct lint` (version bump
-  required towards the default branch) and render every custom-values file (`chart` job). A tag `v1.2.3` builds image
-  `1.2.3` and publishes chart `1.2.3` (`release chart` job; it checks that `appVersion` matches the tag). It can also be
-  run by hand on the default branch.
+- Every push and merge request runs the tests and the chart checks (`ct lint`, every custom-values file); nothing is
+  built or published.
+- **A release is a tag `v1.2.3`** (= `version` and `appVersion` in `Chart.yaml`): the `build image` job (kaniko, as
+  nomad-FAIR) pushes image `1.2.3` to the Container Registry, then `release chart` publishes chart `1.2.3` (it checks
+  that `appVersion` matches the tag).
 
 ```bash
 # Chart.yaml: version: 0.3.0, appVersion: "0.3.0" → merge, then:

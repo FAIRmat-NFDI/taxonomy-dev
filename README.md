@@ -123,10 +123,13 @@ The repository lives on **MPCDF GitLab**; `.gitlab-ci.yml` (same conventions as 
 
 | Stage | Job | When | Does |
 | --- | --- | --- | --- |
-| test | `app`, `core` | changes in `app/` / `backend/core/` | lint, tests, build |
-| test | `chart` | changes in `charts/`, `ci/` | `ct lint` (version bump required towards the default branch), render every custom-values file |
-| build | `image` | default branch, tags `v*`, merge requests (build only) | image → **Deploy → Container Registry** (`<branch>`, `sha-…`; tag `v1.2.3` → `1.2.3`) |
-| release | `release chart` | tags `v*` (manual on the default branch) | chart → **Deploy → Package Registry** (Helm channel `stable`) |
+| test | `app`, `core` | every push (any branch), merge requests, tags | lint, tests, build |
+| test | `chart` | every push, merge requests, tags | `ct lint` (version bump required towards the default branch), render every custom-values file |
+| build | `build image` | **only tags `v1.2.3`** | image → **Deploy → Container Registry** (tag `1.2.3`) |
+| release | `release chart` | **only tags `v1.2.3`** | chart → **Deploy → Package Registry** (Helm channel `stable`) |
 
 The ontology itself and the comment issues stay on GitHub (`FAIRmat-NFDI/fairmat-taxonomy-v2`, reached through the GitHub
 App); `/vocab` publishes its `develop` branch.
+
+Editing `main.ttl` needs no deploy: the playground reads it from GitHub on load, and `/vocab` picks it up within a minute
+(conditional checks) or at once (webhook). The vocabulary's IRIs will get persistent w3id redirects to `/vocab`.

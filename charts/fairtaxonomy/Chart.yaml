@@ -6,10 +6,10 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.2.0
+version: 0.2.1
 
 # FAIRTaxonomy application version being deployed (image tag)
-appVersion: "0.2.0"
+appVersion: "0.2.1"
 
 keywords: [ontology, owl, turtle, vocabulary, fairmat, nomad]
 home: https://github.com/FAIRmat-NFDI/fairmat-taxonomy-v2
