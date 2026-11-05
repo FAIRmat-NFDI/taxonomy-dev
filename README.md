@@ -130,4 +130,3 @@ The repository lives on **MPCDF GitLab**; `.gitlab-ci.yml` (same conventions as 
 
 The ontology itself and the comment issues stay on GitHub (`FAIRmat-NFDI/fairmat-taxonomy-v2`, reached through the GitHub
 App); `/vocab` publishes its `develop` branch.
- 

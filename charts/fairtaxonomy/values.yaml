@@ -22,7 +22,7 @@ fairtaxonomy:
 
   image:
     # This project's Container Registry on MPCDF GitLab (Deploy → Container Registry); replace with your project path
-    repository: gitlab-registry.mpcdf.mpg.de/nomad-lab/fairtaxonomy
+    repository: gitlab-registry.mpcdf.mpg.de/nomad-lab/fairmat-taxonomy
     # Defaults to the chart's appVersion
     tag: ""
     pullPolicy: IfNotPresent
