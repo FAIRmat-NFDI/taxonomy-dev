@@ -1,7 +1,0 @@
-fastapi>=0.162,<1
-uvicorn[standard]>=0.53,<1
-httpx>=0.28,<1
-pyjwt[crypto]>=2.14,<3
-cryptography>=50
-rdflib>=7.6,<8
-python-dotenv>=1.2,<2

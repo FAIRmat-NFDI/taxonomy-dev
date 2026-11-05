@@ -11,17 +11,18 @@ app/
 ├── vocab.py     published vocabulary: load, reload, axioms per term, Turtle / JSON-LD / N-Triples / RDF/XML (rdflib)
 └── shell.py     the web app's index.html with the runtime config
 tests/           pytest against a simulated GitHub
+pyproject.toml   dependencies (uv); uv.lock pins them
 ```
 
-## Run
+## Run (uv)
 
 ```bash
 cd backend/core
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
-cp .env.example .env          # fill SESSION_SECRET, GITHUB_* (first time)
-uvicorn app.main:create_app --factory --reload --port 4000    # http://localhost:4000
-pytest                        # tests
+uv sync                       # creates .venv from uv.lock (Python 3.12, see .python-version)
+cp .env.example .env          # first time: fill SESSION_SECRET, GITHUB_*
+uv run uvicorn app.main:create_app --factory --reload --port 4000    # http://localhost:4000
+uv run pytest                 # tests
+uv add <package>              # new dependency (updates pyproject.toml + uv.lock)
 ```
 
 ## API

@@ -31,7 +31,7 @@ values; the backend refuses to start in production without a ≥ 32-character `S
 
 ## Run locally (development)
 
-**Prerequisites:** Node.js 22+, Python 3.12+, a GitHub account.
+**Prerequisites:** Node.js 22+, [uv](https://docs.astral.sh/uv/) (installs Python 3.12 itself), a GitHub account.
 
 ### 1. GitHub App (GitHub login + proxy)
 
@@ -51,10 +51,9 @@ Copy the **Client ID**, generate a **client secret**, note the **App ID**, gener
 
 ```bash
 cd backend/core
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
+uv sync                       # dependencies from uv.lock into .venv
 cp .env.example .env          # first time: fill SESSION_SECRET, GITHUB_*
-uvicorn app.main:create_app --factory --reload --port 4000    # http://localhost:4000
+uv run uvicorn app.main:create_app --factory --reload --port 4000    # http://localhost:4000
 ```
 
 ### 3. App
@@ -71,7 +70,7 @@ The selected branch stays in the URL (`/doc?branch=dev`), so a reload keeps it.
 ### Tests
 
 ```bash
-cd backend/core && pytest      # login, proxy, vocabulary (simulated GitHub)
+cd backend/core && uv run pytest   # login, proxy, vocabulary (simulated GitHub)
 cd app && npm test             # RDF parsing, axioms, views, API routing
 ```
 

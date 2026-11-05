@@ -16,7 +16,7 @@ default:
 
 variables:
   NODE_IMAGE: node:22-bookworm
-  PYTHON_IMAGE: python:3.12-slim
+  UV_IMAGE: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
   CHART_DIR: charts/fairtaxonomy
   HELM_CHANNEL: stable
 
@@ -61,19 +61,17 @@ app:
 
 backend:
   stage: test
-  image: $PYTHON_IMAGE
+  image: $UV_IMAGE
   variables:
-    PIP_CACHE_DIR: $CI_PROJECT_DIR/.pip
-    PIP_ROOT_USER_ACTION: ignore   # pip runs as root in the CI container (fine there)
-    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    UV_CACHE_DIR: $CI_PROJECT_DIR/.uv-cache
   cache:
     key:
-      files: [backend/core/requirements.txt]
-    paths: [.pip/]
+      files: [backend/core/uv.lock]
+    paths: [.uv-cache/]
   script:
     - cd backend/core
-    - pip install -r requirements-dev.txt
-    - pytest
+    - uv sync --frozen
+    - uv run pytest
 
 chart:
   stage: test
