@@ -1,0 +1,167 @@
+# FAIRTaxonomy
+
+An OWL/Turtle viewer (and, later, editor) for FAIRmat ontologies, inspired by pyLODE and WebProtégé, plus the
+published vocabulary (`/vocab`: every term as a page for people and as Turtle / JSON-LD / N-Triples / RDF/XML).
+The ontology lives on GitHub (`FAIRmat-NFDI/fairmat-taxonomy-v2`); the app reads it from there.
+
+```
+app/                     React app (built into the image)
+backend/core/            FastAPI backend: GitHub login, GitHub proxy, /vocab, serves the built app
+backend/iam/             notes for NOMAD Keycloak login — not available yet
+Dockerfile               one image: built app + backend
+charts/fairtaxonomy/     Helm chart (values.yaml; custom-values/kind.yaml, production.yaml)
+helpers/                 local Kubernetes test scripts (Kind)
+.gitlab-ci.yml           CI on MPCDF GitLab: tests on every push; image + chart only for tags v*
+compose.yaml             the image locally (docker compose)
+samples/                 example ontology used by the tests
+```
+
+## How it works
+
+| Visitor | What happens |
+| --- | --- |
+| not signed in | the app reads `main.ttl` from GitHub (public, read-only) |
+| **signed in with GitHub** | the backend keeps the user's GitHub token (sealed in the session, never in the browser) and calls GitHub for comments / issues |
+| NOMAD Keycloak, Helmholtz ID | **not available yet** (settings commented out in `backend/core/.env.example`) |
+
+In production app and backend are one image on one domain. Secrets never go into the repository, the image or `VITE_*`
+values; the backend refuses to start in production without a ≥ 32-character `SESSION_SECRET`.
+
+---
+
+## Run locally (development)
+
+**Prerequisites:** Node.js 22+, Python 3.12+, a GitHub account.
+
+### 1. GitHub App (GitHub login + proxy)
+
+GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**:
+
+| Setting | Value |
+| --- | --- |
+| Callback URL | `http://localhost:4000/auth/github/callback` (add one per deployment: `<PUBLIC_URL>/auth/github/callback`) |
+| Expire user authorization tokens | ✅ |
+| Webhook → Active | ❌ |
+| Repository permissions | Contents: Read · Issues: Read & write · Metadata: Read |
+
+Copy the **Client ID**, generate a **client secret**, note the **App ID**, generate a **private key** (save as
+`backend/core/github-app.private-key.pem`, git-ignored) and **install the app** on the ontology repository.
+
+### 2. Backend
+
+```bash
+cd backend/core
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env          # first time: fill SESSION_SECRET, GITHUB_*
+uvicorn app.main:create_app --factory --reload --port 4000    # http://localhost:4000
+```
+
+### 3. App
+
+```bash
+cd app
+cp .env.example .env.local    # first time
+npm install
+npm run dev                   # http://localhost:5173
+```
+
+The selected branch stays in the URL (`/doc?branch=dev`), so a reload keeps it.
+
+### Tests
+
+```bash
+cd backend/core && pytest      # login, proxy, vocabulary (simulated GitHub)
+cd app && npm test             # RDF parsing, axioms, views, API routing
+```
+
+### The image (Docker)
+
+```bash
+docker compose up --build      # http://localhost:4000 (settings from backend/core/.env)
+```
+
+---
+
+## Helm: local testing (Kind)
+
+Needs Docker, `kind`, `kubectl`, `helm`; ports 80/443 free. Both scripts serve **http://localhost/**.
+
+| Script | What it does |
+| --- | --- |
+| `./helpers/kind-setup.sh` | creates a Kind cluster with Traefik, builds the image from your working copy, installs the chart, runs `helm test` |
+| `./helpers/kind-from-gitlab.sh` | installs the **published** chart + image from MPCDF GitLab into that cluster (fill in the constants at the top first; never commit them) |
+| `./helpers/check-status.sh` | pods, ingress, log, `/health`, `/vocab/_status`, login providers |
+
+```bash
+./helpers/kind-setup.sh                   # first run
+REUSE_CLUSTER=1 ./helpers/kind-setup.sh   # after code changes (keeps the cluster)
+./helpers/kind-from-gitlab.sh             # the published release
+kind delete cluster --name fairtaxonomy   # clean up
+```
+
+---
+
+## Production (MPCDF Kubernetes)
+
+MPCDF runs the cluster; we deliver the image and the chart from GitLab.
+
+| We (developers) | MPCDF |
+| --- | --- |
+| code, releases (tags), values file, GitHub App | cluster, namespace, Traefik ingress, DNS, TLS certificate |
+| hand over the secret values securely | create the Kubernetes Secrets, run `helm upgrade` |
+
+### Release (GitLab CI)
+
+| Job | When | Does |
+| --- | --- | --- |
+| `app`, `backend`, `chart` | every push, merge requests, tags | tests, `helm lint` |
+| `build image` | tags `v1.2.3` only | image → Deploy → Container Registry (`1.2.3`) |
+| `release chart` | tags `v1.2.3` only | chart → Deploy → Package Registry (Helm, channel `stable`) |
+
+```bash
+# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.3.0 → commit, push, then:
+git tag v0.3.0 && git push origin v0.3.0
+```
+
+### Install (MPCDF, once)
+
+```bash
+kubectl create namespace fairtaxonomy
+
+# pull access to the GitLab registry (deploy token: read_registry + read_package_registry)
+kubectl -n fairtaxonomy create secret docker-registry gitlab-registry \
+  --docker-server=gitlab-registry.mpcdf.mpg.de --docker-username=<token name> --docker-password=<token>
+
+# app secrets: one Secret, keys = env var names
+kubectl -n fairtaxonomy create secret generic fairtaxonomy-secrets \
+  --from-literal=SESSION_SECRET=$(openssl rand -hex 32) \
+  --from-literal=GITHUB_CLIENT_SECRET=<GitHub App client secret> \
+  --from-file=GITHUB_APP_PRIVATE_KEY=<github-app.private-key.pem> \
+  --from-literal=VOCAB_WEBHOOK_SECRET=$(openssl rand -hex 32)
+
+helm repo add fairtaxonomy https://gitlab.mpcdf.mpg.de/api/v4/projects/15779/packages/helm/stable \
+  --username <token name> --password <token>
+helm upgrade --install fairtaxonomy fairtaxonomy/fairtaxonomy --version 0.3.0 -n fairtaxonomy \
+  -f production.yaml          # from charts/fairtaxonomy/custom-values/production.yaml, filled in
+helm test fairtaxonomy -n fairtaxonomy --logs
+```
+
+`production.yaml` holds no secrets: the public URL / host, the GitHub App Client ID and App ID, the Secret names and the
+TLS certificate name. Settings are plain env vars (`env:`), the same names as `backend/core/.env.example`.
+
+### Upgrade, check, roll back
+
+```bash
+helm upgrade fairtaxonomy fairtaxonomy/fairtaxonomy --version <new> -n fairtaxonomy -f production.yaml
+curl -s https://<host>/health                  # {"ok":true,"vocab":true}
+helm rollback fairtaxonomy -n fairtaxonomy     # previous version
+```
+
+After the host is known, add `https://<host>/auth/github/callback` to the GitHub App.
+
+### Content updates need no deployment
+
+The playground reads `main.ttl` from GitHub on every load; `/vocab` publishes the `develop` branch and picks up changes
+within a minute (or at once with the GitHub webhook `https://<host>/vocab/_reload`). The vocabulary's IRIs will get
+persistent w3id redirects to `/vocab`.
