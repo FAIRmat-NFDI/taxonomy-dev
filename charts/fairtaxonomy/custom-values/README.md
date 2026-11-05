@@ -23,7 +23,8 @@ helm upgrade --install fairtaxonomy ./charts/fairtaxonomy -n fairtaxonomy --crea
 ## Local (Kind / Minikube)
 
 ```bash
-./helpers/kind-setup.sh        # http://localhost/
+./helpers/kind-setup.sh        # http://localhost/ — chart + image built from your working copy
+./helpers/kind-from-gitlab.sh  # http://localhost/ — the published chart + image from MPCDF GitLab
 ./helpers/minikube-setup.sh    # http://fairtaxonomy.local/ (via minikube tunnel)
 ./helpers/check-status.sh      # pods, config summary, health, vocabulary, providers
 ```

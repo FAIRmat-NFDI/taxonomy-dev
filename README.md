@@ -97,12 +97,13 @@ npm run dev                  # http://localhost:5173
 The selected branch is kept in the URL as `?branch=<name>` (e.g. `/doc?branch=dev&node=…`), so a reload or a shared
 link opens the same branch. Without it, the default branch (`VITE_GH_BRANCH`) is used.
 
-### Same image as production (Docker or a local cluster)
+### Same image as production (Docker)
 
 ```bash
 docker compose up --build      # http://localhost:4000 — app, /vocab, /auth, /github on one origin
-./helpers/kind-setup.sh        # the Helm chart on Kind: http://localhost/ (see charts/fairtaxonomy/custom-values/README.md)
 ```
+
+Helm on a local cluster: see [Helm: local testing](#helm-local-testing) below.
 
 ### Tests
 
@@ -113,13 +114,69 @@ cd app && npm test              # RDF parsing, materialization, axioms, overview
 
 ---
 
-## Production
+## Helm: local testing
 
-Kubernetes at MPCDF, deployed with the Helm chart — the same layout and tooling as NOMAD's
-[nomad-helm-charts](https://github.com/FAIRmat-NFDI/nomad-helm-charts). **Install, values, secrets, w3id redirects and
-testing: [charts/fairtaxonomy/README.md](charts/fairtaxonomy/README.md).**
+Two scripts in `helpers/`, both on a local [Kind](https://kind.sigs.k8s.io) cluster at **http://localhost/**.
+Prerequisites: Docker, `kind`, `kubectl`, `helm` (≥ 3); ports 80 and 443 free.
 
-The repository lives on **MPCDF GitLab**; `.gitlab-ci.yml` (same conventions as nomad-FAIR's) runs:
+| Script | Installs | Use it to |
+| --- | --- | --- |
+| `./helpers/kind-setup.sh` | the chart from this folder + an image **built from your working copy** (`fairtaxonomy:dev`) | test your own changes before pushing |
+| `./helpers/kind-from-gitlab.sh` | the **published** chart and image from MPCDF GitLab (project 15779) | test exactly what MPCDF will run |
+| `./helpers/check-status.sh` | — | pods, configuration summary, health, `/vocab`, login providers |
+
+**1. Cluster + your working copy** (first run creates the cluster and Traefik; later runs keep the cluster):
+
+```bash
+./helpers/kind-setup.sh                      # creates cluster, Traefik, builds the image, installs, runs helm test
+REUSE_CLUSTER=1 ./helpers/kind-setup.sh      # after code changes: rebuild + reinstall, cluster kept
+```
+
+**2. The published release** (needs the cluster from step 1). Fill in the constants at the top of
+`helpers/kind-from-gitlab.sh` — **never commit them filled in**:
+
+| Constant | Value |
+| --- | --- |
+| `GL_USER`, `GL_TOKEN` | GitLab username + personal access token (scopes `read_registry`, `read_api`; your SSH key does not work for registries) |
+| `VERSION` | chart version, e.g. `0.2.1` (see Deploy → Package Registry) |
+| `GH_CLIENT_ID`, `GH_APP_ID`, `GH_CLIENT_SECRET`, `GH_PEM` | GitHub App, optional (callback `http://localhost/auth/github/callback`) |
+| `KC_CLIENT_ID`, `KC_CLIENT_SECRET`, `KC_REALM` | NOMAD Keycloak client, optional (default realm `fairdi_nomad_test`) |
+| `HH_CLIENT_ID`, `HH_CLIENT_SECRET` | Helmholtz ID client, optional |
+
+```bash
+./helpers/kind-from-gitlab.sh                # installs the release, runs helm test, prints the login providers
+```
+
+Empty client IDs leave that login off; the playground and `/vocab` work without any login.
+
+**Without a cluster** — check the chart only:
+
+```bash
+helm lint charts/fairtaxonomy --strict
+helm template t charts/fairtaxonomy -f charts/fairtaxonomy/custom-values/kind.yaml | less
+```
+
+**Clean up:** `kind delete cluster --name fairtaxonomy`.
+
+---
+
+## Production (MPCDF Kubernetes)
+
+The repository lives on **MPCDF GitLab**; MPCDF runs the service on their Kubernetes cluster (OpenStack) with the Helm
+chart — the same layout and tooling as NOMAD's [nomad-helm-charts](https://github.com/FAIRmat-NFDI/nomad-helm-charts).
+All chart settings: [charts/fairtaxonomy/README.md](charts/fairtaxonomy/README.md).
+
+### Who does what
+
+| Developer (us) | MPCDF (operators) |
+| --- | --- |
+| code, tests, releases (tags), values file content | cluster, namespace, ingress, DNS, TLS |
+| GitHub App, NOMAD Keycloak and Helmholtz clients, callback URLs | Kubernetes Secrets (we hand the values over securely) |
+| says which version to deploy | runs `helm upgrade`, monitoring, rollback |
+
+### 1. Release (GitLab CI)
+
+`.gitlab-ci.yml` (same conventions as nomad-FAIR's):
 
 | Stage | Job | When | Does |
 | --- | --- | --- | --- |
@@ -128,8 +185,80 @@ The repository lives on **MPCDF GitLab**; `.gitlab-ci.yml` (same conventions as 
 | build | `build image` | **only tags `v1.2.3`** | image → **Deploy → Container Registry** (tag `1.2.3`) |
 | release | `release chart` | **only tags `v1.2.3`** | chart → **Deploy → Package Registry** (Helm channel `stable`) |
 
-The ontology itself and the comment issues stay on GitHub (`FAIRmat-NFDI/fairmat-taxonomy-v2`, reached through the GitHub
-App); `/vocab` publishes its `develop` branch.
+```bash
+# charts/fairtaxonomy/Chart.yaml: version: 0.2.1, appVersion: "0.2.1" → commit, push, then:
+git tag v0.2.1 && git push origin v0.2.1
+```
 
-Editing `main.ttl` needs no deploy: the playground reads it from GitHub on load, and `/vocab` picks it up within a minute
-(conditional checks) or at once (webhook). The vocabulary's IRIs will get persistent w3id redirects to `/vocab`.
+CI needs no secrets (GitLab provides the registry login and job token).
+
+### 2. One-time setup on the cluster (MPCDF)
+
+```bash
+kubectl create namespace fairtaxonomy
+
+# pull the image and chart from the GitLab project (deploy token: read_registry + read_package_registry)
+kubectl -n fairtaxonomy create secret docker-registry gitlab-registry \
+  --docker-server=gitlab-registry.mpcdf.mpg.de --docker-username=<token name> --docker-password=<token>
+
+# login secrets (values from us; the session secret is generated by the chart)
+kubectl -n fairtaxonomy create secret generic fairtaxonomy-github \
+  --from-literal=client-secret=<GitHub App client secret> --from-file=private-key.pem=<github-app.pem>
+kubectl -n fairtaxonomy create secret generic fairtaxonomy-keycloak --from-literal=password=<NOMAD Keycloak client secret>
+kubectl -n fairtaxonomy create secret generic fairtaxonomy-vocab-webhook --from-literal=password=$(openssl rand -hex 32)
+
+# TLS: cert-manager + an issuer (charts/fairtaxonomy/custom-values/tls-issuer/)
+```
+
+### 3. Values file
+
+Start from [`custom-values/production.yaml`](charts/fairtaxonomy/custom-values/production.yaml) and fill in (no
+secrets in it, only Secret names):
+
+| Value | Example |
+| --- | --- |
+| `config.services.api_host` | the host name MPCDF assigns, e.g. `taxonomy.nomad-lab.eu` |
+| `config.github.client_id`, `app_id` | GitHub App Client ID and App ID |
+| `config.auth.keycloak.client_id`, `realm_name` | confidential client from the NOMAD admins, `fairdi_nomad_prod` |
+| `config.vocab.ref` | `develop` (the published branch) |
+| `ingress.className` | the cluster's ingress class |
+| `imagePullSecrets` | `[{name: gitlab-registry}]` |
+
+### 4. Install / upgrade (MPCDF)
+
+```bash
+helm repo add fairtaxonomy https://gitlab.mpcdf.mpg.de/api/v4/projects/15779/packages/helm/stable \
+  --username <token name> --password <token>
+helm repo update
+
+helm upgrade --install fairtaxonomy fairtaxonomy/fairtaxonomy --version 0.2.1 -n fairtaxonomy \
+  -f production.yaml -f charts/fairtaxonomy/custom-values/tls.yaml --atomic --wait
+helm test fairtaxonomy -n fairtaxonomy --logs
+```
+
+`--atomic` rolls back a failed upgrade by itself. A new release = the same command with the new `--version`.
+
+### 5. Check, roll back
+
+```bash
+curl -s https://<api_host>/health                     # {"ok":true,"vocab":true}
+curl -s https://<api_host>/auth/providers             # configured logins
+helm history fairtaxonomy -n fairtaxonomy
+helm rollback fairtaxonomy <revision> -n fairtaxonomy
+```
+
+Register the callback URLs once the host is known: `https://<api_host>/auth/github/callback`,
+`/auth/keycloak/callback`, `/auth/helmholtz/callback`.
+
+### Later: automatic deployment
+
+Recommended once MPCDF provides a **GitLab Agent for Kubernetes** for this project: deploy jobs in `.gitlab-ci.yml`
+after `release chart` — staging automatically on every tag, production by a manual, protected **Deploy** button
+(GitLab environments; `helm upgrade --atomic` + `helm test`; secrets stay in the cluster). GitOps (Argo CD / Flux) is
+the alternative if MPCDF already runs it.
+
+### Content updates need no deployment
+
+The ontology and the comment issues stay on GitHub (`FAIRmat-NFDI/fairmat-taxonomy-v2`, reached through the GitHub
+App). The playground reads `main.ttl` on load; `/vocab` publishes the `develop` branch and picks up changes within a
+minute (or at once with the webhook). The vocabulary's IRIs will get persistent w3id redirects to `/vocab`.

@@ -71,7 +71,8 @@ fairtaxonomy:
 ### Quick start (local)
 
 ```bash
-./helpers/kind-setup.sh         # Kind: http://localhost/
+./helpers/kind-setup.sh         # Kind: http://localhost/ (image built from your working copy)
+./helpers/kind-from-gitlab.sh   # Kind: the published release from MPCDF GitLab (fill in the constants first)
 ./helpers/minikube-setup.sh     # Minikube: http://fairtaxonomy.local/
 ./helpers/check-status.sh       # diagnostics
 ```
