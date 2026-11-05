@@ -1,8 +1,0 @@
-# Local / test clusters: kubectl apply -f custom-values/tls-issuer/selfsigned.yaml
-# then install with custom-values/tls.yaml and --set fairtaxonomy.ingress.certManager.issuerName=selfsigned
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: selfsigned
-spec:
-  selfSigned: {}
