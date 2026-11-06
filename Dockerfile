@@ -12,7 +12,7 @@ RUN npm run build
 # 2. Backend (uv, locked dependencies) + the built app
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 WORKDIR /app
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_CACHE=1
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_CACHE=1 PYTHONDONTWRITEBYTECODE=1
 COPY backend/core/pyproject.toml backend/core/uv.lock backend/core/.python-version ./
 RUN uv sync --frozen --no-dev
 COPY backend/core/app ./app
@@ -21,4 +21,5 @@ ENV APP_ENV=production PORT=4000 STATIC_DIR=/app/public PATH="/app/.venv/bin:$PA
 RUN useradd --uid 1000 --no-create-home app
 USER 1000
 EXPOSE 4000
-CMD ["sh", "-c", "uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips '*'"]
+# exec: uvicorn becomes PID 1 and receives SIGTERM directly (graceful shutdown)
+CMD ["sh", "-c", "exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips '*'"]

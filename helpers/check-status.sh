@@ -5,4 +5,4 @@ get() { kubectl -n "$NAMESPACE" exec deploy/fairtaxonomy -- python -c "import sy
 
 kubectl -n "$NAMESPACE" get pods,svc,ingress
 echo; kubectl -n "$NAMESPACE" logs deploy/fairtaxonomy --tail=30
-for path in /health /vocab/_status /auth/providers; do echo; echo "GET $path"; get "$path"; done
+for path in /health /ready /vocab/_status /auth/providers; do echo; echo "GET $path"; get "$path"; done

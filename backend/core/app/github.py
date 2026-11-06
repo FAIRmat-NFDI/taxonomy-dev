@@ -109,17 +109,30 @@ class GitHubApp:
             raise ApiError(502, "github_app_error", data.get("message", f"GitHub App request failed ({res.status_code})."))
         return data
 
+    def invalidate(self, owner: str, repo: str) -> None:
+        """Forget the cached installation and its token (the App was reinstalled, or the token was revoked)."""
+        installation = self._installations.pop(f"{owner}/{repo}".lower(), None)
+        if installation is not None:
+            self._tokens.pop(installation, None)
+
     async def installation_token(self, owner: str, repo: str) -> str:
         if not self.configured:
             raise ApiError(501, "proxy_not_configured", "GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY are not set.")
         key = f"{owner}/{repo}".lower()
-        if key not in self._installations:
+        cached_id = key in self._installations
+        if not cached_id:
             self._installations[key] = (await self._call("GET", f"/repos/{owner}/{repo}/installation"))["id"]
         installation = self._installations[key]
         cached = self._tokens.get(installation)
         if cached and cached[1] - 300 > time.time():
             return cached[0]
-        data = await self._call("POST", f"/app/installations/{installation}/access_tokens")
+        try:
+            data = await self._call("POST", f"/app/installations/{installation}/access_tokens")
+        except ApiError as e:
+            if not (cached_id and e.code == "app_not_installed"):
+                raise
+            self.invalidate(owner, repo)  # stale installation id: look it up once more
+            return await self.installation_token(owner, repo)
         expires = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00")).timestamp()
         self._tokens[installation] = (data["token"], expires)
         return data["token"]
@@ -197,11 +210,17 @@ class GitHubProxy:
                 payload[route.attribute] = f"{payload.get(route.attribute, '')}{attribution(user)}"
 
         params = {k: query[k] for k in QUERY_PARAMS if k in query}
-        token = user_token or await self.app.installation_token(owner, repo)
         url = f"{self.cfg.api_url}{path}" + (f"?{urlencode(params)}" if params else "")
-        return await self.http.request(
-            method,
-            httpx.URL(url),
-            headers={**API_HEADERS, "Authorization": f"Bearer {token}"},
-            json=payload if payload is not None else None,
-        )
+
+        async def send(token: str) -> httpx.Response:
+            return await self.http.request(
+                method, httpx.URL(url), headers={**API_HEADERS, "Authorization": f"Bearer {token}"}, json=payload
+            )
+
+        if user_token:
+            return await send(user_token)
+        res = await send(await self.app.installation_token(owner, repo))
+        if res.status_code == 401:  # revoked installation token: get a fresh one once
+            self.app.invalidate(owner, repo)
+            res = await send(await self.app.installation_token(owner, repo))
+        return res

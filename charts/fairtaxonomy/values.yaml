@@ -31,6 +31,24 @@ secrets: {}
 service:
   port: 80
 
+resources:                       # requests = what the scheduler reserves; limits = hard cap
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+
+podSecurityContext:              # non-root (the image runs as uid 1000)
+  runAsNonRoot: true
+  runAsUser: 1000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:                 # read-only file system, no privileges (a writable /tmp is mounted)
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
 ingress:
   enabled: false
   className: traefik

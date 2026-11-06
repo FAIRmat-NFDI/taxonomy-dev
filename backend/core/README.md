@@ -29,7 +29,7 @@ uv add <package>              # new dependency (updates pyproject.toml + uv.lock
 
 | Method & path | Purpose |
 | --- | --- |
-| `GET /health` | Liveness / readiness |
+| `GET /health`, `GET /ready` | Liveness; readiness (503 until `/vocab` is loaded) |
 | `GET /auth/providers` | Logins on offer |
 | `GET /auth/github/login?returnTo=…` → `GET /auth/github/callback` | GitHub login (redirects back to `returnTo#handoff=…`) |
 | `POST /auth/session` `{ handoff }` | Hand-off → session JSON |

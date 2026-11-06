@@ -5,7 +5,7 @@ set -euo pipefail
 
 GL_USER="your-gitlab-username"
 GL_TOKEN="glpat-xxxxxxxxxxxxxxxxxxxx"          # GitLab personal access token: read_registry + read_api
-VERSION="0.3.0"                               # chart version (GitLab: Deploy → Package Registry)
+VERSION="0.3.1"                               # chart version (GitLab: Deploy → Package Registry)
 
 GH_CLIENT_ID=""                               # GitHub App (optional); callback http://localhost/auth/github/callback
 GH_APP_ID=""

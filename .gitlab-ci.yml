@@ -80,6 +80,14 @@ chart:
     entrypoint: [""]
   script:
     - cd "$CHART_DIR"
+    # Release convention, checked before anything is built: version == appVersion, and a tag v<version> matches both
+    - |
+      VERSION=$(sed -n 's/^version: *//p' Chart.yaml)
+      APP_VERSION=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' Chart.yaml)
+      [ "$VERSION" = "$APP_VERSION" ] || { echo "Chart.yaml: version $VERSION != appVersion $APP_VERSION"; exit 1; }
+      if [ -n "$CI_COMMIT_TAG" ] && [ "${CI_COMMIT_TAG#v}" != "$VERSION" ]; then
+        echo "Tag $CI_COMMIT_TAG does not match Chart.yaml version $VERSION"; exit 1
+      fi
     - helm lint . --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
     - helm template t . -f custom-values/kind.yaml --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') > /dev/null
     - helm template t . -f custom-values/production.yaml > /dev/null

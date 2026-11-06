@@ -1,5 +1,6 @@
 import time
 
+from app.tokens import GITHUB_TOKEN
 from conftest import FRONTEND, github_login
 
 
@@ -52,7 +53,7 @@ def test_proxy_uses_the_users_own_token(make_client, github):
 def test_expired_github_token_is_renewed_without_extending_the_session(make_client, github):
     client = make_client(SESSION_TTL_SECONDS="3600")
     tokens = client.app.state.services.tokens
-    gh = tokens.seal({"accessToken": "ghu_old", "refreshToken": "ghr_1", "expiresAt": int(time.time() * 1000) - 1000}, 3600)
+    gh = tokens.seal({"accessToken": "ghu_old", "refreshToken": "ghr_1", "expiresAt": int(time.time() * 1000) - 1000}, 3600, GITHUB_TOKEN)
     token = tokens.sign_session({"sub": "github:7", "provider": "github", "providerLabel": "GitHub", "login": "hari", "gh": gh})
     github.calls.clear()
 
@@ -62,11 +63,31 @@ def test_expired_github_token_is_renewed_without_extending_the_session(make_clie
     renewed = res.headers["x-session-token"]
     assert renewed != token
     assert tokens.verify_session(renewed)["exp"] == tokens.verify_session(token)["exp"]
-    assert tokens.unseal(tokens.verify_session(renewed)["gh"])["accessToken"] == "ghu_refreshed"
+    assert tokens.unseal(tokens.verify_session(renewed)["gh"], GITHUB_TOKEN)["accessToken"] == "ghu_refreshed"
 
 
-def test_refreshes_an_expiring_github_token(make_client):
-    assert make_client().post("/auth/github/refresh", json={"refreshToken": "ghr_1"}).json()["accessToken"] == "ghu_refreshed"
+def test_no_unauthenticated_token_refresh_route(make_client):
+    # GitHub tokens are renewed server-side inside the proxy; there is no public refresh endpoint.
+    assert make_client().post("/auth/github/refresh", json={"refreshToken": "ghr_1"}).status_code in (404, 405)
+
+
+def test_sealed_blobs_are_bound_to_their_purpose(make_client):
+    """The session's sealed GitHub token cannot be opened as a login hand-off (or anything else)."""
+    client = make_client()
+    session = client.post("/auth/session", json={"handoff": github_login(client)["fragment"]["handoff"]}).json()
+    gh_claim = client.app.state.services.tokens.verify_session(session["accessToken"])["gh"]
+    res = client.post("/auth/session", json={"handoff": gh_claim})
+    assert res.status_code == 400 and "ghu_" not in res.text
+    client.cookies.set("tp_oauth", gh_claim, path="/auth")
+    cb = client.get("/auth/github/callback?code=x&state=y")
+    assert cb.status_code == 400
+
+
+def test_github_unreachable_during_login_goes_back_to_the_app(make_client, github):
+    client = make_client()
+    github.github_down = True
+    flow = github_login(client)
+    assert flow["fragment"]["error"] == "upstream_unreachable"
 
 
 def test_rejects_foreign_return_to_and_forged_state(make_client):

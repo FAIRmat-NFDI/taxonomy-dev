@@ -90,20 +90,14 @@ describe('auth + GitHub routing', () => {
     expect(direct![1].body).toBe(proxy![1].body); // identical JSON payload
   });
 
-  it('refreshes an expired GitHub session on restore', async () => {
+  it('drops an expired direct session on restore (no token refresh in the browser)', async () => {
     local.setItem(
       'tp.session',
-      JSON.stringify({ mode: 'direct', provider: 'github', providerLabel: 'GitHub', user: { login: 'hari' }, accessToken: 'old', refreshToken: 'ghr_1', expiresAt: Date.now() - 1 }),
+      JSON.stringify({ mode: 'direct', provider: 'token', providerLabel: 'GitHub token', user: { login: 'hari' }, accessToken: 'old', expiresAt: Date.now() - 1 }),
     );
-    fetchMock
-      .mockReturnValueOnce(reply({ accessToken: 'new', refreshToken: 'ghr_2', expiresAt: Date.now() + 3600e3 }))
-      .mockReturnValueOnce(reply({ id: 7, login: 'hari', name: 'Hari', avatar_url: 'a' }));
-
-    await expect(auth.restoreSession()).resolves.toMatchObject({ provider: 'github' });
-    expect(calls()[0]).toMatchObject({ url: 'https://api.example.org/auth/github/refresh', method: 'POST' });
-    expect(calls()[1]).toMatchObject({ url: 'https://api.github.com/user', auth: 'Bearer new' });
-    expect(getSession()?.accessToken).toBe('new');
-    expect(local.map.get('tp.session')).toContain('"accessToken":"new"'); // stays in "remembered" storage
+    await expect(auth.restoreSession()).resolves.toBeNull();
+    expect(calls()).toEqual([]);
+    expect(local.map.has('tp.session')).toBe(false);
   });
 
   it('drops a stored session the backend no longer accepts', async () => {
@@ -140,31 +134,30 @@ describe('auth + GitHub routing', () => {
     expect(url.searchParams.get('returnTo')).toBe('http://localhost:5173/auth/callback?next=%2Fgraph');
     expect(session.map.get('tp.auth.remember')).toBe('1');
   });
-  it('GitHub sign-in: refreshes an expiring token before creating an issue, and stores the anchor', async () => {
+  it('token sign-in: creates an issue directly on GitHub, and stores the anchor', async () => {
     const { setSession } = await import('./session');
-    setSession(
-      { mode: 'direct', provider: 'github', providerLabel: 'GitHub', user: { id: '7', login: 'hari', providerLabel: 'GitHub' }, accessToken: 'old', refreshToken: 'ghr_1', expiresAt: Date.now() + 1000 },
-      false,
+    setSession({ mode: 'direct', provider: 'token', providerLabel: 'GitHub token', user: { id: '7', login: 'hari', providerLabel: 'GitHub token' }, accessToken: 'ghp_x' }, false);
+    fetchMock.mockReturnValueOnce(
+      reply({ number: 42, title: 'Typo', body: 'x', state: 'open', html_url: 'https://github.com/FAIRmat-NFDI/ontology/issues/42', created_at: 'now', user: { login: 'hari' } }, 201),
     );
-    fetchMock
-      .mockReturnValueOnce(reply({ accessToken: 'new', refreshToken: 'ghr_2', expiresAt: Date.now() + 8 * 3600e3 }))
-      .mockReturnValueOnce(
-        reply({ number: 42, title: 'Typo', body: 'x', state: 'open', html_url: 'https://github.com/FAIRmat-NFDI/ontology/issues/42', created_at: 'now', user: { login: 'hari' } }, 201),
-      );
 
     await auth.ensureFreshSession();
     const anchor = { filePath: 'main.ttl', entityIri: 'https://ex.org#Sample', lineStart: 10, lineEnd: 14, ref: 'abc1234' };
     const thread = await issues.createThread({ title: 'Typo', body: '> **Reference:** …\n\nFix it', anchor });
 
-    expect(calls()).toEqual([
-      { url: 'https://api.example.org/auth/github/refresh', method: 'POST', auth: undefined },
-      { url: 'https://api.github.com/repos/FAIRmat-NFDI/ontology/issues', method: 'POST', auth: 'Bearer new' },
-    ]);
-    const sent = JSON.parse(fetchMock.mock.calls[1]![1].body);
+    expect(calls()).toEqual([{ url: 'https://api.github.com/repos/FAIRmat-NFDI/ontology/issues', method: 'POST', auth: 'Bearer ghp_x' }]);
+    const sent = JSON.parse(fetchMock.mock.calls[0]![1].body);
     expect(sent.title).toBe('Typo');
     expect(sent.body).toContain('Fix it');
     expect(sent.body).toContain(`<!-- fairtaxonomy:anchor ${JSON.stringify(anchor)} -->`);
     expect(thread).toMatchObject({ id: 42, url: 'https://github.com/FAIRmat-NFDI/ontology/issues/42' });
+  });
+
+  it('an expired direct session fails before writing', async () => {
+    const { setSession } = await import('./session');
+    setSession({ mode: 'direct', provider: 'token', providerLabel: 'GitHub token', user: { login: 'hari' }, accessToken: 'ghp_x', expiresAt: Date.now() - 1 }, false);
+    await expect(auth.ensureFreshSession()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(calls()).toEqual([]);
   });
 
   it('explains GitHub errors when creating an issue', async () => {

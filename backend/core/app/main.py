@@ -1,6 +1,6 @@
 """FAIRTaxonomy backend (FastAPI).
 
-  /health                    liveness / readiness
+  /health, /ready            liveness; readiness (503 until /vocab is loaded)
   /auth/*                    login (GitHub; NOMAD Keycloak and Helmholtz ID are not available yet)
   /github/*                  GitHub REST API on behalf of the signed-in user (allow-listed)
   /vocab, /vocab/<term>      the published vocabulary (public; HTML or RDF by Accept header / extension)
@@ -35,7 +35,7 @@ from .config import Config, load_config
 from .errors import ApiError
 from .github import GitHubApp, GitHubOAuth, GitHubProxy
 from .shell import AppShell
-from .tokens import TokenService
+from .tokens import GITHUB_TOKEN, HANDOFF, OAUTH_STATE, TokenService
 from .vocab import FORMATS, VocabService
 
 log = logging.getLogger("fairtaxonomy")
@@ -44,6 +44,8 @@ STATE_COOKIE = "tp_oauth"
 STATE_TTL_SECONDS = 10 * 60
 HANDOFF_TTL_SECONDS = 2 * 60
 SESSION_HEADER = "X-Session-Token"  # re-issued session token after the sealed GitHub token was renewed
+# GitHub response headers passed through the proxy (the app reads the rate limit; pagination uses Link)
+PASS_HEADERS = ("x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used", "x-ratelimit-resource", "link", "retry-after")
 RENEW_SECONDS = 60  # renew a GitHub token this long before it expires
 
 # /vocab content negotiation
@@ -140,13 +142,18 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         allow_origins=config.frontend_origins,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Accept", "X-GitHub-Api-Version"],
-        expose_headers=[SESSION_HEADER],
+        expose_headers=[SESSION_HEADER, "X-RateLimit-Remaining", "X-RateLimit-Reset", "Link", "Retry-After"],
         max_age=600,
     )
 
     @app.exception_handler(ApiError)
     async def api_error(_req: Request, e: ApiError) -> JSONResponse:
         return JSONResponse({"error": e.code, "message": e.message}, status_code=e.status)
+
+    @app.exception_handler(httpx.HTTPError)
+    async def upstream_error(_req: Request, e: httpx.HTTPError) -> JSONResponse:
+        log.warning("upstream request failed: %r", e)
+        return JSONResponse({"error": "upstream_unreachable", "message": "GitHub could not be reached. Please try again."}, status_code=502)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(req: Request, e: StarletteHTTPException) -> JSONResponse:
@@ -172,7 +179,14 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     # ── health ──────────────────────────────────────────────────────────────
     @app.get("/health")
     async def health() -> dict[str, Any]:
+        """Liveness: the process answers."""
         return {"ok": True, "vocab": services.vocab.status()["ready"]}
+
+    @app.get("/ready")
+    async def ready() -> JSONResponse:
+        """Readiness: 503 until /vocab can serve (when it is enabled)."""
+        is_ready = not services.vocab.enabled or services.vocab.current is not None
+        return JSONResponse({"ready": is_ready}, status_code=200 if is_ready else 503)
 
     # ── auth ────────────────────────────────────────────────────────────────
     secure_cookie = config.public_url.startswith("https://")
@@ -197,7 +211,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         """Session JSON for the frontend. The user's GitHub token stays server-side, sealed in the session token."""
         user = {**result["user"], "providerLabel": provider.label}
         tokens = services.tokens
-        gh = tokens.seal({k: result.get(k) for k in ("accessToken", "refreshToken", "expiresAt")}, tokens.session_ttl_seconds)
+        gh = tokens.seal({k: result.get(k) for k in ("accessToken", "refreshToken", "expiresAt")}, tokens.session_ttl_seconds, GITHUB_TOKEN)
         access_token = tokens.sign_session(
             {
                 "sub": f"{provider.id}:{user['id']}",
@@ -236,7 +250,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         handoff = (await json_body(req)).get("handoff")
         if not isinstance(handoff, str) or not handoff:
             raise ApiError(400, "missing_handoff", "Body must contain { handoff }.")
-        return services.tokens.unseal(handoff)
+        return services.tokens.unseal(handoff, HANDOFF)
 
     @app.post("/auth/password")
     async def password_login() -> None:
@@ -246,13 +260,6 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     async def register() -> None:
         raise ApiError(501, "registration_disabled", "Creating accounts is not available yet.")
 
-    @app.post("/auth/github/refresh")
-    async def refresh_github(req: Request) -> Any:
-        refresh_token = (await json_body(req)).get("refreshToken")
-        if not isinstance(refresh_token, str) or not refresh_token:
-            raise ApiError(400, "missing_refresh_token", "Body must contain { refreshToken }.")
-        return await provider_of("github").refresh(refresh_token)
-
     @app.get("/auth/{provider_id}/login")
     async def start_login(provider_id: str, returnTo: str | None = None) -> Response:  # noqa: N803
         provider = provider_of(provider_id)
@@ -260,7 +267,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         pending = {"provider": provider.id, "state": secrets.token_urlsafe(24), "verifier": secrets.token_urlsafe(48), "returnTo": return_to}
         challenge = _b64(hashlib.sha256(pending["verifier"].encode()).digest())
         res = RedirectResponse(provider.authorize_url(redirect_uri(provider.id), pending["state"], challenge), status_code=302)
-        res.set_cookie(STATE_COOKIE, services.tokens.seal(pending, STATE_TTL_SECONDS), max_age=STATE_TTL_SECONDS, path="/auth", httponly=True, samesite="lax", secure=secure_cookie)
+        res.set_cookie(STATE_COOKIE, services.tokens.seal(pending, STATE_TTL_SECONDS, OAUTH_STATE), max_age=STATE_TTL_SECONDS, path="/auth", httponly=True, samesite="lax", secure=secure_cookie)
         return res
 
     @app.get("/auth/{provider_id}/callback")
@@ -269,7 +276,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         sealed = req.cookies.get(STATE_COOKIE)
         if not sealed:
             raise ApiError(400, "no_login_in_progress", "No login in progress (cookie missing or expired).")
-        pending = services.tokens.unseal(sealed)
+        pending = services.tokens.unseal(sealed, OAUTH_STATE)
         q = req.query_params
 
         def finish(res: RedirectResponse) -> RedirectResponse:
@@ -284,7 +291,9 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             result = await provider.complete_login(q.get("code", ""), redirect_uri(provider.id), pending["verifier"])
         except ApiError as e:
             return finish(to_frontend(pending["returnTo"], {"error": e.code, "error_description": e.message}))
-        handoff = services.tokens.seal(client_session(provider, result), HANDOFF_TTL_SECONDS)
+        except httpx.HTTPError:
+            return finish(to_frontend(pending["returnTo"], {"error": "upstream_unreachable", "error_description": "GitHub could not be reached. Please try again."}))
+        handoff = services.tokens.seal(client_session(provider, result), HANDOFF_TTL_SECONDS, HANDOFF)
         return finish(to_frontend(pending["returnTo"], {"handoff": handoff}))
 
     # ── GitHub proxy ────────────────────────────────────────────────────────
@@ -292,14 +301,14 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         """GitHub logins: the user's own token, renewed shortly before it expires (new session → X-Session-Token)."""
         if not session.get("gh"):
             return None
-        gh = services.tokens.unseal(session["gh"])
+        gh = services.tokens.unseal(session["gh"], GITHUB_TOKEN)
         if not gh.get("expiresAt") or gh["expiresAt"] / 1000 - RENEW_SECONDS > time.time():
             return gh["accessToken"]
         github = services.providers.get("github")
         if not github or not gh.get("refreshToken"):
             raise ApiError(401, "session_expired", "Your GitHub sign-in has expired. Please sign in again.")
         renewed = await github.refresh(gh["refreshToken"])
-        sealed = services.tokens.seal(renewed, max(60, session["exp"] - int(time.time())))
+        sealed = services.tokens.seal(renewed, max(60, session["exp"] - int(time.time())), GITHUB_TOKEN)
         response_headers[SESSION_HEADER] = services.tokens.sign_session({**session, "gh": sealed}, keep_expiry=True)
         return renewed["accessToken"]
 
@@ -312,6 +321,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         headers: dict[str, str] = {}
         user = {"login": session.get("login"), "name": session.get("name"), "providerLabel": session.get("providerLabel")}
         res = await services.github_proxy.forward(req.method, path, dict(req.query_params), body, user, await user_token(session, headers))
+        headers |= {k: res.headers[k] for k in PASS_HEADERS if k in res.headers}
         return Response(res.content, status_code=res.status_code, media_type=res.headers.get("content-type", "application/json"), headers=headers)
 
     # ── /vocab ──────────────────────────────────────────────────────────────
@@ -342,7 +352,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         links = " · ".join(f'<a href="{html.escape(path)}.{f["ext"]}">{f["ext"]}</a>' for f in FORMATS.values())
         return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{title}</title></head><body><h1>{title}</h1>{iri}{desc}<p>Download: {links}</p></body></html>'
 
-    def send(req: Request, v, fmt: str, path: str, key: str | None = None, iri: str | None = None, meta: dict[str, Any] | None = None) -> Response:
+    async def send(req: Request, v, fmt: str, path: str, key: str | None = None, iri: str | None = None, meta: dict[str, Any] | None = None) -> Response:
         etag = f'"{v.etag}-{fmt}"'
         headers = {
             "Vary": "Accept",
@@ -361,7 +371,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
                         title=f"{meta['label']} · FAIRTaxonomy vocabulary" if meta else "FAIRTaxonomy vocabulary",
                         description=meta.get("description") if meta else None,
                         alternates=[{"type": f["type"], "href": f"{path}.{f['ext']}"} for f in FORMATS.values()],
-                        json_ld=v.term(iri, "jsonld") if iri else None,
+                        json_ld=await v.render_term(iri, "jsonld") if iri else None,
                     ),
                     headers=headers,
                 )
@@ -369,16 +379,16 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
                 return RedirectResponse(f"{config.vocab.html_url}/vocab" + (f"/{quote(key)}" if key else ""), status_code=302)
             return HTMLResponse(minimal_page(meta, path), headers=headers)
         headers["Content-Location"] = f"{path}.{FORMATS[fmt]['ext']}"
-        body = v.term(iri, fmt) if iri else v.whole(fmt)
+        body = await v.render_term(iri, fmt) if iri else await v.render_whole(fmt)
         return Response(body, media_type=FORMATS[fmt]["type"], headers=headers)
 
     @app.get("/vocab")
     async def vocab_whole(req: Request) -> Response:
-        return send(req, loaded(), pick_format(req, None), vocab_base)
+        return await send(req, loaded(), pick_format(req, None), vocab_base)
 
     @app.get("/vocab.{ext}")
     async def vocab_whole_ext(req: Request, ext: str) -> Response:
-        return send(req, loaded(), pick_format(req, ext), vocab_base)
+        return await send(req, loaded(), pick_format(req, ext), vocab_base)
 
     @app.get("/vocab/_status")
     async def vocab_status() -> JSONResponse:
@@ -400,7 +410,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     async def vocab_term(req: Request, name: str) -> Response:
         v = loaded()
         stem, dot, ext = name.rpartition(".")
-        has_ext = bool(dot) and ext in (*FORMATS, "rdf", "html")
+        has_ext = bool(dot) and ext in (*FORMATS, *ALIASES, "html")
         key = stem if has_ext else name
         iri = v.iri_of(key)
         if not iri:
@@ -412,7 +422,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
                     return HTMLResponse(page, status_code=404, headers={"Vary": "Accept"})
                 return HTMLResponse(minimal_page({"label": "Not found", "description": message}, vocab_base), status_code=404)
             raise ApiError(404, "unknown_term", message)
-        return send(req, v, pick_format(req, ext if has_ext else None), f"{vocab_base}/{quote(key)}", key, iri, v.meta(iri))
+        return await send(req, v, pick_format(req, ext if has_ext else None), f"{vocab_base}/{quote(key)}", key, iri, v.meta(iri))
 
     # ── the web app (client-side routes: /doc, /graph, /auth/callback, …) ──
     if shell:

@@ -67,6 +67,10 @@ npm run dev                   # http://localhost:5173
 
 The selected branch stays in the URL (`/doc?branch=dev`), so a reload keeps it.
 
+**Local env files** (`backend/core/.env`, `app/.env.local`) are git-ignored and must never be committed. If they were
+committed before: `git rm --cached backend/core/.env app/.env.local`, commit, and generate a new `SESSION_SECRET`
+(plus any client secret that was in them).
+
 ### Tests
 
 ```bash
@@ -119,8 +123,8 @@ MPCDF runs the cluster; we deliver the image and the chart from GitLab.
 | `release chart` | tags `v1.2.3` only | chart → Deploy → Package Registry (Helm, channel `stable`) |
 
 ```bash
-# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.3.0 → commit, push, then:
-git tag v0.3.0 && git push origin v0.3.0
+# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.3.1 → commit, push, then:
+git tag v0.3.1 && git push origin v0.3.1
 ```
 
 ### Install (MPCDF, once)
@@ -141,7 +145,7 @@ kubectl -n fairtaxonomy create secret generic fairtaxonomy-secrets \
 
 helm repo add fairtaxonomy https://gitlab.mpcdf.mpg.de/api/v4/projects/15779/packages/helm/stable \
   --username <token name> --password <token>
-helm upgrade --install fairtaxonomy fairtaxonomy/fairtaxonomy --version 0.3.0 -n fairtaxonomy \
+helm upgrade --install fairtaxonomy fairtaxonomy/fairtaxonomy --version 0.3.1 -n fairtaxonomy \
   -f production.yaml          # from charts/fairtaxonomy/custom-values/production.yaml, filled in
 helm test fairtaxonomy -n fairtaxonomy --logs
 ```

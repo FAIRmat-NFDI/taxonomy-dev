@@ -70,3 +70,27 @@ def test_github_login_session_works_with_the_proxy(make_client, github):
     session = client.post("/auth/session", json={"handoff": github_login(client)["fragment"]["handoff"]}).json()
     res = client.get("/github/repos/FAIRmat-NFDI/ontology/branches", headers={"authorization": f"Bearer {session['accessToken']}"})
     assert res.status_code == 200
+
+
+def test_unreachable_github_is_a_502(app_token):
+    client, auth = app_token
+    res = client.get("/github/repos/FAIRmat-NFDI/ontology/contents/unreachable", headers=auth)
+    assert res.status_code == 502 and res.json()["error"] == "upstream_unreachable"
+
+
+def test_revoked_installation_token_is_replaced_once(app_token, github):
+    client, auth = app_token
+    client.get("/github/repos/FAIRmat-NFDI/ontology/branches", headers=auth)  # caches installation + token
+    tokens_before = sum(c["path"].endswith("/access_tokens") for c in github.calls)
+    github.revoke_next_installation_token = True
+    res = client.get("/github/repos/FAIRmat-NFDI/ontology/branches", headers=auth)
+    assert res.status_code == 200
+    assert sum(c["path"].endswith("/access_tokens") for c in github.calls) == tokens_before + 1
+
+
+def test_passes_rate_limit_and_pagination_headers(app_token):
+    client, auth = app_token
+    res = client.get("/github/repos/FAIRmat-NFDI/ontology/issues", headers=auth)
+    assert res.headers["x-ratelimit-remaining"] == "4999"
+    assert 'rel="next"' in res.headers["link"]
+    assert "x-github-request-id" not in res.headers

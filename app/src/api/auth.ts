@@ -93,24 +93,16 @@ export async function signInWithToken(token: string, remember: boolean): Promise
   return toSessionInfo(session);
 }
 
-/** Refreshes an expiring GitHub user token through the backend (needs the app secret). */
-async function refreshGitHubToken(session: Session): Promise<void> {
-  const tokens = await request<Pick<Session, 'accessToken' | 'refreshToken' | 'expiresAt'>>(backend, 'POST', '/auth/github/refresh', {
-    body: { refreshToken: session.refreshToken },
-  });
-  updateSession(tokens);
-}
-
 /**
- * Before a write: refreshes the GitHub user token if it is about to expire (GitHub App tokens
- * last 8 h). No-op for other sessions. Throws UNAUTHENTICATED when the session can't be renewed.
+ * Before a write: fails early when a direct session (personal access token) has expired.
+ * GitHub logins are proxy sessions: the backend renews the GitHub token itself (X-Session-Token).
  */
 export async function ensureFreshSession(): Promise<void> {
   const session = getSession();
   if (!session || session.mode !== 'direct' || session.expiresAt === undefined) return;
-  if (session.expiresAt - EXPIRY_SKEW_MS >= Date.now()) return;
-  if (!session.refreshToken) throw new AppError('UNAUTHENTICATED', 'Your GitHub sign-in has expired. Please sign in again.');
-  await refreshGitHubToken(session);
+  if (session.expiresAt - EXPIRY_SKEW_MS < Date.now()) {
+    throw new AppError('UNAUTHENTICATED', 'Your GitHub sign-in has expired. Please sign in again.');
+  }
 }
 
 /** Resumes a stored session after a reload; validates (and refreshes) it, or clears it. */
@@ -124,11 +116,8 @@ export async function restoreSession(): Promise<SessionInfo | null> {
       const me = await request<Pick<Session, 'user'>>({ ...backend, token: stored.accessToken }, 'GET', '/auth/me');
       updateSession({ user: me.user });
     } else {
-      if (expired) {
-        if (!stored.refreshToken) throw new AppError('UNAUTHENTICATED', 'Session expired');
-        await refreshGitHubToken(stored);
-      }
-      await fetchGitHubUser(getSession()!.accessToken);
+      if (expired) throw new AppError('UNAUTHENTICATED', 'Session expired');
+      await fetchGitHubUser(stored.accessToken);
     }
     return toSessionInfo(getSession()!);
   } catch {

@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -101,6 +102,7 @@ def test_one_url_machine_formats_by_accept_header(vocab_client):
     xml = vocab_client.get("/vocab/Sample", headers={"accept": "application/rdf+xml"})
     assert xml.headers["content-type"].startswith("application/rdf+xml") and xml.headers["content-location"].endswith("/vocab/Sample.owl")
     assert vocab_client.get("/vocab/Sample.rdf").headers["content-type"].startswith("application/rdf+xml")
+    assert vocab_client.get("/vocab/Sample.xml").headers["content-type"].startswith("application/rdf+xml")
 
 
 def test_browsers_get_the_web_app_with_term_metadata(vocab_client):
@@ -166,3 +168,61 @@ async def test_conditional_reload_skips_unchanged_files():
         assert seen == [None, f'"{len(TEXT)}"']
         text["value"] = TEXT + "\n# changed\n"
         assert (await service.reload()).etag != first.etag
+
+
+def test_ready_only_when_the_vocabulary_is_loaded(make_client, vocab_client):
+    assert vocab_client.get("/ready").status_code == 200
+    # Source unreachable: alive (liveness) but not ready (readiness)
+    broken = make_client(VOCAB_REPO="FAIRmat-NFDI/ontology", GITHUB_APP_ID="", GITHUB_APP_PRIVATE_KEY="")
+    assert broken.get("/health").status_code == 200
+    assert broken.get("/ready").status_code == 503
+    # No vocabulary configured: ready
+    assert make_client(VITE_GH_OWNER="", VOCAB_REPO="", GITHUB_PROXY_REPOS="").get("/ready").status_code == 200
+
+
+async def test_a_file_that_fails_to_parse_is_fetched_and_reported_again():
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("if-none-match"))
+        if request.headers.get("if-none-match") == '"broken"':
+            return httpx.Response(304)
+        return httpx.Response(200, text="this is not turtle .", headers={"etag": '"broken"'})
+
+    cfg = make_config()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        vcfg = VocabConfig(file="", repo="FAIRmat-NFDI/ontology", ref="develop", path="main.ttl", base_iri="", refresh_seconds=0, webhook_secret="", html_url="", github_api_url="https://api.github.com")
+        app = GitHubApp(cfg.github.__class__(**{**cfg.github.__dict__, "app_id": "", "private_key": ""}), http)
+        service = VocabService(vcfg, app, http)
+        await service.reload()
+        first_error = service.last_error
+        await service.reload()
+        assert first_error and service.last_error, "the error stays visible"
+        assert seen == [None, None], "no conditional request for a file that never loaded"
+
+
+async def test_concurrent_reloads_build_once(monkeypatch):
+    import app.vocab as vocab_module
+
+    builds = 0
+    real_build = vocab_module.build_vocabulary
+
+    def counting_build(*args, **kwargs):
+        nonlocal builds
+        builds += 1
+        return real_build(*args, **kwargs)
+
+    monkeypatch.setattr(vocab_module, "build_vocabulary", counting_build)
+    cfg = make_config()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=TEXT, headers={"etag": '"v1"'}))) as http:
+        vcfg = VocabConfig(file="", repo="FAIRmat-NFDI/ontology", ref="develop", path="main.ttl", base_iri="", refresh_seconds=0, webhook_secret="", html_url="", github_api_url="https://api.github.com")
+        app = GitHubApp(cfg.github.__class__(**{**cfg.github.__dict__, "app_id": "", "private_key": ""}), http)
+        service = VocabService(vcfg, app, http)
+        await asyncio.gather(service.reload(), service.reload(), service.reload())
+        assert builds == 1
+
+
+async def test_rendering_off_the_event_loop_matches_the_cached_result():
+    iri = VOCAB.iri_of("Person")
+    assert await VOCAB.render_term(iri, "owl") == VOCAB.term(iri, "owl")
+    assert await VOCAB.render_whole("nt") == VOCAB.whole("nt")

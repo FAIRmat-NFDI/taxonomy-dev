@@ -15,7 +15,7 @@ spec:
       command: [sh, -ec]
       args:
         - |
-          curl -fsS --retry 5 --retry-connrefused {{ $base }}/health
+          curl -fsS --retry 5 --retry-connrefused --retry-all-errors {{ $base }}/ready
           curl -fsS {{ $base }}/vocab/_status | grep -q '"ready":true'
           curl -fsS -H 'Accept: text/turtle' {{ $base }}/vocab > /dev/null
           curl -fsS {{ $base }}/auth/providers

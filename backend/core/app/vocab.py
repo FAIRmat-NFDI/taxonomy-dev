@@ -197,6 +197,14 @@ class Vocabulary:
             graph.bind(prefix, ns, override=True, replace=True)
         return graph.serialize(format=FORMATS[fmt]["rdflib"])
 
+    async def render_term(self, iri: str, fmt: str) -> str:
+        """Like term(), but a cache miss is serialized in a worker thread (never blocks the event loop)."""
+        return self._cache.get((iri, fmt)) or await asyncio.to_thread(self.term, iri, fmt)
+
+    async def render_whole(self, fmt: str) -> str:
+        """Like whole(), off the event loop on a cache miss."""
+        return self.text if fmt == "ttl" else self._cache.get(("*", fmt)) or await asyncio.to_thread(self.whole, fmt)
+
     def term(self, iri: str, fmt: str) -> str:
         key = (iri, fmt)
         if key not in self._cache:
@@ -258,14 +266,15 @@ class VocabService:
         self.enabled = bool(cfg.file or cfg.repo)
         self.current: Vocabulary | None = None
         self.last_error: str | None = None
-        self._remote_etag: str | None = None
+        self._remote_etag: str | None = None  # ETag of the last file that loaded successfully
+        self._lock = asyncio.Lock()  # one reload at a time (timer and webhook can overlap)
         self._task: asyncio.Task[None] | None = None
 
-    async def _fetch_text(self) -> str | None:
-        """The file's text, or None when it has not changed since the last download (HTTP 304)."""
+    async def _fetch_text(self) -> tuple[str | None, str | None]:
+        """(text, ETag), or (None, None) when the file has not changed since the last good load (HTTP 304)."""
         cfg = self.cfg
         if cfg.file:
-            return Path(cfg.file).read_text()
+            return Path(cfg.file).read_text(), None
         owner, name = cfg.repo.split("/", 1)
         headers = {"User-Agent": USER_AGENT}
         if self._remote_etag and self.current:
@@ -277,28 +286,30 @@ class VocabService:
         else:
             res = await self.http.get(f"https://raw.githubusercontent.com/{owner}/{name}/{quote(cfg.ref, safe='')}/{quote(cfg.path)}", headers=headers)
         if res.status_code == 304:
-            return None
+            return None, None
         if res.is_error:
             host = "GitHub" if self.github_app.configured else "raw.githubusercontent.com"
             raise RuntimeError(f"{host} returned {res.status_code} for {cfg.repo}@{cfg.ref}:{cfg.path}")
-        self._remote_etag = res.headers.get("etag")
-        return res.text
+        return res.text, res.headers.get("etag")
 
     async def reload(self) -> Vocabulary | None:
-        try:
-            text = await self._fetch_text()
-            if text is None or (self.current and self.current.etag == content_hash(text)):
-                self.last_error = None  # unchanged: nothing to rebuild
-                return self.current
-            cfg = self.cfg
-            source = {"file": cfg.file} if cfg.file else {"repo": cfg.repo, "ref": cfg.ref, "path": cfg.path}
-            self.current = await asyncio.to_thread(build_vocabulary, text, cfg.base_iri, source)
-            self.last_error = None
-            log.info("[vocab] loaded %s triples, %s terms (%s)", self.current.triple_count, len(self.current.terms), self.current.etag)
-        except Exception as e:  # keep serving the last good version
-            self.last_error = str(e)
-            log.error("[vocab] reload failed: %s", e)
-        return self.current
+        async with self._lock:
+            try:
+                text, etag = await self._fetch_text()
+                if text is None:  # 304: same file as the last good load
+                    return self.current
+                if not (self.current and self.current.etag == content_hash(text)):
+                    cfg = self.cfg
+                    source = {"file": cfg.file} if cfg.file else {"repo": cfg.repo, "ref": cfg.ref, "path": cfg.path}
+                    self.current = await asyncio.to_thread(build_vocabulary, text, cfg.base_iri, source)
+                    log.info("[vocab] loaded %s triples, %s terms (%s)", self.current.triple_count, len(self.current.terms), self.current.etag)
+                # Remember the ETag only now: a file that failed to parse is downloaded (and reported) again next time.
+                self._remote_etag = etag
+                self.last_error = None
+            except Exception as e:  # keep serving the last good version
+                self.last_error = str(e)
+                log.error("[vocab] reload failed: %s", e)
+            return self.current
 
     def status(self) -> dict[str, Any]:
         v = self.current

@@ -29,6 +29,8 @@ class FakeGitHub:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+        self.revoke_next_installation_token = False  # next App call answers 401 (revoked token)
+        self.github_down = False  # github.com (token exchange) unreachable
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         url = request.url
@@ -38,6 +40,11 @@ class FakeGitHub:
             body = dict(parse_qsl(request.content.decode())) if "form" in ctype else json.loads(request.content)
         self.calls.append({"method": request.method, "url": str(url), "path": url.raw_path.decode().split("?")[0], "headers": dict(request.headers), "body": body})
         path = url.path
+        if "unreachable" in path or (self.github_down and url.host == "github.com"):
+            raise httpx.ConnectError("connection refused", request=request)
+        if self.revoke_next_installation_token and request.headers.get("authorization") == "Bearer ghs_installation" and "/installation" not in path:
+            self.revoke_next_installation_token = False
+            return httpx.Response(401, json={"message": "Bad credentials"})
         if url.host == "github.com" and path == "/login/oauth/access_token":
             if body.get("grant_type") == "refresh_token":
                 return httpx.Response(200, json={"access_token": "ghu_refreshed", "refresh_token": "ghr_2", "expires_in": 28800})
@@ -55,7 +62,7 @@ class FakeGitHub:
             if path == "/repos/FAIRmat-NFDI/ontology/issues" and request.method == "POST":
                 return httpx.Response(201, json={"number": 1, **(body or {})})
             if path.startswith("/repos/FAIRmat-NFDI/ontology/"):
-                return httpx.Response(200, json={"ok": True, "path": path})
+                return httpx.Response(200, json={"ok": True, "path": path}, headers={"x-ratelimit-remaining": "4999", "link": '<https://api.github.com/x?page=2>; rel="next"', "x-github-request-id": "internal"})
             return httpx.Response(404, json={"message": "Not Found"})
         return httpx.Response(599, json={"message": f"unexpected {url}"})
 
