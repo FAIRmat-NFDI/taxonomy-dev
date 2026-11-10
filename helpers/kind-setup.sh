@@ -26,7 +26,7 @@ fi
 # 2. Traefik (ingress controller)
 helm repo add traefik https://traefik.github.io/charts --force-update > /dev/null
 helm upgrade --install traefik traefik/traefik -n traefik --create-namespace \
-  --set ports.web.hostPort=80 --set ports.websecure.hostPort=443 --set service.type=ClusterIP
+  --set ports.web.hostPort=80 --set ports.websecure.hostPort=443    # hostPorts serve localhost; its Service stays Pending in Kind (harmless)
 kubectl -n traefik rollout status deploy/traefik --timeout=5m
 
 # 3. Image from this working copy (kind load fails with Docker's containerd store → import directly)

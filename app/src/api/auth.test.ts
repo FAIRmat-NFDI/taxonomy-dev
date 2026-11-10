@@ -51,13 +51,21 @@ describe('auth + GitHub routing', () => {
   });
 
   it('completes a redirect login from the URL fragment', async () => {
+    session.map.set('tp.auth.verifier', 'v'.repeat(43));
     fetchMock.mockReturnValueOnce(
       reply({ mode: 'proxy', provider: 'helmholtz', providerLabel: 'Helmholtz ID', user: { login: 'jdoe' }, accessToken: 'sess', expiresAt: Date.now() + 3600e3 }),
     );
     const info = await auth.completeLogin('#handoff=abc');
     expect(info).toEqual({ mode: 'proxy', provider: 'helmholtz', providerLabel: 'Helmholtz ID', user: { login: 'jdoe' } });
     expect(calls()[0]).toMatchObject({ url: 'https://api.example.org/auth/session', method: 'POST' });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ handoff: 'abc', verifier: 'v'.repeat(43) });
     expect(session.map.get('tp.session')).toContain('"accessToken":"sess"');
+    expect(session.map.has('tp.auth.verifier')).toBe(false);
+  });
+
+  it('refuses a hand-off that this tab did not start', async () => {
+    await expect(auth.completeLogin('#handoff=abc')).rejects.toThrow(/another browser or tab/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('turns a provider error in the fragment into a readable error', async () => {
@@ -125,14 +133,19 @@ describe('auth + GitHub routing', () => {
     );
   });
 
-  it('starts a redirect login at the backend with an allowed returnTo', () => {
+  it('starts a redirect login at the backend with an allowed returnTo and this tab\'s binding', async () => {
     const assign = vi.fn();
     vi.stubGlobal('window', { location: { assign } });
-    auth.beginLogin('helmholtz', '/graph', true);
+    await auth.beginLogin('helmholtz', '/graph', true);
     const url = new URL(assign.mock.calls[0]![0]);
     expect(url.origin + url.pathname).toBe('https://api.example.org/auth/helmholtz/login');
     expect(url.searchParams.get('returnTo')).toBe('http://localhost:5173/auth/callback?next=%2Fgraph');
     expect(session.map.get('tp.auth.remember')).toBe('1');
+    const verifier = session.map.get('tp.auth.verifier')!;
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    expect(url.searchParams.get('binding')).toBe(Buffer.from(digest).toString('base64url'));
+    expect(url.toString()).not.toContain(verifier);
   });
   it('token sign-in: creates an issue directly on GitHub, and stores the anchor', async () => {
     const { setSession } = await import('./session');

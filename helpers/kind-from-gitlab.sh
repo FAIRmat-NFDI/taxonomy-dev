@@ -1,11 +1,12 @@
 #!/bin/bash
-# Install the PUBLISHED chart + image from MPCDF GitLab into the local Kind cluster (run kind-setup.sh once first).
+# Install the chart from this checkout with the PUBLISHED image from MPCDF GitLab into the local Kind cluster
+# (run kind-setup.sh once first; check out the matching tag, e.g. git checkout v0.3.2).
 # Fill in the constants; never commit this file with real values.
 set -euo pipefail
 
 GL_USER="your-gitlab-username"
-GL_TOKEN="glpat-xxxxxxxxxxxxxxxxxxxx"          # GitLab personal access token: read_registry + read_api
-VERSION="0.3.1"                               # chart version (GitLab: Deploy → Package Registry)
+GL_TOKEN="glpat-xxxxxxxxxxxxxxxxxxxx"          # GitLab personal access token: read_registry
+VERSION="0.3.2"                               # image tag (GitLab: Deploy → Container Registry)
 
 GH_CLIENT_ID=""                               # GitHub App (optional); callback http://localhost/auth/github/callback
 GH_APP_ID=""
@@ -28,12 +29,11 @@ if [ -n "$GH_CLIENT_ID" ]; then
 fi
 kubectl -n "$NAMESPACE" create secret generic fairtaxonomy-secrets "${SECRET_ARGS[@]}" --dry-run=client -o yaml | kubectl apply -f -
 
-# The published chart
-helm repo add fairtaxonomy https://gitlab.mpcdf.mpg.de/api/v4/projects/15779/packages/helm/stable \
-  --username "$GL_USER" --password "$GL_TOKEN" --force-update
-helm repo update fairtaxonomy
+# The chart from this checkout, the image from the GitLab registry
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 helm uninstall fairtaxonomy -n "$NAMESPACE" 2>/dev/null || true
-helm install fairtaxonomy fairtaxonomy/fairtaxonomy --version "$VERSION" -n "$NAMESPACE" \
+helm install fairtaxonomy "$ROOT/charts/fairtaxonomy" -n "$NAMESPACE" \
+  --set image.tag="$VERSION" \
   --set existingSecret=fairtaxonomy-secrets \
   --set 'imagePullSecrets[0].name=gitlab-registry' \
   --set env.PUBLIC_URL=http://localhost \

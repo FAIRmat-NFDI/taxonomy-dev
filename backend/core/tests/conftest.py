@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import secrets
 import time
 from pathlib import Path
 from typing import Any
@@ -110,12 +113,23 @@ def make_client(github: FakeGitHub):
         c.__exit__(None, None, None)
 
 
+def binding_of(verifier: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+
+
 def github_login(client: TestClient) -> dict[str, Any]:
-    """Browser-like login: /login → GitHub → /callback → frontend#handoff."""
+    """Browser-like login: /login (with the tab's binding) → GitHub → /callback → frontend#handoff."""
     return_to = f"{FRONTEND}/auth/callback?next=%2Fdoc"
-    start = client.get(f"/auth/github/login?{urlencode({'returnTo': return_to})}")
+    verifier = secrets.token_urlsafe(32)
+    start = client.get(f"/auth/github/login?{urlencode({'returnTo': return_to, 'binding': binding_of(verifier)})}")
     authorize = urlsplit(start.headers["location"])
     state = parse_qs(authorize.query)["state"][0]
     cb = client.get(f"/auth/github/callback?code=abc&state={state}")
     landing = urlsplit(cb.headers["location"])
-    return {"authorize": authorize, "landing": landing, "fragment": dict(parse_qsl(landing.fragment))}
+    return {"authorize": authorize, "landing": landing, "fragment": dict(parse_qsl(landing.fragment)), "verifier": verifier}
+
+
+def sign_in(client: TestClient) -> dict[str, Any]:
+    """Full GitHub login in one tab → the session JSON."""
+    flow = github_login(client)
+    return client.post("/auth/session", json={"handoff": flow["fragment"]["handoff"], "verifier": flow["verifier"]}).json()

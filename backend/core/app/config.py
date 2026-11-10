@@ -117,7 +117,8 @@ def load_config(env: dict[str, str] | None = None) -> Config:
     origins = [_strip_slash(o).lower() for o in _list(env.get("FRONTEND_ORIGINS") or ("" if static_dir else "http://localhost:5173"))]
     if static_dir:
         origins.append(_origin(public_url))
-    proxy_repos = [r.lower() for r in _list(env.get("GITHUB_PROXY_REPOS") or repository_from_git())]
+    # Fallback: the vocabulary's repository (the code itself is on GitLab, so the git remote rarely helps).
+    proxy_repos = [r.lower() for r in _list(env.get("GITHUB_PROXY_REPOS") or env.get("VOCAB_REPO") or repository_from_git())]
 
     runtime = {k: env[k] for k in APP_RUNTIME_KEYS if k in env}
     if static_dir and "VITE_API_BASE_URL" not in runtime:

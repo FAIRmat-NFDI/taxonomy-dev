@@ -1,7 +1,7 @@
 import time
 
 from app.tokens import GITHUB_TOKEN
-from conftest import FRONTEND, github_login
+from conftest import FRONTEND, github_login, sign_in
 
 
 def test_lists_providers_for_the_frontend(make_client):
@@ -25,7 +25,7 @@ def test_github_login_keeps_the_github_token_server_side(make_client, github):
     token_call = next(c for c in github.calls if c["path"] == "/login/oauth/access_token")
     assert token_call["body"]["client_secret"] == "gh-secret" and token_call["body"]["code_verifier"]
 
-    res = client.post("/auth/session", json={"handoff": flow["fragment"]["handoff"]})
+    res = client.post("/auth/session", json={"handoff": flow["fragment"]["handoff"], "verifier": flow["verifier"]})
     session = res.json()
     assert session["mode"] == "proxy" and session["user"]["login"] == "hari"
     assert session["user"]["avatarUrl"] == "https://avatars/x"
@@ -37,7 +37,7 @@ def test_github_login_keeps_the_github_token_server_side(make_client, github):
 
 def test_proxy_uses_the_users_own_token(make_client, github):
     client = make_client()
-    session = client.post("/auth/session", json={"handoff": github_login(client)["fragment"]["handoff"]}).json()
+    session = sign_in(client)
     github.calls.clear()
     res = client.post(
         "/github/repos/FAIRmat-NFDI/ontology/issues", json={"title": "T", "body": "B"}, headers={"authorization": f"Bearer {session['accessToken']}"}
@@ -74,9 +74,9 @@ def test_no_unauthenticated_token_refresh_route(make_client):
 def test_sealed_blobs_are_bound_to_their_purpose(make_client):
     """The session's sealed GitHub token cannot be opened as a login hand-off (or anything else)."""
     client = make_client()
-    session = client.post("/auth/session", json={"handoff": github_login(client)["fragment"]["handoff"]}).json()
+    session = sign_in(client)
     gh_claim = client.app.state.services.tokens.verify_session(session["accessToken"])["gh"]
-    res = client.post("/auth/session", json={"handoff": gh_claim})
+    res = client.post("/auth/session", json={"handoff": gh_claim, "verifier": "v" * 43})
     assert res.status_code == 400 and "ghu_" not in res.text
     client.cookies.set("tp_oauth", gh_claim, path="/auth")
     cb = client.get("/auth/github/callback?code=x&state=y")
@@ -93,7 +93,7 @@ def test_github_unreachable_during_login_goes_back_to_the_app(make_client, githu
 def test_rejects_foreign_return_to_and_forged_state(make_client):
     client = make_client()
     assert client.get("/auth/github/login?returnTo=https%3A%2F%2Fevil.example%2Fcb").status_code == 400
-    client.get(f"/auth/github/login?returnTo={FRONTEND}/auth/callback")
+    client.get(f"/auth/github/login?returnTo={FRONTEND}/auth/callback&binding={'b' * 43}")
     cb = client.get("/auth/github/callback?code=x&state=forged")
     assert "error=state_mismatch" in cb.headers["location"]
 
@@ -102,7 +102,7 @@ def test_unavailable_logins_answer_501(make_client):
     client = make_client()
     assert client.post("/auth/password", json={"username": "a", "password": "b"}).status_code == 501
     assert client.post("/auth/register", json={}).status_code == 501
-    assert client.get(f"/auth/keycloak/login?returnTo={FRONTEND}/x").status_code == 404
+    assert client.get(f"/auth/keycloak/login?returnTo={FRONTEND}/x&binding={'b' * 43}").status_code == 404
 
 
 def test_cors_only_for_allowed_origins(make_client):

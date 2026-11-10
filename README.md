@@ -93,13 +93,13 @@ Needs Docker, `kind`, `kubectl`, `helm`; ports 80/443 free. Both scripts serve *
 | Script | What it does |
 | --- | --- |
 | `./helpers/kind-setup.sh` | creates a Kind cluster with Traefik, builds the image from your working copy, installs the chart, runs `helm test` |
-| `./helpers/kind-from-gitlab.sh` | installs the **published** chart + image from MPCDF GitLab into that cluster (fill in the constants at the top first; never commit them) |
+| `./helpers/kind-from-gitlab.sh` | installs the chart from this checkout with the **published image** from MPCDF GitLab into that cluster (fill in the constants at the top first; never commit them) |
 | `./helpers/check-status.sh` | pods, ingress, log, `/health`, `/vocab/_status`, login providers |
 
 ```bash
 ./helpers/kind-setup.sh                   # first run
 REUSE_CLUSTER=1 ./helpers/kind-setup.sh   # after code changes (keeps the cluster)
-./helpers/kind-from-gitlab.sh             # the published release
+./helpers/kind-from-gitlab.sh             # the published image
 kind delete cluster --name fairtaxonomy   # clean up
 ```
 
@@ -120,11 +120,13 @@ MPCDF runs the cluster; we deliver the image and the chart from GitLab.
 | --- | --- | --- |
 | `app`, `backend`, `chart` | every push, merge requests, tags | tests, `helm lint` |
 | `build image` | tags `v1.2.3` only | image → Deploy → Container Registry (`1.2.3`) |
-| `release chart` | tags `v1.2.3` only | chart → Deploy → Package Registry (Helm, channel `stable`) |
+
+The chart is not published: it is installed straight from the repository at the release tag, and by default uses
+the image with the same version (`appVersion`).
 
 ```bash
-# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.3.1 → commit, push, then:
-git tag v0.3.1 && git push origin v0.3.1
+# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.3.2 → commit, push, then:
+git tag v0.3.2 && git push origin v0.3.2
 ```
 
 ### Install (MPCDF, once)
@@ -132,7 +134,7 @@ git tag v0.3.1 && git push origin v0.3.1
 ```bash
 kubectl create namespace fairtaxonomy
 
-# pull access to the GitLab registry (deploy token: read_registry + read_package_registry)
+# pull access to the GitLab registry (deploy token: read_registry)
 kubectl -n fairtaxonomy create secret docker-registry gitlab-registry \
   --docker-server=gitlab-registry.mpcdf.mpg.de --docker-username=<token name> --docker-password=<token>
 
@@ -143,10 +145,11 @@ kubectl -n fairtaxonomy create secret generic fairtaxonomy-secrets \
   --from-file=GITHUB_APP_PRIVATE_KEY=<github-app.private-key.pem> \
   --from-literal=VOCAB_WEBHOOK_SECRET=$(openssl rand -hex 32)
 
-helm repo add fairtaxonomy https://gitlab.mpcdf.mpg.de/api/v4/projects/15779/packages/helm/stable \
-  --username <token name> --password <token>
-helm upgrade --install fairtaxonomy fairtaxonomy/fairtaxonomy --version 0.3.1 -n fairtaxonomy \
-  -f production.yaml          # from charts/fairtaxonomy/custom-values/production.yaml, filled in
+# the chart from the repository, at the release tag
+git clone --branch v0.3.2 https://gitlab.mpcdf.mpg.de/nomad-lab/FAIRmat-Taxonomy.git && cd FAIRmat-Taxonomy
+helm upgrade --install fairtaxonomy ./charts/fairtaxonomy \
+  --namespace fairtaxonomy --create-namespace \
+  -f ./charts/fairtaxonomy/custom-values/production.yaml     # filled in for the assigned host
 helm test fairtaxonomy -n fairtaxonomy --logs
 ```
 
@@ -156,7 +159,8 @@ TLS certificate name. Settings are plain env vars (`env:`), the same names as `b
 ### Upgrade, check, roll back
 
 ```bash
-helm upgrade fairtaxonomy fairtaxonomy/fairtaxonomy --version <new> -n fairtaxonomy -f production.yaml
+git fetch --tags && git checkout v<new>        # chart + image of that version
+helm upgrade fairtaxonomy ./charts/fairtaxonomy -n fairtaxonomy -f ./charts/fairtaxonomy/custom-values/production.yaml
 curl -s https://<host>/health                  # {"ok":true,"vocab":true}
 helm rollback fairtaxonomy -n fairtaxonomy     # previous version
 ```

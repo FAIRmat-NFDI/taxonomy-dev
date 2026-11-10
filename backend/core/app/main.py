@@ -2,6 +2,7 @@
 
   /health, /ready            liveness; readiness (503 until /vocab is loaded)
   /auth/*                    login (GitHub; NOMAD Keycloak and Helmholtz ID are not available yet)
+                             hand-offs are single-use and bound to the browser tab that started the login
   /github/*                  GitHub REST API on behalf of the signed-in user (allow-listed)
   /vocab, /vocab/<term>      the published vocabulary (public; HTML or RDF by Accept header / extension)
   everything else (GET)      the web app, when STATIC_DIR is set (the image)
@@ -18,6 +19,7 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -30,6 +32,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import Config, load_config
 from .errors import ApiError
@@ -42,7 +45,13 @@ log = logging.getLogger("fairtaxonomy")
 
 STATE_COOKIE = "tp_oauth"
 STATE_TTL_SECONDS = 10 * 60
-HANDOFF_TTL_SECONDS = 2 * 60
+HANDOFF_TTL_SECONDS = 60
+# Browser binding (PKCE-style): the tab keeps a random verifier, /login gets base64url(sha256(verifier))
+BINDING = re.compile(r"^[A-Za-z0-9_-]{43}$")
+VERIFIER = re.compile(r"^[A-Za-z0-9_-]{43,128}$")
+# Request body limits (bytes): checked while the body streams in, before anything parses it
+BODY_LIMIT = 64 * 1024
+BODY_LIMITS = {"/github/": 1024 * 1024, "/vocab/_reload": 2 * 1024 * 1024}  # issue texts; GitHub push payloads
 SESSION_HEADER = "X-Session-Token"  # re-issued session token after the sealed GitHub token was renewed
 # GitHub response headers passed through the proxy (the app reads the rate limit; pagination uses Link)
 PASS_HEADERS = ("x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used", "x-ratelimit-resource", "link", "retry-after")
@@ -95,9 +104,86 @@ def best_type(accept: str | None, offered: list[str]) -> str | None:
     return t if q > 0 else None
 
 
+def body_limit(path: str) -> int:
+    return next((limit for prefix, limit in BODY_LIMITS.items() if path.startswith(prefix)), BODY_LIMIT)
+
+
+class BodyLimit:
+    """413 for request bodies above the limit: by Content-Length at once, otherwise while the body streams in."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = body_limit(scope["path"])
+        declared = dict(scope["headers"]).get(b"content-length")
+        if declared is not None and (not declared.isdigit() or int(declared) > limit):
+            res = JSONResponse({"error": "body_too_large", "message": f"Request body is larger than {limit} bytes."}, status_code=413)
+            return await res(scope, receive, send)
+        received = 0
+
+        async def counted() -> Message:
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise ApiError(413, "body_too_large", f"Request body is larger than {limit} bytes.")
+            return message
+
+        await self.app(scope, counted, send)
+
+
+class SecurityHeaders:
+    """Baseline browser protections on every response (a handler or the ingress may already have set them)."""
+
+    def __init__(self, app: ASGIApp, https: bool):
+        self.app = app
+        self.headers = [
+            (b"x-content-type-options", b"nosniff"),
+            (b"x-frame-options", b"DENY"),
+            (b"referrer-policy", b"strict-origin-when-cross-origin"),
+            (b"cross-origin-opener-policy", b"same-origin"),
+        ] + ([(b"strict-transport-security", b"max-age=31536000")] if https else [])
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        no_store = scope["path"].startswith("/auth/")  # login results and sessions are never cached
+
+        async def with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {k.lower() for k, _ in headers}
+                extra = self.headers + ([(b"cache-control", b"no-store")] if no_store else [])
+                headers += [(k, v) for k, v in extra if k not in present]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, with_headers)
+
+
+class UsedHandoffs:
+    """Hand-off ids already redeemed, until they expire (single use; per process — the browser binding holds everywhere)."""
+
+    def __init__(self) -> None:
+        self._until: dict[str, float] = {}
+
+    def claim(self, handoff_id: str, expires_at: float) -> bool:
+        now = time.time()
+        self._until = {k: t for k, t in self._until.items() if t > now}
+        if handoff_id in self._until:
+            return False
+        self._until[handoff_id] = expires_at
+        return True
+
+
 class Services:
     def __init__(self, config: Config, http: httpx.AsyncClient):
         self.http = http
+        self.used_handoffs = UsedHandoffs()
+        self.background: set[asyncio.Task[Any]] = set()  # keep references: the loop holds tasks only weakly
         self.tokens = TokenService(config.session_secret, config.session_ttl_seconds)
         self.github_app = GitHubApp(config.github, http)
         self.github_proxy = GitHubProxy(config.github, self.github_app, http)
@@ -114,7 +200,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         load_dotenv(".env")
         config = load_config()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    http = httpx.AsyncClient(transport=transport, timeout=30)
+    http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(20, connect=5))
     services = Services(config, http)
     shell = AppShell(config.static_dir) if config.static_dir else None
 
@@ -137,6 +223,9 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
 
     app = FastAPI(title="FAIRTaxonomy backend", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.services = services
+    # Order: CORS (outermost, so 413s carry CORS headers) → security headers → body limit → routes
+    app.add_middleware(BodyLimit)
+    app.add_middleware(SecurityHeaders, https=config.public_url.startswith("https://"))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.frontend_origins,
@@ -247,10 +336,17 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
 
     @app.post("/auth/session")
     async def exchange_handoff(req: Request) -> Any:
-        handoff = (await json_body(req)).get("handoff")
-        if not isinstance(handoff, str) or not handoff:
-            raise ApiError(400, "missing_handoff", "Body must contain { handoff }.")
-        return services.tokens.unseal(handoff, HANDOFF)
+        """Hand-off → session, once, and only for the tab that started the login (it proves the verifier)."""
+        body = await json_body(req)
+        handoff, verifier = body.get("handoff"), body.get("verifier")
+        if not isinstance(handoff, str) or not handoff or not isinstance(verifier, str) or not VERIFIER.match(verifier):
+            raise ApiError(400, "missing_handoff", "Body must contain { handoff, verifier }.")
+        box = services.tokens.unseal(handoff, HANDOFF)
+        if not hmac.compare_digest(_b64(hashlib.sha256(verifier.encode()).digest()), box["binding"]):
+            raise ApiError(400, "handoff_not_for_this_browser", "This sign-in was started in another browser or tab. Please sign in again.")
+        if not services.used_handoffs.claim(box["id"], time.time() + HANDOFF_TTL_SECONDS):
+            raise ApiError(400, "handoff_used", "This sign-in link was already used. Please sign in again.")
+        return box["session"]
 
     @app.post("/auth/password")
     async def password_login() -> None:
@@ -261,10 +357,12 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         raise ApiError(501, "registration_disabled", "Creating accounts is not available yet.")
 
     @app.get("/auth/{provider_id}/login")
-    async def start_login(provider_id: str, returnTo: str | None = None) -> Response:  # noqa: N803
+    async def start_login(provider_id: str, returnTo: str | None = None, binding: str | None = None) -> Response:  # noqa: N803
         provider = provider_of(provider_id)
         return_to = check_return_to(returnTo)
-        pending = {"provider": provider.id, "state": secrets.token_urlsafe(24), "verifier": secrets.token_urlsafe(48), "returnTo": return_to}
+        if not binding or not BINDING.match(binding):
+            raise ApiError(400, "invalid_binding", "binding must be base64url(sha256(verifier)) from the app.")
+        pending = {"provider": provider.id, "state": secrets.token_urlsafe(24), "verifier": secrets.token_urlsafe(48), "returnTo": return_to, "binding": binding}
         challenge = _b64(hashlib.sha256(pending["verifier"].encode()).digest())
         res = RedirectResponse(provider.authorize_url(redirect_uri(provider.id), pending["state"], challenge), status_code=302)
         res.set_cookie(STATE_COOKIE, services.tokens.seal(pending, STATE_TTL_SECONDS, OAUTH_STATE), max_age=STATE_TTL_SECONDS, path="/auth", httponly=True, samesite="lax", secure=secure_cookie)
@@ -293,7 +391,8 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             return finish(to_frontend(pending["returnTo"], {"error": e.code, "error_description": e.message}))
         except httpx.HTTPError:
             return finish(to_frontend(pending["returnTo"], {"error": "upstream_unreachable", "error_description": "GitHub could not be reached. Please try again."}))
-        handoff = services.tokens.seal(client_session(provider, result), HANDOFF_TTL_SECONDS, HANDOFF)
+        box = {"session": client_session(provider, result), "binding": pending["binding"], "id": secrets.token_urlsafe(16)}
+        handoff = services.tokens.seal(box, HANDOFF_TTL_SECONDS, HANDOFF)
         return finish(to_frontend(pending["returnTo"], {"handoff": handoff}))
 
     # ── GitHub proxy ────────────────────────────────────────────────────────
@@ -403,7 +502,11 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         expected = "sha256=" + hmac.new(secret.encode(), await req.body(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(req.headers.get("x-hub-signature-256", ""), expected):
             raise ApiError(401, "bad_signature", "Invalid webhook signature.")
-        asyncio.create_task(services.vocab.reload())
+        if req.headers.get("x-github-event") == "ping":  # sent once when the webhook is created
+            return JSONResponse({"ok": True})
+        task = asyncio.create_task(services.vocab.reload())
+        services.background.add(task)
+        task.add_done_callback(services.background.discard)
         return JSONResponse({"reloading": True}, status_code=202)
 
     @app.get("/vocab/{name}")

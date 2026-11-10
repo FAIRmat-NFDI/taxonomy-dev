@@ -15,6 +15,8 @@ import type { AuthUser, LoginOptions, NewAccount, Session, SessionInfo } from '.
  */
 const backend = { baseUrl: config.apiBaseUrl };
 const REMEMBER_KEY = 'tp.auth.remember';
+/** Random secret of the tab that starts a login; the backend only hands the session to whoever proves it. */
+const VERIFIER_KEY = 'tp.auth.verifier';
 /** Refresh GitHub tokens a minute early to avoid racing in-flight requests. */
 const EXPIRY_SKEW_MS = 60_000;
 
@@ -30,15 +32,25 @@ export async function getLoginOptions(): Promise<LoginOptions> {
   }
 }
 
+const base64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
 /** Redirect login (GitHub, Helmholtz ID, any OIDC provider). Leaves the app. */
-export function beginLogin(providerId: string, next: string, remember: boolean): void {
+export async function beginLogin(providerId: string, next: string, remember: boolean): Promise<void> {
+  // Bind the login to this tab (like PKCE): keep a random verifier, send only its SHA-256.
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const binding = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   try {
+    sessionStorage.setItem(VERIFIER_KEY, verifier);
     sessionStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
-  } catch {
-    /* ignore */
+  } catch (e) {
+    throw new AppError('UNAUTHENTICATED', 'Signing in needs browser storage for this site (it may be blocked in private mode).', e);
   }
-  const returnTo = encodeURIComponent(authCallbackUrl(next));
-  window.location.assign(`${config.apiBaseUrl}/auth/${encodeURIComponent(providerId)}/login?returnTo=${returnTo}`);
+  const query = new URLSearchParams({ returnTo: authCallbackUrl(next), binding });
+  window.location.assign(`${config.apiBaseUrl}/auth/${encodeURIComponent(providerId)}/login?${query}`);
 }
 
 /** On /auth/callback: trade the one-time hand-off from the URL fragment for the session. */
@@ -49,7 +61,16 @@ export async function completeLogin(fragment: string): Promise<SessionInfo> {
   const handoff = params.get('handoff');
   if (!handoff) throw new AppError('UNAUTHENTICATED', 'No login result found. Please try again.');
 
-  const session = await request<Session>(backend, 'POST', '/auth/session', { body: { handoff } });
+  let verifier: string | null = null;
+  try {
+    verifier = sessionStorage.getItem(VERIFIER_KEY);
+    sessionStorage.removeItem(VERIFIER_KEY); // one attempt per login
+  } catch {
+    /* handled below */
+  }
+  if (!verifier) throw new AppError('UNAUTHENTICATED', 'This sign-in was started in another browser or tab. Please sign in again.');
+
+  const session = await request<Session>(backend, 'POST', '/auth/session', { body: { handoff, verifier } });
   let remember = false;
   try {
     remember = sessionStorage.getItem(REMEMBER_KEY) === '1';

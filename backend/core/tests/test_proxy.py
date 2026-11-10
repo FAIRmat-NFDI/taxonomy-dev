@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import github_login
+from conftest import sign_in
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_closes_issues_with_state_fields_only(app_token, github):
 
 def test_github_login_session_works_with_the_proxy(make_client, github):
     client = make_client()
-    session = client.post("/auth/session", json={"handoff": github_login(client)["fragment"]["handoff"]}).json()
+    session = sign_in(client)
     res = client.get("/github/repos/FAIRmat-NFDI/ontology/branches", headers={"authorization": f"Bearer {session['accessToken']}"})
     assert res.status_code == 200
 
