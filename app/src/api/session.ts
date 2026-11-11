@@ -1,67 +1,41 @@
 import type { Session, SessionInfo } from './types';
 
 /**
- * The current session (with tokens) lives here — in memory and in browser
- * storage, never in Redux. sessionStorage = this tab only (default);
- * localStorage = "Remember me on this device".
+ * The current session — what the app may know about the signed-in user. It holds no token:
+ * the session itself is an HttpOnly cookie that JavaScript can neither read nor send elsewhere.
+ * Only a non-secret "signed in" hint is stored, so a reload knows whether to ask the backend.
  */
-const STORAGE_KEY = 'tp.session';
+const HINT_KEY = 'tp.signedIn';
 
 let current: Session | null = null;
-let remembered = false;
 
-function storages(): Storage[] {
+function setHint(on: boolean): void {
   try {
-    return [sessionStorage, localStorage];
+    if (on) localStorage.setItem(HINT_KEY, '1');
+    else localStorage.removeItem(HINT_KEY);
   } catch {
-    return [];
+    /* storage unavailable (private mode): every reload just asks the backend */
   }
 }
 
-function persist(): void {
-  for (const s of storages()) s.removeItem(STORAGE_KEY);
-  if (!current) return;
+export function hasSignedInHint(): boolean {
   try {
-    (remembered ? localStorage : sessionStorage).setItem(STORAGE_KEY, JSON.stringify(current));
+    return localStorage.getItem(HINT_KEY) === '1';
   } catch {
-    /* storage unavailable (private mode) — session stays in memory only */
+    return true;
   }
 }
 
 export const getSession = (): Session | null => current;
 
-export function setSession(session: Session, remember: boolean): void {
+export function setSession(session: Session): void {
   current = session;
-  remembered = remember;
-  persist();
-}
-
-/** Updates tokens (e.g. after a refresh) without changing where the session is stored. */
-export function updateSession(patch: Partial<Session>): void {
-  if (!current) return;
-  current = { ...current, ...patch };
-  persist();
+  setHint(true);
 }
 
 export function clearSession(): void {
   current = null;
-  persist();
-}
-
-/** Loads a stored session into memory (does not validate it). */
-export function loadStoredSession(): Session | null {
-  for (const [index, s] of storages().entries()) {
-    const raw = s.getItem(STORAGE_KEY);
-    if (!raw) continue;
-    try {
-      current = JSON.parse(raw) as Session;
-      remembered = index === 1;
-      return current;
-    } catch {
-      s.removeItem(STORAGE_KEY);
-    }
-  }
-  return null;
+  setHint(false);
 }
 
 export const toSessionInfo = ({ mode, provider, providerLabel, user }: Session): SessionInfo => ({

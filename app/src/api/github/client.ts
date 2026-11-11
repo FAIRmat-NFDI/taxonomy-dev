@@ -4,16 +4,15 @@ import { getSession } from '../session';
 import type { Session } from '../types';
 
 /**
- * Where GitHub REST calls go for the current user. Paths and JSON payloads are
- * identical in both cases — only base URL and token differ:
+ * Where GitHub REST calls go for the current user. Paths and JSON payloads are identical:
  *
- *   anonymous / direct  → https://api.github.com        (no token / user's GitHub token)
- *   proxy               → <API_BASE_URL>/github         (backend session token; backend acts on behalf)
+ *   signed out  → https://api.github.com   (no credentials)
+ *   signed in   → <API_BASE_URL>/github    (session cookie; the backend calls GitHub on the user's behalf)
  */
 export function githubTarget(session: Session | null = getSession()): ApiTarget {
   const headers = { Accept: 'application/vnd.github+json' };
-  if (session?.mode === 'proxy') return { baseUrl: `${config.apiBaseUrl}/github`, token: session.accessToken, headers };
-  return { baseUrl: config.githubApiUrl, token: session?.accessToken ?? null, headers };
+  if (session) return { baseUrl: `${config.apiBaseUrl}/github`, credentials: 'include', headers };
+  return { baseUrl: config.githubApiUrl, headers };
 }
 
 /** GitHub REST, routed by session mode. Repository/issue functions only ever use this. */

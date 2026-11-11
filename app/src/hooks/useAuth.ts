@@ -8,7 +8,6 @@ import {
   register as registerThunk,
   restoreSession,
   selectAuth,
-  signInWithToken as signInWithTokenThunk,
   signOut as signOutThunk,
   useAppDispatch,
   useAppSelector,
@@ -16,7 +15,7 @@ import {
 
 /**
  * Call once in the layout:
- *  - restores a stored session on start;
+ *  - restores the session (cookie) on start;
  *  - refetches GitHub data whenever the signed-in user changes.
  */
 export function useAuthBootstrap() {
@@ -59,10 +58,6 @@ export function useAuth() {
     (account: NewAccount, remember: boolean) => dispatch(registerThunk({ account, remember })).unwrap(),
     [dispatch],
   );
-  const signInWithToken = useCallback(
-    (token: string, remember: boolean) => dispatch(signInWithTokenThunk({ token, remember })).unwrap(),
-    [dispatch],
-  );
   const signOut = useCallback(() => dispatch(signOutThunk()).unwrap(), [dispatch]);
   const clearError = useCallback(() => dispatch(clearAuthError()), [dispatch]);
 
@@ -79,7 +74,6 @@ export function useAuth() {
     beginLogin,
     passwordLogin,
     register,
-    signInWithToken,
     signOut,
     clearError,
   };

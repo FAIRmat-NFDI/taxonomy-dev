@@ -1,6 +1,7 @@
 """The built web app's index.html, served by this server (the image). Before sending it the server adds
-the runtime configuration (public values only) as `window.__FAIRTAXONOMY__` — one image works for any
-repository and branch — and, for /vocab pages, title, description, alternate links and the term as JSON-LD."""
+the runtime configuration (public values only) as `window.__FAIRTAXONOMY__` from /runtime-config.js — one image
+works for any repository and branch; an external script, so the Content-Security-Policy allows no inline
+scripts — and, for /vocab pages, title, description, alternate links and the term as JSON-LD (a data block)."""
 
 from __future__ import annotations
 
@@ -21,15 +22,19 @@ class AppShell:
         self.static_dir = Path(static_dir).resolve()
         self.template = (self.static_dir / "index.html").read_text()
 
+    @staticmethod
+    def config_script(runtime_config: dict[str, str]) -> str:
+        """/runtime-config.js"""
+        return f"window.__FAIRTAXONOMY__={_script_json(runtime_config)};\n"
+
     def render(
         self,
-        runtime_config: dict[str, str],
         title: str | None = None,
         description: str | None = None,
         alternates: list[dict[str, str]] | None = None,
         json_ld: str | None = None,
     ) -> str:
-        head = [f"<script>window.__FAIRTAXONOMY__={_script_json(runtime_config)};</script>"]
+        head = ['<script src="/runtime-config.js"></script>']  # classic script: runs before the (deferred) app module
         if description:
             head.append(f'<meta name="description" content="{html.escape(description)}">')
         for a in alternates or []:

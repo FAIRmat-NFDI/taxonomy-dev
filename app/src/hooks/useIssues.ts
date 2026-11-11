@@ -14,13 +14,13 @@ const listKey = (filePath: string) => [...ISSUES_KEY, config.issues.owner, confi
 const openLists = { queryKey: ISSUES_KEY, predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey.at(-1) === 'open' };
 
 /**
- * Who may create issues right now: GitHub sign-ins (their own GitHub token, kept by the backend)
- * and the personal-token fallback. University / email sign-ins (on behalf of, via the GitHub App) come next.
+ * Who may create issues right now: GitHub sign-ins (their own GitHub token, kept by the backend).
+ * University / email sign-ins (on behalf of, via the GitHub App) come next.
  */
 export function useIssuePermission(): { canCreate: boolean; reason: 'signed-out' | 'not-github' | null } {
-  const { status, mode, provider } = useAppSelector(selectAuth);
+  const { status, provider } = useAppSelector(selectAuth);
   if (status !== 'authenticated') return { canCreate: false, reason: 'signed-out' };
-  if (mode !== 'direct' && provider !== 'github') return { canCreate: false, reason: 'not-github' };
+  if (provider !== 'github') return { canCreate: false, reason: 'not-github' };
   return { canCreate: true, reason: null };
 }
 

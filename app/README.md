@@ -25,16 +25,18 @@ src/
 ## One GitHub code path for every login
 
 Every GitHub call goes through `api/github/client.ts`. The path and JSON payload are the same for all users;
-only the target changes with the session mode:
+only the target changes:
 
-| Session | Base URL | Token |
+| Session | Base URL | Credentials |
 | --- | --- | --- |
-| anonymous | `https://api.github.com` | none |
-| `direct` (GitHub login, personal token) | `https://api.github.com` | the user's GitHub token |
-| `proxy` (university, email + password) | `${VITE_API_BASE_URL}/github` | backend session token |
+| signed out | `https://api.github.com` | none |
+| signed in | `${VITE_API_BASE_URL}/github` | the backend's HttpOnly session cookie |
 
-For example, `issuesApi.createThread()` posts `POST /repos/{owner}/{repo}/issues` with `{ title, body }` in both modes.
-The backend proxy forwards it on behalf of the user and adds an attribution line.
+The app never holds a token: JavaScript can't read the session cookie, and the GitHub token stays on the backend.
+Only a non-secret hint (`localStorage["tp.signedIn"]`) remembers that a reload should ask `/auth/me`.
+
+For example, `issuesApi.createThread()` posts `POST /repos/{owner}/{repo}/issues` with `{ title, body }` either way.
+The backend uses the user's own GitHub token, or the GitHub App with an attribution line for non-GitHub logins.
 
 ## Loading the ontology
 

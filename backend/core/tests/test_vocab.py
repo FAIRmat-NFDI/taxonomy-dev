@@ -92,7 +92,7 @@ def test_status(vocab_client):
 
 
 def test_one_url_machine_formats_by_accept_header(vocab_client):
-    ttl = vocab_client.get("/vocab/Sample", headers={"accept": "text/turtle"})
+    ttl = vocab_client.get("/vocab/Sample", headers={"accept": "text/turtle", "origin": "https://any-site.example"})
     assert ttl.status_code == 200 and ttl.headers["content-type"].startswith("text/turtle")
     assert "Accept" in ttl.headers["vary"] and ttl.headers["access-control-allow-origin"] == "*"  # CORS may add "Origin"
     assert ttl.headers["content-location"].endswith("/vocab/Sample.ttl")
@@ -111,7 +111,10 @@ def test_browsers_get_the_web_app_with_term_metadata(vocab_client):
     assert '<meta name="description" content="A portion of material' in page
     assert '<link rel="alternate" type="text/turtle" href="http://localhost:4000/vocab/Sample.ttl">' in page
     assert '<script type="application/ld+json">' in page
-    assert 'window.__FAIRTAXONOMY__={"VITE_GH_OWNER": "FAIRmat-NFDI", "VITE_GH_REPO": "ontology", "VITE_GH_BRANCH": "develop", "VITE_API_BASE_URL": "/"}' in page
+    assert '<script src="/runtime-config.js"></script>' in page and "<script>" not in page  # no inline scripts (CSP)
+    js = vocab_client.get("/runtime-config.js")
+    assert js.headers["content-type"].startswith("text/javascript")
+    assert 'window.__FAIRTAXONOMY__={"VITE_GH_OWNER": "FAIRmat-NFDI", "VITE_GH_REPO": "ontology", "VITE_GH_BRANCH": "develop", "VITE_API_BASE_URL": "/"}' in js.text
 
 
 def test_whole_vocabulary(vocab_client):

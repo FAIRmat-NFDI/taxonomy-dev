@@ -1,12 +1,11 @@
 import { AppError, type AppErrorCode } from './errors';
-import { updateSession } from './session';
 
 /** Where a request goes and how it authenticates. */
 export interface ApiTarget {
   /** Absolute ("https://api.github.com") or same-origin relative ("/api"). */
   baseUrl: string;
-  /** Sent as `Authorization: Bearer <token>`. */
-  token?: string | null;
+  /** 'include' sends the backend's HttpOnly session cookie (also across ports in development). */
+  credentials?: RequestCredentials;
   headers?: Record<string, string>;
 }
 
@@ -47,7 +46,6 @@ export async function request<T>(target: ApiTarget, method: string, path: string
   }
 
   const headers: Record<string, string> = { Accept: 'application/json', ...target.headers };
-  if (target.token) headers.Authorization = `Bearer ${target.token}`;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let res: Response;
@@ -55,16 +53,13 @@ export async function request<T>(target: ApiTarget, method: string, path: string
     res = await fetch(url, {
       method,
       headers,
+      credentials: target.credentials ?? 'omit',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
     });
   } catch (e) {
     throw new AppError('NETWORK', `Could not reach ${url.host}.`, e);
   }
-
-  // The backend renewed the (server-side) GitHub token: keep the re-issued session token.
-  const renewed = res.headers.get('x-session-token');
-  if (renewed) updateSession({ accessToken: renewed });
 
   const text = await res.text();
   const data = text ? parse(text) : undefined;

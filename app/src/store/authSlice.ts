@@ -46,12 +46,6 @@ export const register = createAsyncThunk('auth/register', ({ account, remember }
   authApi.register(account, remember),
 );
 
-/** Developer fallback: personal access token. */
-export const signInWithToken = createAsyncThunk(
-  'auth/signInWithToken',
-  ({ token, remember }: { token: string; remember: boolean }) => authApi.signInWithToken(token, remember),
-);
-
 export const signOut = createAsyncThunk('auth/signOut', () => authApi.signOut());
 
 const authSlice = createSlice({
@@ -107,13 +101,6 @@ const authSlice = createSlice({
       })
       .addCase(register.fulfilled, (state, { payload }) => signedIn(state, payload))
       .addCase(register.rejected, (state, { error }) => failed(state, error.message ?? 'Could not create the account.'))
-
-      .addCase(signInWithToken.pending, (state) => {
-        state.status = 'signingIn';
-        state.error = null;
-      })
-      .addCase(signInWithToken.fulfilled, (state, { payload }) => signedIn(state, payload))
-      .addCase(signInWithToken.rejected, (state, { error }) => failed(state, error.message ?? 'Sign-in failed.'))
 
       .addCase(signOut.fulfilled, () => ({ ...initialState, status: 'anonymous' }));
   },
