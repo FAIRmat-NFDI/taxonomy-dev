@@ -2,7 +2,6 @@ import { useId, useState } from 'react';
 import {
   Alert,
   Checkbox,
-  Collapse,
   Dialog,
   DialogContent,
   Divider,
@@ -19,7 +18,6 @@ import { CloseIcon } from '@/assets';
 import { config } from '@/config';
 import { useAuth, useLoginOptions } from '@/hooks/useAuth';
 import { EmailPasswordForm } from './EmailPasswordForm';
-import { GitHubTokenForm } from './GitHubTokenForm';
 import { ProviderButtons } from './ProviderButtons';
 import { SignInHeader } from './SignInHeader';
 import { signInCopy, type SignInMode } from './signInConfig';
@@ -34,8 +32,7 @@ interface SignInDialogProps {
 /**
  * Sign-in / register modal (layout after Toolpad's SignInPage):
  * branding → provider buttons (GitHub, university — from the backend) → "or"
- * → email + password (sign in, or create account on the Register tab) → mode switch
- * → collapsed developer fallback (token).
+ * → email + password (sign in, or create account on the Register tab) → mode switch.
  * Full-screen on phones.
  */
 export function SignInDialog({ mode, onModeChange, onClose }: SignInDialogProps) {
@@ -48,7 +45,6 @@ export function SignInDialog({ mode, onModeChange, onClose }: SignInDialogProps)
   const [remember, setRemember] = useState(false);
   const [pendingProvider, setPendingProvider] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showTokenFallback, setShowTokenFallback] = useState(false);
 
   const activeMode = mode ?? 'signIn';
   const copy = signInCopy[activeMode];
@@ -87,7 +83,6 @@ export function SignInDialog({ mode, onModeChange, onClose }: SignInDialogProps)
         transition: {
           onExited: () => {
             setError(null);
-            setShowTokenFallback(false);
           },
         },
       }}
@@ -102,7 +97,7 @@ export function SignInDialog({ mode, onModeChange, onClose }: SignInDialogProps)
 
           {options && !options.available && (
             <Alert severity="warning">
-              The sign-in service ({config.apiBaseUrl}) is not reachable. Developer access below still works.
+              The sign-in service ({config.apiBaseUrl}) is not reachable. Please try again later.
             </Alert>
           )}
 
@@ -161,20 +156,6 @@ export function SignInDialog({ mode, onModeChange, onClose }: SignInDialogProps)
             </Typography>
           )}
 
-          <Stack sx={{ alignItems: 'center' }}>
-            <Link
-              component="button"
-              type="button"
-              variant="caption"
-              color="text.secondary"
-              onClick={() => setShowTokenFallback((v) => !v)}
-            >
-              {showTokenFallback ? 'Hide developer access' : 'Developer access: use a personal access token'}
-            </Link>
-          </Stack>
-          <Collapse in={showTokenFallback} unmountOnExit>
-            <GitHubTokenForm actionLabel="Create a token on GitHub" onSuccess={onClose} />
-          </Collapse>
         </Stack>
       </DialogContent>
     </Dialog>

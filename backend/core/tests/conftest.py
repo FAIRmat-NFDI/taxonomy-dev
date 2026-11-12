@@ -98,7 +98,7 @@ def make_client(github: FakeGitHub):
 
     def make(**overrides: str) -> TestClient:
         app = create_app(make_config(**overrides), transport=httpx.MockTransport(github.handler))
-        client = TestClient(app, follow_redirects=False)
+        client = TestClient(app, follow_redirects=False, headers={"origin": FRONTEND})  # like the app in a browser
         client.__enter__()
         clients.append(client)
         if app.state.services.vocab.enabled:  # wait for the first load
@@ -130,6 +130,6 @@ def github_login(client: TestClient) -> dict[str, Any]:
 
 
 def sign_in(client: TestClient) -> dict[str, Any]:
-    """Full GitHub login in one tab → the session JSON."""
+    """Full GitHub login in one tab → the session JSON (the session itself is the client's cookie)."""
     flow = github_login(client)
     return client.post("/auth/session", json={"handoff": flow["fragment"]["handoff"], "verifier": flow["verifier"]}).json()

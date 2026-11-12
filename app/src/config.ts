@@ -42,14 +42,12 @@ export const config = Object.freeze({
    * in development the core URL, e.g. http://localhost:4000.
    */
   apiBaseUrl: stripSlash(env.VITE_API_BASE_URL || 'http://localhost:4000'),
-  /** GitHub REST API for direct (own GitHub token) and anonymous calls. */
+  /** GitHub REST API for signed-out (anonymous) calls. */
   githubApiUrl: stripSlash(env.VITE_GITHUB_API_URL || 'https://api.github.com'),
   /** Raw file host, used for anonymous reads of public repositories. */
   githubRawUrl: stripSlash(env.VITE_GITHUB_RAW_URL || 'https://raw.githubusercontent.com'),
   /** Web UI, used for "view on GitHub" line links. */
   githubWebUrl: stripSlash(env.VITE_GITHUB_WEB_URL || 'https://github.com'),
-  /** Permissions requested when a user creates a personal access token (developer fallback). */
-  tokenPermissions: { contents: 'read', issues: 'write' } as Record<string, 'read' | 'write'>,
 });
 
 /** Absolute URL of the login callback page (sent to the backend as `returnTo`). */

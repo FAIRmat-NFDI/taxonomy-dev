@@ -11,26 +11,20 @@ export interface AuthUser {
   providerLabel?: string;
 }
 
-/**
- * How GitHub is reached for this user:
- *  - direct: the user's own GitHub token → https://api.github.com
- *  - proxy:  a backend session token     → <API>/github (on-behalf-of, same paths)
- */
-export type SessionMode = 'direct' | 'proxy';
+/** How GitHub is reached for a signed-in user: through the backend (<API>/github, same paths as GitHub). */
+export type SessionMode = 'proxy';
 
-/** Full session, as issued by the backend (or built from a personal access token). Holds tokens. */
+/** The signed-in session as the backend describes it. No token: the session is an HttpOnly cookie. */
 export interface Session {
   mode: SessionMode;
   provider: string;
   providerLabel: string;
   user: AuthUser;
-  accessToken: string;
-  refreshToken?: string;
   /** Epoch ms. */
   expiresAt?: number;
 }
 
-/** Session without tokens — what the UI/Redux may see. */
+/** What the UI/Redux sees. */
 export type SessionInfo = Pick<Session, 'mode' | 'provider' | 'providerLabel' | 'user'>;
 
 export interface LoginProvider {

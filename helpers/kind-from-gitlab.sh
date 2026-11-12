@@ -1,12 +1,12 @@
 #!/bin/bash
 # Install the chart from this checkout with the PUBLISHED image from MPCDF GitLab into the local Kind cluster
-# (run kind-setup.sh once first; check out the matching tag, e.g. git checkout v0.3.2).
+# (run kind-setup.sh once first; check out the matching tag, e.g. git checkout v0.4.0).
 # Fill in the constants; never commit this file with real values.
 set -euo pipefail
 
 GL_USER="your-gitlab-username"
 GL_TOKEN="glpat-xxxxxxxxxxxxxxxxxxxx"          # GitLab personal access token: read_registry
-VERSION="0.3.2"                               # image tag (GitLab: Deploy → Container Registry)
+VERSION="0.4.0"                               # image tag (GitLab: Deploy → Container Registry)
 
 GH_CLIENT_ID=""                               # GitHub App (optional); callback http://localhost/auth/github/callback
 GH_APP_ID=""

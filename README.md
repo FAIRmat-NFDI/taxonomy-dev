@@ -21,7 +21,7 @@ samples/                 example ontology used by the tests
 | Visitor | What happens |
 | --- | --- |
 | not signed in | the app reads `main.ttl` from GitHub (public, read-only) |
-| **signed in with GitHub** | the backend keeps the user's GitHub token (sealed in the session, never in the browser) and calls GitHub for comments / issues |
+| **signed in with GitHub** | the session is an HttpOnly cookie (JavaScript can't read it); the backend keeps the user's GitHub token and calls GitHub for comments / issues |
 | NOMAD Keycloak, Helmholtz ID | **not available yet** (settings commented out in `backend/core/.env.example`) |
 
 In production app and backend are one image on one domain. Secrets never go into the repository, the image or `VITE_*`
@@ -125,8 +125,8 @@ The chart is not published: it is installed straight from the repository at the 
 the image with the same version (`appVersion`).
 
 ```bash
-# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.3.2 → commit, push, then:
-git tag v0.3.2 && git push origin v0.3.2
+# charts/fairtaxonomy/Chart.yaml: version and appVersion = 0.4.0 → commit, push, then:
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 ### Install (MPCDF, once)
@@ -134,7 +134,7 @@ git tag v0.3.2 && git push origin v0.3.2
 ```bash
 kubectl create namespace fairtaxonomy
 
-# pull access to the GitLab registry (deploy token: read_registry)
+# pull access to the GitLab registry (deploy token: read_registry; read_repository too if the clone below needs it)
 kubectl -n fairtaxonomy create secret docker-registry gitlab-registry \
   --docker-server=gitlab-registry.mpcdf.mpg.de --docker-username=<token name> --docker-password=<token>
 
@@ -146,7 +146,7 @@ kubectl -n fairtaxonomy create secret generic fairtaxonomy-secrets \
   --from-literal=VOCAB_WEBHOOK_SECRET=$(openssl rand -hex 32)
 
 # the chart from the repository, at the release tag
-git clone --branch v0.3.2 https://gitlab.mpcdf.mpg.de/nomad-lab/FAIRmat-Taxonomy.git && cd FAIRmat-Taxonomy
+git clone --branch v0.4.0 https://gitlab.mpcdf.mpg.de/nomad-lab/FAIRmat-Taxonomy.git && cd FAIRmat-Taxonomy
 helm upgrade --install fairtaxonomy ./charts/fairtaxonomy \
   --namespace fairtaxonomy --create-namespace \
   -f ./charts/fairtaxonomy/custom-values/production.yaml     # filled in for the assigned host

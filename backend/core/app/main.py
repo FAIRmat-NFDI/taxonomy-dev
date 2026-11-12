@@ -52,7 +52,8 @@ VERIFIER = re.compile(r"^[A-Za-z0-9_-]{43,128}$")
 # Request body limits (bytes): checked while the body streams in, before anything parses it
 BODY_LIMIT = 64 * 1024
 BODY_LIMITS = {"/github/": 1024 * 1024, "/vocab/_reload": 2 * 1024 * 1024}  # issue texts; GitHub push payloads
-SESSION_HEADER = "X-Session-Token"  # re-issued session token after the sealed GitHub token was renewed
+SESSION_COOKIE = "tp_session"  # HttpOnly; "__Host-tp_session" on https. JavaScript never sees the session token.
+UNSAFE_METHODS = ("POST", "PATCH", "PUT", "DELETE")  # cookie-authenticated → Origin must be ours (CSRF)
 # GitHub response headers passed through the proxy (the app reads the rate limit; pagination uses Link)
 PASS_HEADERS = ("x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used", "x-ratelimit-resource", "link", "retry-after")
 RENEW_SECONDS = 60  # renew a GitHub token this long before it expires
@@ -104,6 +105,28 @@ def best_type(accept: str | None, offered: list[str]) -> str | None:
     return t if q > 0 else None
 
 
+def content_security_policy(config: Config) -> str:
+    """Scripts only from this server (no inline, no eval; WebAssembly for the SPARQL engine).
+    The app talks to this server and, signed out, to GitHub's API and raw-file host."""
+    runtime = config.app_runtime
+    github = {config.github.api_url, runtime.get("VITE_GITHUB_API_URL") or "https://api.github.com", runtime.get("VITE_GITHUB_RAW_URL") or "https://raw.githubusercontent.com"}
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self' 'wasm-unsafe-eval'",
+            "style-src 'self' 'unsafe-inline'",  # MUI / Emotion inject styles at runtime
+            "img-src 'self' data: https:",  # avatars, images in issue comments
+            "font-src 'self' data:",
+            "connect-src 'self' " + " ".join(sorted(github)),
+            "worker-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
+
+
 def body_limit(path: str) -> int:
     return next((limit for prefix, limit in BODY_LIMITS.items() if path.startswith(prefix)), BODY_LIMIT)
 
@@ -138,9 +161,10 @@ class BodyLimit:
 class SecurityHeaders:
     """Baseline browser protections on every response (a handler or the ingress may already have set them)."""
 
-    def __init__(self, app: ASGIApp, https: bool):
+    def __init__(self, app: ASGIApp, https: bool, csp: str):
         self.app = app
         self.headers = [
+            (b"content-security-policy", csp.encode()),
             (b"x-content-type-options", b"nosniff"),
             (b"x-frame-options", b"DENY"),
             (b"referrer-policy", b"strict-origin-when-cross-origin"),
@@ -225,13 +249,14 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     app.state.services = services
     # Order: CORS (outermost, so 413s carry CORS headers) → security headers → body limit → routes
     app.add_middleware(BodyLimit)
-    app.add_middleware(SecurityHeaders, https=config.public_url.startswith("https://"))
+    app.add_middleware(SecurityHeaders, https=config.public_url.startswith("https://"), csp=content_security_policy(config))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.frontend_origins,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Accept", "X-GitHub-Api-Version"],
-        expose_headers=[SESSION_HEADER, "X-RateLimit-Remaining", "X-RateLimit-Reset", "Link", "Retry-After"],
+        allow_headers=["Content-Type", "Accept", "X-GitHub-Api-Version"],
+        allow_credentials=True,  # the session cookie (dev: app and backend on different ports)
+        expose_headers=["X-RateLimit-Remaining", "X-RateLimit-Reset", "Link", "Retry-After"],
         max_age=600,
     )
 
@@ -259,11 +284,31 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             raise ApiError(400, "invalid_json", "Request body is not valid JSON.") from None
         return data if isinstance(data, dict) else {}
 
+    secure_cookie = config.public_url.startswith("https://")
+    session_cookie = f"__Host-{SESSION_COOKIE}" if secure_cookie else SESSION_COOKIE
+    own_origins = {*config.frontend_origins, "{0.scheme}://{0.netloc}".format(urlsplit(config.public_url)).lower()}
+
+    def check_origin(req: Request) -> None:
+        """CSRF: browsers send Origin on every POST/PATCH/…; only our own app may use the session cookie for them."""
+        if req.method in UNSAFE_METHODS and (req.headers.get("origin") or "").lower() not in own_origins:
+            raise ApiError(403, "bad_origin", "This request must come from the FAIRTaxonomy app.")
+
     def session_of(req: Request) -> dict[str, Any]:
-        scheme, _, token = req.headers.get("authorization", "").partition(" ")
-        if scheme != "Bearer" or not token:
+        token = req.cookies.get(session_cookie)
+        if not token:
             raise ApiError(401, "unauthenticated", "Sign in first.")
+        check_origin(req)
         return services.tokens.verify_session(token)
+
+    def set_session_cookie(res: Response, token: str, claims: dict[str, Any]) -> None:
+        """"Remember me" → persistent until the session expires; otherwise gone when the browser closes."""
+        max_age = max(0, claims["exp"] - int(time.time())) if claims.get("remember") else None
+        res.set_cookie(session_cookie, token, max_age=max_age, path="/", httponly=True, samesite="lax", secure=secure_cookie)
+
+    def public_session(s: dict[str, Any]) -> dict[str, Any]:
+        """What the app may know about the session (no token)."""
+        user = {"id": s["sub"], "login": s.get("login"), "name": s.get("name"), "email": s.get("email"), "avatarUrl": s.get("avatarUrl"), "providerLabel": s.get("providerLabel")}
+        return {"mode": "proxy", "provider": s.get("provider"), "providerLabel": s.get("providerLabel"), "user": user, "expiresAt": s["exp"] * 1000}
 
     # ── health ──────────────────────────────────────────────────────────────
     @app.get("/health")
@@ -278,7 +323,6 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         return JSONResponse({"ready": is_ready}, status_code=200 if is_ready else 503)
 
     # ── auth ────────────────────────────────────────────────────────────────
-    secure_cookie = config.public_url.startswith("https://")
     redirect_uri = lambda provider_id: f"{config.public_url}/auth/{provider_id}/callback"  # noqa: E731
 
     def provider_of(provider_id: str) -> GitHubOAuth:
@@ -296,12 +340,12 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
                 return f"{origin}{u.path}" + (f"?{u.query}" if u.query else "")
         raise ApiError(400, "invalid_return_to", "returnTo must be a URL on an allowed frontend origin (FRONTEND_ORIGINS).")
 
-    def client_session(provider: GitHubOAuth, result: dict[str, Any]) -> dict[str, Any]:
-        """Session JSON for the frontend. The user's GitHub token stays server-side, sealed in the session token."""
-        user = {**result["user"], "providerLabel": provider.label}
+    def session_claims(provider: GitHubOAuth, result: dict[str, Any]) -> dict[str, Any]:
+        """Session claims. The user's GitHub token stays server-side, sealed inside them."""
+        user = result["user"]
         tokens = services.tokens
         gh = tokens.seal({k: result.get(k) for k in ("accessToken", "refreshToken", "expiresAt")}, tokens.session_ttl_seconds, GITHUB_TOKEN)
-        access_token = tokens.sign_session(
+        return (
             {
                 "sub": f"{provider.id}:{user['id']}",
                 "provider": provider.id,
@@ -313,8 +357,6 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
                 "gh": gh,
             }
         )
-        expires_at = int(time.time() * 1000) + tokens.session_ttl_seconds * 1000
-        return {"mode": "proxy", "provider": provider.id, "providerLabel": provider.label, "user": user, "accessToken": access_token, "expiresAt": expires_at}
 
     def to_frontend(return_to: str, params: dict[str, str]) -> RedirectResponse:
         return RedirectResponse(f"{return_to}#{urlencode(params)}", status_code=302)
@@ -330,13 +372,19 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
 
     @app.get("/auth/me")
     async def me(req: Request) -> dict[str, Any]:
-        s = session_of(req)
-        user = {"id": s["sub"], "login": s.get("login"), "name": s.get("name"), "email": s.get("email"), "avatarUrl": s.get("avatarUrl"), "providerLabel": s.get("providerLabel")}
-        return {"mode": "proxy", "provider": s.get("provider"), "providerLabel": s.get("providerLabel"), "user": user, "expiresAt": s["exp"] * 1000}
+        return public_session(session_of(req))
+
+    @app.post("/auth/logout")
+    async def logout(req: Request) -> Response:
+        check_origin(req)
+        res = Response(status_code=204)
+        res.delete_cookie(session_cookie, path="/", httponly=True, samesite="lax", secure=secure_cookie)
+        return res
 
     @app.post("/auth/session")
     async def exchange_handoff(req: Request) -> Any:
-        """Hand-off → session, once, and only for the tab that started the login (it proves the verifier)."""
+        """Hand-off → session cookie, once, and only for the tab that started the login (it proves the verifier)."""
+        check_origin(req)
         body = await json_body(req)
         handoff, verifier = body.get("handoff"), body.get("verifier")
         if not isinstance(handoff, str) or not handoff or not isinstance(verifier, str) or not VERIFIER.match(verifier):
@@ -346,7 +394,11 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             raise ApiError(400, "handoff_not_for_this_browser", "This sign-in was started in another browser or tab. Please sign in again.")
         if not services.used_handoffs.claim(box["id"], time.time() + HANDOFF_TTL_SECONDS):
             raise ApiError(400, "handoff_used", "This sign-in link was already used. Please sign in again.")
-        return box["session"]
+        token = services.tokens.sign_session({**box["claims"], "remember": body.get("remember") is True or None})
+        claims = services.tokens.verify_session(token)
+        res = JSONResponse(public_session(claims))
+        set_session_cookie(res, token, claims)
+        return res
 
     @app.post("/auth/password")
     async def password_login() -> None:
@@ -391,13 +443,13 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             return finish(to_frontend(pending["returnTo"], {"error": e.code, "error_description": e.message}))
         except httpx.HTTPError:
             return finish(to_frontend(pending["returnTo"], {"error": "upstream_unreachable", "error_description": "GitHub could not be reached. Please try again."}))
-        box = {"session": client_session(provider, result), "binding": pending["binding"], "id": secrets.token_urlsafe(16)}
+        box = {"claims": session_claims(provider, result), "binding": pending["binding"], "id": secrets.token_urlsafe(16)}
         handoff = services.tokens.seal(box, HANDOFF_TTL_SECONDS, HANDOFF)
         return finish(to_frontend(pending["returnTo"], {"handoff": handoff}))
 
     # ── GitHub proxy ────────────────────────────────────────────────────────
-    async def user_token(session: dict[str, Any], response_headers: dict[str, str]) -> str | None:
-        """GitHub logins: the user's own token, renewed shortly before it expires (new session → X-Session-Token)."""
+    async def user_token(session: dict[str, Any], renewed_session: list[str]) -> str | None:
+        """GitHub logins: the user's own token, renewed shortly before it expires (→ a new session cookie)."""
         if not session.get("gh"):
             return None
         gh = services.tokens.unseal(session["gh"], GITHUB_TOKEN)
@@ -408,7 +460,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             raise ApiError(401, "session_expired", "Your GitHub sign-in has expired. Please sign in again.")
         renewed = await github.refresh(gh["refreshToken"])
         sealed = services.tokens.seal(renewed, max(60, session["exp"] - int(time.time())), GITHUB_TOKEN)
-        response_headers[SESSION_HEADER] = services.tokens.sign_session({**session, "gh": sealed}, keep_expiry=True)
+        renewed_session.append(services.tokens.sign_session({**session, "gh": sealed}, keep_expiry=True))
         return renewed["accessToken"]
 
     @app.api_route("/github/{path:path}", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
@@ -417,11 +469,14 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         raw_path = req.scope.get("raw_path", b"").decode("latin-1") or req.url.path
         path = raw_path[len("/github") :] if raw_path.startswith("/github") else raw_path
         body = await json_body(req) if req.method in ("POST", "PATCH", "PUT") else None
-        headers: dict[str, str] = {}
+        renewed: list[str] = []
         user = {"login": session.get("login"), "name": session.get("name"), "providerLabel": session.get("providerLabel")}
-        res = await services.github_proxy.forward(req.method, path, dict(req.query_params), body, user, await user_token(session, headers))
-        headers |= {k: res.headers[k] for k in PASS_HEADERS if k in res.headers}
-        return Response(res.content, status_code=res.status_code, media_type=res.headers.get("content-type", "application/json"), headers=headers)
+        res = await services.github_proxy.forward(req.method, path, dict(req.query_params), body, user, await user_token(session, renewed))
+        headers = {k: res.headers[k] for k in PASS_HEADERS if k in res.headers}
+        out = Response(res.content, status_code=res.status_code, media_type=res.headers.get("content-type", "application/json"), headers=headers)
+        if renewed:
+            set_session_cookie(out, renewed[0], session)
+        return out
 
     # ── /vocab ──────────────────────────────────────────────────────────────
     vocab_base = f"{config.public_url}/vocab"
@@ -466,7 +521,6 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             if shell:
                 return HTMLResponse(
                     shell.render(
-                        config.app_runtime,
                         title=f"{meta['label']} · FAIRTaxonomy vocabulary" if meta else "FAIRTaxonomy vocabulary",
                         description=meta.get("description") if meta else None,
                         alternates=[{"type": f["type"], "href": f"{path}.{f['ext']}"} for f in FORMATS.values()],
@@ -521,7 +575,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             # Browsers get a page (the app shows its own "not found"); machines get JSON.
             if not has_ext and best_type(req.headers.get("accept"), ["application/json", "text/html"]) == "text/html":
                 if shell:
-                    page = shell.render(config.app_runtime, title="Not found · FAIRTaxonomy vocabulary", description=message)
+                    page = shell.render(title="Not found · FAIRTaxonomy vocabulary", description=message)
                     return HTMLResponse(page, status_code=404, headers={"Vary": "Accept"})
                 return HTMLResponse(minimal_page({"label": "Not found", "description": message}, vocab_base), status_code=404)
             raise ApiError(404, "unknown_term", message)
@@ -530,6 +584,10 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     # ── the web app (client-side routes: /doc, /graph, /auth/callback, …) ──
     if shell:
 
+        @app.get("/runtime-config.js")
+        async def runtime_config() -> Response:
+            return Response(shell.config_script(config.app_runtime), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
         @app.get("/{path:path}")
         async def web_app(req: Request, path: str) -> Response:
             file = shell.file(path)
@@ -537,7 +595,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
                 return FileResponse(file, headers={"Cache-Control": "public, max-age=3600"})
             if best_type(req.headers.get("accept"), ["application/json", "text/html"]) != "text/html":
                 raise ApiError(404, "not_found", f"GET /{path} does not exist.")
-            return HTMLResponse(shell.render(config.app_runtime), headers={"Cache-Control": "no-cache"})
+            return HTMLResponse(shell.render(), headers={"Cache-Control": "no-cache"})
 
     return app
 

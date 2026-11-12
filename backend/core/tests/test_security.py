@@ -66,7 +66,8 @@ def test_streamed_bodies_without_length_are_counted(make_client):
 def test_issue_texts_and_webhooks_get_room(make_client):
     client = make_client(VOCAB_WEBHOOK_SECRET="hook-secret", VOCAB_FILE=str(SAMPLE))
     token = client.app.state.services.tokens.sign_session({"sub": "keycloak:u", "provider": "keycloak", "providerLabel": "NOMAD", "login": "j"})
-    res = client.post("/github/repos/FAIRmat-NFDI/ontology/issues", json={"title": "T", "body": "x" * 200_000}, headers={"authorization": f"Bearer {token}"})
+    client.cookies.set("tp_session", token)
+    res = client.post("/github/repos/FAIRmat-NFDI/ontology/issues", json={"title": "T", "body": "x" * 200_000})
     assert res.status_code == 201
     payload = b'{"commits":"' + b"c" * 1_500_000 + b'"}'
     sig = "sha256=" + hmac.new(b"hook-secret", payload, hashlib.sha256).hexdigest()
@@ -92,3 +93,11 @@ def test_baseline_security_headers(make_client):
     assert "strict-transport-security" not in res.headers  # http:// locally
     assert client.get("/auth/providers").headers["cache-control"] == "no-store"
     assert make_client(PUBLIC_URL="https://taxonomy.example.org").get("/health").headers["strict-transport-security"]
+
+
+def test_content_security_policy_allows_only_our_scripts(make_client):
+    csp = make_client().get("/health").headers["content-security-policy"]
+    policy = dict(part.split(" ", 1) for part in csp.split("; "))
+    assert policy["script-src"] == "'self' 'wasm-unsafe-eval'"  # no 'unsafe-inline', no 'unsafe-eval', no CDNs
+    assert policy["connect-src"] == "'self' https://api.github.com https://raw.githubusercontent.com"
+    assert policy["frame-ancestors"] == "'none'" and policy["object-src"] == "'none'"

@@ -35,7 +35,7 @@ export async function listFiles(directory = '', ref = config.source.branch): Pro
 }
 
 /** GitHub REST without any credentials — what a signed-out visitor can see. */
-const anonymous = { baseUrl: config.githubApiUrl, token: null, headers: { Accept: 'application/vnd.github+json' } };
+const anonymous = { baseUrl: config.githubApiUrl, headers: { Accept: 'application/vnd.github+json' } };
 
 /**
  * Probes a branch anonymously: public or not, protected or not, and its head commit.

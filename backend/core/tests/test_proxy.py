@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import sign_in
+from conftest import FRONTEND, sign_in
 
 
 @pytest.fixture
@@ -10,7 +10,8 @@ def app_token(make_client):
     token = client.app.state.services.tokens.sign_session(
         {"sub": "keycloak:u-1", "provider": "keycloak", "providerLabel": "NOMAD", "login": "jdoe", "name": "Jane Doe"}
     )
-    return client, {"authorization": f"Bearer {token}"}
+    client.cookies.set("tp_session", token)
+    return client, {"origin": FRONTEND}
 
 
 def test_mirrors_github_paths_with_an_installation_token(app_token, github):
@@ -44,7 +45,7 @@ def test_blocks_other_repositories_routes_and_anonymous_calls(app_token, make_cl
     assert client.get("/github/repos/someone/else/issues", headers=auth).status_code == 403
     assert client.delete("/github/repos/FAIRmat-NFDI/ontology", headers=auth).status_code == 403
     assert client.get("/github/user", headers=auth).status_code == 403
-    assert client.get("/github/repos/FAIRmat-NFDI/ontology/issues").status_code == 401
+    assert make_client().get("/github/repos/FAIRmat-NFDI/ontology/issues").status_code == 401  # no session cookie
 
 
 def test_blocks_encoded_dot_segments(app_token, github):
@@ -68,7 +69,8 @@ def test_closes_issues_with_state_fields_only(app_token, github):
 def test_github_login_session_works_with_the_proxy(make_client, github):
     client = make_client()
     session = sign_in(client)
-    res = client.get("/github/repos/FAIRmat-NFDI/ontology/branches", headers={"authorization": f"Bearer {session['accessToken']}"})
+    assert session["mode"] == "proxy"
+    res = client.get("/github/repos/FAIRmat-NFDI/ontology/branches")
     assert res.status_code == 200
 
 
