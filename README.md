@@ -111,7 +111,7 @@ MPCDF runs the cluster; we deliver the image and the chart from GitLab.
 
 | We (developers) | MPCDF |
 | --- | --- |
-| code, releases (tags), values file, GitHub App | cluster, namespace, Traefik ingress, DNS, TLS certificate |
+| code, releases (tags), values file, GitHub App | cluster, namespace, ingress-nginx, DNS, TLS certificate |
 | hand over the secret values securely | create the Kubernetes Secrets, run `helm upgrade` |
 
 ### Release (GitLab CI)
@@ -138,12 +138,17 @@ kubectl create namespace fairtaxonomy
 kubectl -n fairtaxonomy create secret docker-registry gitlab-registry \
   --docker-server=gitlab-registry.mpcdf.mpg.de --docker-username=<token name> --docker-password=<token>
 
-# app secrets: one Secret, keys = env var names
+# app secrets: one Secret, keys = env var names.
+# read -rs prompts without echoing and keeps the values out of the shell history.
+read -rs GH_CLIENT_SECRET   # GitHub App client secret
+read -rs GH_KEY_B64         # GitHub App private key, the whole .pem file base64-encoded (base64 -w0 key.pem)
 kubectl -n fairtaxonomy create secret generic fairtaxonomy-secrets \
   --from-literal=SESSION_SECRET=$(openssl rand -hex 32) \
-  --from-literal=GITHUB_CLIENT_SECRET=<GitHub App client secret> \
-  --from-file=GITHUB_APP_PRIVATE_KEY=<github-app.private-key.pem> \
+  --from-literal=GITHUB_CLIENT_SECRET="$GH_CLIENT_SECRET" \
+  --from-literal=GITHUB_APP_PRIVATE_KEY="$(printf %s "$GH_KEY_B64" | base64 -d)" \
   --from-literal=VOCAB_WEBHOOK_SECRET=$(openssl rand -hex 32)
+unset GH_CLIENT_SECRET GH_KEY_B64
+# (with the key as a file instead: --from-file=GITHUB_APP_PRIVATE_KEY=<github-app.private-key.pem>)
 
 # the chart from the repository, at the release tag
 git clone --branch v0.4.0 https://gitlab.mpcdf.mpg.de/nomad-lab/FAIRmat-Taxonomy.git && cd FAIRmat-Taxonomy

@@ -23,7 +23,7 @@ The client must be **confidential**. NOMAD's own `nomad_public` client is public
 | Direct access grants | **off**, unless the email + password form in the app should be used (then `PASSWORD_PROVIDER=keycloak`) |
 | Service account (`manage-users`) | **not needed**. Sign-up stays with NOMAD (`REGISTRATION_PROVIDER=off`). |
 
-`<PUBLIC_URL>` is the URL core is reached at, e.g. `https://taxonomy.nomad-lab.eu`.
+`<PUBLIC_URL>` is the URL core is reached at, e.g. `https://taxonomy.fairmat-nfdi.eu`.
 
 Reference client definition (Keycloak import format), for the administrators:
 
