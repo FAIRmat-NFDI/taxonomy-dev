@@ -15,10 +15,9 @@ env:
 existingSecret: fairtaxonomy-secrets             # SESSION_SECRET, GITHUB_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY, VOCAB_WEBHOOK_SECRET
 ingress:
   enabled: true
-  className: nginx                               # the cluster runs ingress-nginx (no Traefik)
-  host: taxonomy.fairmat-nfdi.eu                    # replace with the assigned host
-  tls:
-    - secretName: fairtaxonomy-tls               # created and renewed by cert-manager (Let's Encrypt)
-      hosts: [taxonomy.fairmat-nfdi.eu]
+  className: nginx
+  host: taxonomy.fairmat-nfdi.eu
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-production   # cert-manager on the cluster requests the certificate
 tests:
   enabled: true
