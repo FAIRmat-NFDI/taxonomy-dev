@@ -126,7 +126,7 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const location = useLocation();
 
   const ready = status === 'ready' && model && source;
-  const view = ready ? (selected ? describeNode(model, source, selected) : describeOntology(model, source, !access?.canComment)) : null;
+  const view = ready ? (selected ? describeNode(model, selected) : describeOntology(model, source, !access?.canComment)) : null;
   const iri = selected ? (model?.entities[selected]?.iri ?? (model?.header?.iri === selected ? selected : undefined)) : model?.header?.iri;
   // Keep the branch when jumping to /doc.
   const docParams = new URLSearchParams(location.search);
@@ -177,7 +177,6 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
             {selected && model.header?.iri !== selected && (
               <AxiomSection
                 model={model}
-                source={source}
                 nodeId={selected}
                 notation={notation}
                 onToggleNotation={() => setNotation((n) => (n === 'dl' ? 'manchester' : 'dl'))}

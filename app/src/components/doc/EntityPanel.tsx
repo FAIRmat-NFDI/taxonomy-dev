@@ -33,7 +33,7 @@ export function EntityPanel() {
   const [notation, setNotation] = useState<Notation>('manchester');
 
   const ready = status === 'ready' && model && source;
-  const view = ready ? (selected ? describeNode(model, source, selected) : describeOntology(model, source, !access?.canComment, access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined)) : null;
+  const view = ready ? (selected ? describeNode(model, selected) : describeOntology(model, source, !access?.canComment, access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined)) : null;
   const isHeader = !!selected && model?.header?.iri === selected;
 
   return (
@@ -67,7 +67,6 @@ export function EntityPanel() {
           {ready && view && selected && !isHeader && (
             <AxiomSection
               model={model}
-              source={source}
               nodeId={selected}
               notation={notation}
               onToggleNotation={() => setNotation((n) => (n === 'dl' ? 'manchester' : 'dl'))}

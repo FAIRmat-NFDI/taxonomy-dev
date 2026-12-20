@@ -1,6 +1,4 @@
-import type { ReactNode } from 'react';
-import type { LineSpan, LoadedSource, OntologyModel } from '@/api';
-import { LineLink } from './LineLink';
+import type { LoadedSource, OntologyModel } from '@/api';
 import type { PropertyRow } from './PropertySection';
 
 const KIND_LABEL: Record<string, string> = {
@@ -12,17 +10,14 @@ const KIND_LABEL: Record<string, string> = {
   datatype: 'Datatype',
 };
 
-const joinNodes = (nodes: ReactNode[]) => nodes.flatMap((n, i) => (i ? [', ', n] : [n]));
-
 export interface NodeView {
   title: string;
   sections: Array<{ title?: string; rows: PropertyRow[] }>;
 }
 
 /** Summary of whatever `?node=` points at (entity, expression, axiom, or the ontology header). */
-export function describeNode(model: OntologyModel, source: LoadedSource, id: string): NodeView | null {
+export function describeNode(model: OntologyModel, id: string): NodeView | null {
   const name = (iri: string) => model.entities[iri]?.label ?? model.axioms[iri]?.text ?? iri;
-  const lines = (spans: LineSpan[]) => (spans.length ? joinNodes(spans.map((s) => <LineLink key={s.start} source={source} span={s} />)) : '—');
 
   if (model.header?.iri === id) {
     const h = model.header;
@@ -33,7 +28,6 @@ export function describeNode(model: OntologyModel, source: LoadedSource, id: str
           rows: [
             { label: 'IRI', value: h.iri },
             { label: 'Kind', value: 'Ontology' },
-            { label: 'Defined at', value: lines(h.location ? [h.location] : []) },
           ],
         },
       ],
@@ -45,7 +39,6 @@ export function describeNode(model: OntologyModel, source: LoadedSource, id: str
     const rows: PropertyRow[] = [
       { label: 'IRI', value: entity.iri },
       { label: 'Kind', value: entity.kinds.map((k) => KIND_LABEL[k]).join(', ') + (entity.declared ? '' : ' (not declared in this file)') },
-      { label: 'Defined at', value: lines(entity.locations) },
     ];
     if (entity.deprecated) rows.push({ label: 'Status', value: 'Deprecated' });
     return { title: entity.label, sections: [{ rows }] };
@@ -61,7 +54,6 @@ export function describeNode(model: OntologyModel, source: LoadedSource, id: str
           rows: [
             { label: 'Axiom', value: axiom.text },
             { label: 'Kind', value: axiom.kind },
-            { label: 'Defined at', value: lines([axiom.location]) },
             { label: 'Members', value: axiom.members.map(name).join(', ') || '—' },
           ],
         },
@@ -77,7 +69,6 @@ export function describeNode(model: OntologyModel, source: LoadedSource, id: str
           rows: [
             { label: 'Expression', value: expression.text },
             { label: 'Kind', value: expression.kind },
-            { label: 'Defined at', value: lines([expression.location]) },
             { label: 'Used by', value: expression.owners.map(name).join(', ') || '—' },
           ],
         },

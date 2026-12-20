@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { Box, Chip, IconButton, Stack, Tooltip, Typography } from '@mui/material';
-import { axiomsFor, renderAxiom, type LoadedSource, type NodeAxiom, type Notation, type OntologyModel } from '@/api';
+import { axiomsFor, renderAxiom, type NodeAxiom, type Notation, type OntologyModel } from '@/api';
 import { FormulaIcon } from '@/assets';
 import { mathFontFamily } from '@/theme';
-import { LineLink } from './LineLink';
 import { NodeLink } from './NodeLink';
 import { PropertySection, type PropertyRow } from './PropertySection';
 import { SectionCard } from './SectionCard';
@@ -37,25 +36,18 @@ const GROUP_ORDER = [
   'Axioms',
 ];
 
-function AxiomLine({ model, source, item, notation }: { model: OntologyModel; source: LoadedSource; item: NodeAxiom; notation: Notation }) {
+function AxiomLine({ model, item, notation }: { model: OntologyModel; item: NodeAxiom; notation: Notation }) {
   const tokens = renderAxiom(model, item, notation);
   return (
-    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-      <Box component="span" sx={notation === 'dl' ? { fontFamily: mathFontFamily, fontSize: '1.02em' } : undefined}>
-        {tokens.map((token, i) =>
-          token.iri ? (
-            <NodeLink key={i} id={token.iri}>
-              {token.text}
-            </NodeLink>
-          ) : (
-            <span key={i}>{token.text}</span>
-          ),
-        )}
-      </Box>
-      {item.line !== undefined && (
-        <Typography variant="caption" color="text.secondary">
-          <LineLink source={source} span={{ start: item.line, end: item.line }} />
-        </Typography>
+    <Box sx={notation === 'dl' ? { fontFamily: mathFontFamily, fontSize: '1.02em' } : undefined}>
+      {tokens.map((token, i) =>
+        token.iri ? (
+          <NodeLink key={i} id={token.iri}>
+            {token.text}
+          </NodeLink>
+        ) : (
+          <span key={i}>{token.text}</span>
+        ),
       )}
     </Box>
   );
@@ -63,7 +55,6 @@ function AxiomLine({ model, source, item, notation }: { model: OntologyModel; so
 
 interface AxiomSectionProps {
   model: OntologyModel;
-  source: LoadedSource;
   nodeId: string;
   notation: Notation;
   onToggleNotation: () => void;
@@ -75,7 +66,7 @@ interface AxiomSectionProps {
  * classes, instances, "domain of", restrictions elsewhere, standalone axioms).
  * The formula button switches to Description Logic notation (experimental).
  */
-export function AxiomSection({ model, source, nodeId, notation, onToggleNotation }: AxiomSectionProps) {
+export function AxiomSection({ model, nodeId, notation, onToggleNotation }: AxiomSectionProps) {
   const items = useMemo(() => axiomsFor(model, nodeId), [model, nodeId]);
   const dl = notation === 'dl';
 
@@ -89,12 +80,12 @@ export function AxiomSection({ model, source, nodeId, notation, onToggleNotation
         value: (
           <Stack spacing={0.75}>
             {list.map((item, i) => (
-              <AxiomLine key={i} model={model} source={source} item={item} notation={notation} />
+              <AxiomLine key={i} model={model} item={item} notation={notation} />
             ))}
           </Stack>
         ),
       }));
-  }, [items, model, source, notation]);
+  }, [items, model, notation]);
 
   return (
     <SectionCard
