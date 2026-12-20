@@ -12,9 +12,9 @@ export const AXIOM_VIEWS: Array<{ id: AxiomView; label: string; hint?: string }>
   { id: 'dl', label: 'Description Logic' },
   { id: 'uml', label: 'UML style', hint: 'Box = class that has everything attached to it. "=" is a fixed value, {some} and {only} are restrictions, 1..* is a cardinality.' },
   { id: 'vowl', label: 'VOWL style', hint: 'Circle = class, box on the line = property with its restriction, ∪ and ¬ = or and not.' },
-  { id: 'graphol', label: 'Graphol', hint: 'Rectangle = class, diamond = object property, ellipse = data property, octagon = individual or value. Dashed lines are the inputs of an operator.' },
+  { id: 'graphol', label: 'Graphol style', hint: 'Rectangle = class, diamond = object property, ellipse = data property, octagon = individual or value. Dashed lines are the inputs of an operator.' },
   { id: 'chowlk', label: 'Chowlk / Graffoo style', hint: 'Empty box = unnamed class, ellipse = operator (⊓ and, ⊔ or, ¬ not), line = property with its restriction.' },
-  { id: 'concept', label: 'Concept diagram', hint: 'Curve = class, dot = something that must exist, arrow = property. A curve without a dot does not say that anything exists.' },
+  { id: 'concept', label: 'Concept diagram style', hint: 'Curve = class, dot = something that must exist, arrow = property. A curve without a dot does not say that anything exists.' },
 ];
 
 export const isDiagram = (view: AxiomView): view is DiagramStyle => view !== 'structured' && view !== 'text' && view !== 'dl';
