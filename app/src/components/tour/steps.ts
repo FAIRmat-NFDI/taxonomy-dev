@@ -54,7 +54,7 @@ const docSteps = (canWrite: boolean): Step[] => [
   {
     target: mark('axiom-view'),
     title: 'Axioms & relations',
-    content: 'The logical statements about this entry. The menu shows them as text, in Description Logic or as a diagram.',
+    content: 'The logical statements about this entry. The menu shows them in Manchester syntax, in Description Logic or as a diagram.',
   },
   {
     target: mark('graph-controls'),

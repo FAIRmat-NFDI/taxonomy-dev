@@ -7,8 +7,8 @@ export const DEFAULT_AXIOM_VIEW: AxiomView = 'structured';
 
 /** Views of the "Axioms & relations" card, in menu order. `hint` explains how to read a notation. */
 export const AXIOM_VIEWS: Array<{ id: AxiomView; label: string; hint?: string }> = [
-  { id: 'structured', label: 'Structured text' },
-  { id: 'text', label: 'Text' },
+  { id: 'structured', label: 'Manchester syntax (structured)' },
+  { id: 'text', label: 'Manchester syntax' },
   { id: 'dl', label: 'Description Logic' },
   { id: 'uml', label: 'UML style', hint: 'Box = class that has everything attached to it. "=" is a fixed value, {some} and {only} are restrictions, 1..* is a cardinality.' },
   { id: 'vowl', label: 'VOWL style', hint: 'Circle = class, box on the line = property with its restriction, ∪ and ¬ = or and not.' },
