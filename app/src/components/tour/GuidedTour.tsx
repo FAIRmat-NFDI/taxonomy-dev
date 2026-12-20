@@ -6,17 +6,7 @@ import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { tourEnded, useAppDispatch, useAppSelector } from '@/store';
 import { exampleNode, tourSteps, type TourView } from './steps';
 import { TourCard } from './TourCard';
-
-/** Each view's tour is remembered on its own. */
-const seenKey = (view: TourView) => `tp.tour.seen.${view}`;
-
-function readSeen(view: TourView): boolean {
-  try {
-    return localStorage.getItem(seenKey(view)) === '1';
-  } catch {
-    return true; // storage unavailable: don't show the tour on every visit
-  }
-}
+import { isTourSeen, markTourSeen } from './tourSeen';
 
 /**
  * Guided tour of /doc or /graph (desktop): starts by itself on the first visit, later from the account menu.
@@ -29,7 +19,7 @@ export function GuidedTour({ view }: { view: TourView }) {
   const { status, model, access } = useOntology();
   const [selected, select] = useSelectedNode();
   const requested = useAppSelector((s) => s.ui.tourRequested);
-  const [seen, setSeen] = useState(() => readSeen(view));
+  const [seen, setSeen] = useState(() => isTourSeen(view));
 
   const canWrite = useIssuePermission().canCreate && !!access?.canComment;
   const steps = useMemo(() => tourSteps(view, canWrite), [view, canWrite]);
@@ -43,11 +33,7 @@ export function GuidedTour({ view }: { view: TourView }) {
     }
     if (type === EVENTS.STEP_AFTER && action === ACTIONS.CLOSE) controls.skip(); // Escape ends the tour
     if (type === EVENTS.TOUR_END) {
-      try {
-        localStorage.setItem(seenKey(view), '1');
-      } catch {
-        /* ignore */
-      }
+      markTourSeen(view);
       setSeen(true);
       dispatch(tourEnded());
     }
