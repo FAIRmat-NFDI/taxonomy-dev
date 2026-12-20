@@ -37,9 +37,30 @@ export async function listFiles(directory = '', ref = config.source.branch): Pro
 /** GitHub REST without any credentials — what a signed-out visitor can see. */
 const anonymous = { baseUrl: config.githubApiUrl, headers: { Accept: 'application/vnd.github+json' } };
 
+/** Last successful probe of each branch, used while GitHub's anonymous rate limit is reached. */
+const probeKey = (branch: string) => `tp.branch.${config.source.owner}/${config.source.repo}@${branch}`;
+
+function rememberProbe(probe: BranchAccess): BranchAccess {
+  try {
+    localStorage.setItem(probeKey(probe.branch), JSON.stringify(probe));
+  } catch {
+    /* storage unavailable: no fallback */
+  }
+  return probe;
+}
+
+function lastProbe(branch: string): BranchAccess | null {
+  try {
+    return JSON.parse(localStorage.getItem(probeKey(branch)) ?? 'null') as BranchAccess | null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Probes a branch anonymously: public or not, protected or not, and its head commit.
  * 404 / 401 / 403 (other than rate limiting) mean the repository is not publicly readable.
+ * Rate limited (60 requests per hour and network): the last known answer, if there is one.
  */
 export async function getBranchAccess(branch: string): Promise<BranchAccess> {
   try {
@@ -48,11 +69,13 @@ export async function getBranchAccess(branch: string): Promise<BranchAccess> {
       'GET',
       `${repo()}/branches/${encodePath(branch)}`,
     );
-    return { branch: data.name, visibility: 'public', protected: data.protected, commit: data.commit.sha };
+    return rememberProbe({ branch: data.name, visibility: 'public', protected: data.protected, commit: data.commit.sha });
   } catch (e) {
     if (isAppError(e) && ['NOT_FOUND', 'UNAUTHENTICATED', 'FORBIDDEN'].includes(e.code)) {
       return { branch, visibility: 'restricted', protected: false, commit: null };
     }
+    const known = isAppError(e) && e.code === 'RATE_LIMITED' ? lastProbe(branch) : null;
+    if (known) return known;
     throw e;
   }
 }
