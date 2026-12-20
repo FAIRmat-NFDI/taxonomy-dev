@@ -9,3 +9,4 @@ export { SearchPanelHeader } from './SearchPanelHeader';
 export { OverviewSection } from './OverviewSection';
 export { describeNode, describeOntology } from './nodeView';
 export { AxiomSection } from './AxiomSection';
+export { DEFAULT_AXIOM_VIEW, type AxiomView } from './axioms/views';

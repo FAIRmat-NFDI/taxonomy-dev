@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from 'react';
 import { Alert, LinearProgress, Skeleton, Stack } from '@mui/material';
-import type { Notation } from '@/api';
 import { LoadingBackdrop } from '@/components/common';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { AxiomSection } from './AxiomSection';
+import { DEFAULT_AXIOM_VIEW, type AxiomView } from './axioms/views';
 import { describeNode, describeOntology } from './nodeView';
 import { OverviewSection } from './OverviewSection';
 import { PanelBody } from './PanelBody';
@@ -22,7 +22,7 @@ const SKELETON_SECTIONS: Array<{ title?: string; rows: PropertyRow[] }> = [
 /**
  * Column 2 for the selected node (`?node=`):
  *   1 Overview             identity + annotations      (`<>` → Turtle source)
- *   2 Axioms & relations   logical axioms, both ways   (Σ → Description Logic, experimental)
+ *   2 Axioms & relations   logical axioms, both ways   (menu → other notations)
  *   3 Graph                neighbourhood
  * With nothing selected: an ontology summary. View toggles persist while browsing.
  */
@@ -30,7 +30,7 @@ export function EntityPanel() {
   const { status, model, text, source, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
-  const [notation, setNotation] = useState<Notation>('manchester');
+  const [axiomView, setAxiomView] = useState<AxiomView>(DEFAULT_AXIOM_VIEW);
 
   const ready = status === 'ready' && model && source;
   const view = ready ? (selected ? describeNode(model, selected) : describeOntology(model, source, !access?.canComment, access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined)) : null;
@@ -68,8 +68,8 @@ export function EntityPanel() {
             <AxiomSection
               model={model}
               nodeId={selected}
-              notation={notation}
-              onToggleNotation={() => setNotation((n) => (n === 'dl' ? 'manchester' : 'dl'))}
+              view={axiomView}
+              onViewChange={setAxiomView}
             />
           )}
           {ready && view && selected && (

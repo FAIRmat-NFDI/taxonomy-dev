@@ -5,6 +5,8 @@ export interface PropertyRow {
   label: string;
   /** Omit while loading: a skeleton line is shown. */
   value?: ReactNode;
+  /** Label above the value, which takes the full width (diagrams). */
+  wide?: boolean;
 }
 
 interface PropertySectionProps {
@@ -44,10 +46,10 @@ export function PropertySection({ title, rows }: PropertySectionProps) {
       >
         {rows.map((row, i) => (
           <Box key={`${row.label}-${i}`} sx={{ display: 'contents' }}>
-            <Typography component="dt" variant="subtitle2" sx={i ? (theme) => ({ pt: 1, [theme.containerQueries.up(WIDE_PX)]: { pt: 0 } }) : undefined}>
+            <Typography component="dt" variant="subtitle2" sx={[!!i && ((theme) => ({ pt: 1, [theme.containerQueries.up(WIDE_PX)]: { pt: 0 } })), !!row.wide && { gridColumn: '1 / -1' }]}>
               {row.label}
             </Typography>
-            <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>
+            <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere', gridColumn: row.wide ? '1 / -1' : undefined }}>
               {row.value ?? <Skeleton width={`${50 + ((i * 37) % 45)}%`} />}
             </Typography>
           </Box>
