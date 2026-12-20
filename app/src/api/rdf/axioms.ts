@@ -335,6 +335,11 @@ class Renderer {
     private readonly notation: Notation,
   ) {}
 
+  only(write: (r: Renderer) => void): Token[] {
+    write(this);
+    return this.out;
+  }
+
   private t(text: string) {
     this.out.push({ text });
   }
@@ -680,4 +685,12 @@ class Renderer {
 export function renderAxiom(model: OntologyModel, item: NodeAxiom, notation: Notation): Token[] {
   const r = new Renderer(model, notation);
   return notation === 'manchester' && !item.incoming ? r.focus(item.axiom) : r.axiom(item.axiom);
+}
+
+/** Tokens for one expression or property on its own (building blocks of the structured and diagram views). */
+export function renderExpr(model: OntologyModel, e: Expr, nested = false): Token[] {
+  return new Renderer(model, 'manchester').only((r) => r.expr(e, nested));
+}
+export function renderProp(model: OntologyModel, p: PropExpr): Token[] {
+  return new Renderer(model, 'manchester').only((r) => r.prop(p));
 }

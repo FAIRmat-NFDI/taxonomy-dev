@@ -18,7 +18,7 @@ export { runSparql } from './rdf/sparql';
 export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult } from './rdf/sparqlResult';
 export { buildOntologyGraph, graphRootFor, type EdgeRelation, type GraphEdge, type GraphNode, type GraphNodeKind, type OntologyGraph } from './rdf/graph';
 export { annotationsOf, type AnnotationGroup } from './rdf/annotations';
-export { axiomsFor, renderAxiom, INCOMING_LIMIT, type Axiom, type NodeAxiom, type Notation, type Token } from './rdf/axioms';
+export { axiomsFor, renderAxiom, renderExpr, renderProp, INCOMING_LIMIT, type Axiom, type Expr, type NodeAxiom, type Notation, type PropExpr, type Token } from './rdf/axioms';
 export { formatNodeTurtle, sourceSpans, highlightTurtle, type TurtleSegment, type TurtleTokenClass } from './rdf/turtle';
 export * from './rdf/vocab';
 export * from './errors';
