@@ -6,9 +6,11 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
  */
 export interface UiState {
   tasks: Record<string, string>;
+  /** The user asked for the guided tour ("Tour" button). */
+  tourRequested: boolean;
 }
 
-const initialState: UiState = { tasks: {} };
+const initialState: UiState = { tasks: {}, tourRequested: false };
 
 const uiSlice = createSlice({
   name: 'ui',
@@ -20,8 +22,14 @@ const uiSlice = createSlice({
     busyEnded: (state, action: PayloadAction<string>) => {
       delete state.tasks[action.payload];
     },
+    tourRequested: (state) => {
+      state.tourRequested = true;
+    },
+    tourEnded: (state) => {
+      state.tourRequested = false;
+    },
   },
 });
 
-export const { busyStarted, busyEnded } = uiSlice.actions;
+export const { busyStarted, busyEnded, tourRequested, tourEnded } = uiSlice.actions;
 export const uiReducer = uiSlice.reducer;
