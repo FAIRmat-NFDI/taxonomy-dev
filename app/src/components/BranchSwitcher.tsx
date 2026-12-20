@@ -31,6 +31,7 @@ export function BranchSwitcher({ compact = false }: { compact?: boolean }) {
           </IconButton>
         ) : (
           <Button
+            data-tour="branch-switch"
             color="inherit"
             startIcon={isLoading ? <CircularProgress size={18} color="inherit" /> : <BranchIcon />}
             endIcon={<DropdownIcon />}

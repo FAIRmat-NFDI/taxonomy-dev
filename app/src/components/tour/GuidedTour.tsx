@@ -4,46 +4,47 @@ import { ACTIONS, EVENTS, Joyride, type EventHandler } from 'react-joyride';
 import { useIssuePermission } from '@/hooks/useIssues';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { tourEnded, useAppDispatch, useAppSelector } from '@/store';
-import { exampleNode, tourSteps } from './steps';
+import { exampleNode, tourSteps, type TourView } from './steps';
 import { TourCard } from './TourCard';
 
-const SEEN_KEY = 'tp.tour.seen';
+/** Each view's tour is remembered on its own. */
+const seenKey = (view: TourView) => `tp.tour.seen.${view}`;
 
-function readSeen(): boolean {
+function readSeen(view: TourView): boolean {
   try {
-    return localStorage.getItem(SEEN_KEY) === '1';
+    return localStorage.getItem(seenKey(view)) === '1';
   } catch {
     return true; // storage unavailable: don't show the tour on every visit
   }
 }
 
 /**
- * Guided tour of /doc (desktop): starts by itself on the first visit, later from the "Tour" button.
+ * Guided tour of /doc or /graph (desktop): starts by itself on the first visit, later from the account menu.
  * React Joyride highlights, scrolls and keeps the order; the card is MUI (TourCard), the texts are in steps.ts.
  */
-export function GuidedTour() {
+export function GuidedTour({ view }: { view: TourView }) {
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
   const { status, model, access } = useOntology();
   const [selected, select] = useSelectedNode();
   const requested = useAppSelector((s) => s.ui.tourRequested);
-  const [seen, setSeen] = useState(readSeen);
+  const [seen, setSeen] = useState(() => readSeen(view));
 
   const canWrite = useIssuePermission().canCreate && !!access?.canComment;
-  const steps = useMemo(() => tourSteps(canWrite), [canWrite]);
+  const steps = useMemo(() => tourSteps(view, canWrite), [view, canWrite]);
 
   if (!isDesktop || status !== 'ready' || !model || (seen && !requested)) return null;
 
   const onEvent: EventHandler = ({ type, action }, controls) => {
-    if (type === EVENTS.TOUR_START && !(selected && model.entities[selected])) {
+    if (view === 'doc' && type === EVENTS.TOUR_START && !(selected && model.entities[selected])) {
       const example = exampleNode(model);
       if (example) select(example);
     }
     if (type === EVENTS.STEP_AFTER && action === ACTIONS.CLOSE) controls.skip(); // Escape ends the tour
     if (type === EVENTS.TOUR_END) {
       try {
-        localStorage.setItem(SEEN_KEY, '1');
+        localStorage.setItem(seenKey(view), '1');
       } catch {
         /* ignore */
       }
@@ -59,8 +60,9 @@ export function GuidedTour() {
       steps={steps}
       onEvent={onEvent}
       tooltipComponent={TourCard}
-      // The page itself never scrolls (panes do): keep the overlay from making it taller.
+      // The page itself never scrolls (panes do): keep the overlay and the card from making it taller.
       styles={{ overlay: { height: '100vh', overflow: 'hidden' } }}
+      floatingOptions={{ strategy: 'fixed' }}
       options={{
         skipBeacon: true,
         blockTargetInteraction: true,

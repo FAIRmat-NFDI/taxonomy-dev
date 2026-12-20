@@ -1,19 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { materialize, parseTurtle } from '@/api';
-import { exampleNode, tourSteps } from './steps';
+import { exampleNode, tourSteps, type TourView } from './steps';
 
-const issuesText = (canWrite: boolean) => tourSteps(canWrite).find((s) => s.title === 'Issues')?.content;
+const VIEWS = ['doc', 'graph'] as const;
+const issuesText = (view: TourView, canWrite: boolean) => tourSteps(view, canWrite).find((s) => s.title === 'Issues')?.content;
 
 describe('guided tour', () => {
-  it('points every step at a different element', () => {
-    const targets = tourSteps(false).map((s) => s.target);
+  it.each(VIEWS)('%s: points every step at a different element', (view) => {
+    const targets = tourSteps(view, false).map((s) => s.target);
     expect(new Set(targets).size).toBe(targets.length);
   });
 
-  it('asks for a GitHub login only when the user cannot write issues', () => {
-    expect(issuesText(false)).toContain('Login');
-    expect(issuesText(true)).not.toContain('Login');
+  it.each(VIEWS)('%s: asks for a GitHub login only when the user cannot write issues', (view) => {
+    expect(issuesText(view, false)).toContain('Login');
+    expect(issuesText(view, true)).not.toContain('Login');
   });
 
   it('opens a class with parents and children as the example', async () => {

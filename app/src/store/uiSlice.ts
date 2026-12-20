@@ -6,7 +6,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
  */
 export interface UiState {
   tasks: Record<string, string>;
-  /** The user asked for the guided tour ("Tour" button). */
+  /** The user asked for the guided tour (account menu). */
   tourRequested: boolean;
 }
 

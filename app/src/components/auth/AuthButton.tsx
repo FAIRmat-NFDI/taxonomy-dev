@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Typography } from '@mui/material';
-import { LogoutIcon } from '@/assets';
+import { LogoutIcon, RunIcon } from '@/assets';
 import { useAuth, useLoginOptions } from '@/hooks/useAuth';
 import { SignInDialog } from './SignInDialog';
 import type { SignInMode } from './signInConfig';
@@ -8,10 +8,10 @@ import type { SignInMode } from './signInConfig';
 /**
  * "Login / Register" when anonymous (both open the sign-in dialog in the matching mode; "Register" only when the
  * backend offers sign-up);
- * avatar + username with a sign-out menu when signed in.
+ * avatar + username with a menu (guided tour, sign out) when signed in.
  * `compact` (phones): smaller text, avatar only.
  */
-export function AuthButton({ compact = false }: { compact?: boolean }) {
+export function AuthButton({ compact = false, onTour }: { compact?: boolean; onTour?: () => void }) {
   const { user, providerLabel, resolving, signOut } = useAuth();
   const { data: options } = useLoginOptions();
   const [dialogMode, setDialogMode] = useState<SignInMode | null>(null);
@@ -69,6 +69,19 @@ export function AuthButton({ compact = false }: { compact?: boolean }) {
         <MenuItem disabled>
           <ListItemText primary={`@${user.login}`} secondary={providerLabel ? `via ${providerLabel}` : undefined} />
         </MenuItem>
+        {onTour && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null);
+              onTour();
+            }}
+          >
+            <ListItemIcon>
+              <RunIcon fontSize="small" />
+            </ListItemIcon>
+            Guided tour
+          </MenuItem>
+        )}
         <MenuItem
           onClick={() => {
             setAnchor(null);

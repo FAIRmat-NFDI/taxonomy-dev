@@ -74,7 +74,7 @@ export function GraphLegend({ elements, controls }: GraphLegendProps) {
   );
 
   return (
-    <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center', px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+    <Stack data-tour="graph-legend" direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center', px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
       <Typography variant="subtitle2" sx={{ mr: 1 }}>
         Legend
       </Typography>

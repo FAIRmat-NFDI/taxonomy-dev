@@ -102,7 +102,7 @@ export function AxiomSection({ model, source, nodeId, notation, onToggleNotation
       badge={dl && <Chip label="experimental" size="small" color="warning" variant="outlined" sx={{ ml: 1, height: 20 }} />}
       actions={
         <Tooltip title={dl ? 'Show as text (Manchester style)' : 'Show in Description Logic notation (experimental)'}>
-          <IconButton size="small" aria-label="Description Logic notation" aria-pressed={dl} color={dl ? 'primary' : 'default'} onClick={onToggleNotation}>
+          <IconButton data-tour="notation-toggle" size="small" aria-label="Description Logic notation" aria-pressed={dl} color={dl ? 'primary' : 'default'} onClick={onToggleNotation}>
             <FormulaIcon fontSize="small" />
           </IconButton>
         </Tooltip>

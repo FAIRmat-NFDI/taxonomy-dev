@@ -27,7 +27,7 @@ export function SparqlBar({ query, onQueryChange, onRun, onClear, running, activ
   };
 
   return (
-    <Paper variant="outlined" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, pl: 1.5, pr: 0.5, py: 0.5, borderRadius: 2 }}>
+    <Paper data-tour="sparql" variant="outlined" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, pl: 1.5, pr: 0.5, py: 0.5, borderRadius: 2 }}>
       <Typography variant="body2" color="primary" sx={{ fontFamily: monoFontFamily, py: 1, flexShrink: 0 }}>
         SPARQL $
       </Typography>

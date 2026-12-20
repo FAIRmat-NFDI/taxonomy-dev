@@ -45,6 +45,7 @@ export function SearchPanelHeader({ title, query, onQueryChange, disabled = fals
             <Tooltip title={open ? 'Close search' : 'Search'}>
               <span>
                 <IconButton
+                  data-tour="search"
                   aria-label={open ? 'Close search' : (searchLabel ?? 'Search')}
                   aria-expanded={open}
                   disabled={disabled}
