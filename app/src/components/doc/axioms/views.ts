@@ -1,4 +1,4 @@
-import type { Axiom, Expr, PropExpr } from '@/api';
+import type { Axiom, Expr, NodeAxiom, PropExpr } from '@/api';
 import type { DiagramStyle } from './diagram';
 
 export type AxiomView = 'structured' | 'text' | 'dl' | DiagramStyle;
@@ -44,6 +44,18 @@ export function axiomLink(a: Axiom): AxiomLink | null {
     default:
       return null;
   }
+}
+
+/**
+ * The node's own axioms of a group that diagrams draw, together in one diagram (also simple ones,
+ * e.g. a single named super class); null when there are none. Incoming axioms stay text.
+ */
+export function drawnAxioms(items: NodeAxiom[]): { items: NodeAxiom[]; links: AxiomLink[] } | null {
+  const own = items.flatMap((item) => {
+    const link = item.incoming ? null : axiomLink(item.axiom);
+    return link ? [{ item, link }] : [];
+  });
+  return own.length ? { items: own.map((o) => o.item), links: own.map((o) => o.link) } : null;
 }
 
 /** A name or value without inner structure. */

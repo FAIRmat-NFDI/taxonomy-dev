@@ -3,12 +3,12 @@ import { axiomsFor, materialize, parseTurtle, type OntologyModel, type Token } f
 import { buildDiagram, type DiagramNode, type DiagramStyle } from './diagram';
 import { layoutDiagram, wrap } from './layout';
 import { structureOf, type Line } from './structure';
-import { axiomLink, AXIOM_VIEWS, isDiagram, type AxiomLink } from './views';
+import { axiomLink, AXIOM_VIEWS, drawnAxioms, isDiagram, type AxiomLink } from './views';
 
 const NS = 'https://example.org/t#';
 const TTL = `
 @prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-:A a owl:Class . :B a owl:Class . :C a owl:Class . :D a owl:Class . :Energy a owl:NamedIndividual .
+:A a owl:Class . :B a owl:Class . :Plain a owl:Class ; rdfs:subClassOf :A . :C a owl:Class . :D a owl:Class . :Energy a owl:NamedIndividual .
 :hasPart a owl:ObjectProperty . :hasKind a owl:ObjectProperty . :index a owl:DatatypeProperty .
 :Nested a owl:Class ; rdfs:subClassOf :A , [ a owl:Restriction ; owl:onProperty :hasPart ; owl:someValuesFrom [ a owl:Class ; owl:intersectionOf ( :B
   [ a owl:Restriction ; owl:onProperty :hasKind ; owl:hasValue :Energy ] [ a owl:Restriction ; owl:onProperty :index ; owl:hasValue 7 ]
@@ -98,6 +98,16 @@ describe('diagram views', () => {
     expect(dot('min 2')).toBe(true);
     expect(dot('some')).toBe(true);
     expect(dot('max 5')).toBe(false);
+  });
+});
+
+describe('drawnAxioms', () => {
+  it('draws the own axioms of a class with only a named super class, not those of other classes', () => {
+    const items = axiomsFor(model, NS + 'A');
+    expect(drawnAxioms(items.filter((a) => a.group === 'Super class of'))).toBeNull();
+    const own = axiomsFor(model, NS + 'Nested').filter((a) => a.group === 'Sub class of');
+    expect(drawnAxioms(own)!.links.map((l) => l.target.t)).toEqual(['named', 'some']);
+    expect(outline(buildDiagram(model, linksOf('Plain'), 'uml'))).toEqual(['Plain', ' -SubClassOf', '  A']);
   });
 });
 

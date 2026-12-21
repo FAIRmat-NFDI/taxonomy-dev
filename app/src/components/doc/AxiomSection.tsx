@@ -7,7 +7,7 @@ import { AxiomDiagram } from './axioms/AxiomDiagram';
 import { AxiomTokens } from './axioms/AxiomTokens';
 import { AxiomTree } from './axioms/AxiomTree';
 import { structureOf } from './axioms/structure';
-import { axiomLink, AXIOM_VIEWS, isAtom, isDiagram, type AxiomView } from './axioms/views';
+import { axiomLink, AXIOM_VIEWS, drawnAxioms, isDiagram, type AxiomView } from './axioms/views';
 import { PropertySection, type PropertyRow } from './PropertySection';
 import { SectionCard } from './SectionCard';
 
@@ -58,18 +58,9 @@ function AxiomLine({ model, item, view }: { model: OntologyModel; item: NodeAxio
   );
 }
 
-/** The node's own axioms of a group that are drawn together as one diagram; null when all are simple. */
-function drawable(items: NodeAxiom[]) {
-  const own = items.flatMap((item) => {
-    const link = item.incoming ? null : axiomLink(item.axiom);
-    return link ? [{ item, link }] : [];
-  });
-  return own.some(({ link }) => !isAtom(link.target)) ? { items: own.map((o) => o.item), links: own.map((o) => o.link) } : null;
-}
-
 /** The axioms of one group. Diagram views draw the complex ones; the rest stays text. */
 function AxiomGroup({ model, items, view, title }: { model: OntologyModel; items: NodeAxiom[]; view: AxiomView; title: string }) {
-  const drawn = useMemo(() => drawable(items), [items]);
+  const drawn = useMemo(() => drawnAxioms(items), [items]);
   const diagram = isDiagram(view) && drawn;
   const lines = diagram ? items.filter((item) => !drawn.items.includes(item)) : items;
   return (
@@ -114,7 +105,7 @@ export function AxiomSection({ model, nodeId, view, onViewChange }: AxiomSection
     const name = model.entities[nodeId]?.label ?? nodeId;
     return [...groups]
       .sort(([a], [b]) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b))
-      .map(([group, list]) => ({ label: group, value: <AxiomGroup model={model} items={list} view={view} title={`${name}: ${group.toLowerCase()}`} />, wide: isDiagram(view) && !!drawable(list) }));
+      .map(([group, list]) => ({ label: group, value: <AxiomGroup model={model} items={list} view={view} title={`${name}: ${group.toLowerCase()}`} />, wide: isDiagram(view) && !!drawnAxioms(list) }));
   }, [items, model, nodeId, view]);
 
   return (
@@ -144,7 +135,7 @@ export function AxiomSection({ model, nodeId, view, onViewChange }: AxiomSection
     >
       {hint && (
         <Typography variant="caption" component="p" color="text.secondary" sx={{ mb: 1 }}>
-          {hint}
+          {hint} {isDiagram(view) && 'Only this entry’s own axioms are drawn; those of other entries stay text.'}
         </Typography>
       )}
       {rows.length ? (
