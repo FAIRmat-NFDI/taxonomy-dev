@@ -1,0 +1,12 @@
+# Local Kind cluster (helpers/kind-setup.sh): local image, Traefik ingress, http://localhost
+image:
+  repository: fairtaxonomy
+  tag: dev
+  pullPolicy: Never
+env:
+  PUBLIC_URL: http://localhost
+ingress:
+  enabled: true
+  host: localhost
+tests:
+  enabled: true

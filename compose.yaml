@@ -1,0 +1,14 @@
+# The image locally: docker compose up --build → http://localhost:4000 (settings from backend/core/.env)
+services:
+  fairtaxonomy:
+    build: .
+    ports:
+      - "4000:4000"
+    env_file: backend/core/.env
+    environment:
+      PUBLIC_URL: http://localhost:4000
+      FRONTEND_ORIGINS: http://localhost:4000
+      VOCAB_HTML_URL: ""
+      GITHUB_APP_PRIVATE_KEY_FILE: /run/core/github-app.private-key.pem  # key file mounted below, not in the image
+    volumes:
+      - ./backend/core:/run/core:ro

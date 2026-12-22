@@ -1,0 +1,2 @@
+FAIRTaxonomy {{ .Chart.AppVersion }} → {{ .Values.env.PUBLIC_URL }}  (vocabulary: {{ .Values.env.PUBLIC_URL }}/vocab)
+GitHub App callback URL: {{ .Values.env.PUBLIC_URL }}/auth/github/callback

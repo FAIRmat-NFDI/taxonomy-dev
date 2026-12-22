@@ -1,0 +1,18 @@
+node_modules
+dist
+coverage
+*.log
+.DS_Store
+
+# local env files (never commit secrets)
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Python
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+.uv-cache

@@ -1,0 +1,38 @@
+# Render Blueprint: prototype only, deployed from branch experiment-render. Production is the Helm chart on MPCDF.
+# Render → New → Blueprint → this repository and branch. Values marked sync: false are typed in the dashboard.
+services:
+  - type: web
+    name: fairtaxonomy-prototype
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: experiment-render
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # The image sets APP_ENV=production and STATIC_DIR; Render sets PORT.
+      - key: SESSION_SECRET
+        generateValue: true
+      # https://<service>.onrender.com (shown after the first deploy); login callbacks are built from it
+      - key: PUBLIC_URL
+        sync: false
+      - key: VITE_GH_OWNER
+        value: FAIRmat-NFDI
+      - key: VITE_GH_REPO
+        value: fairmat-taxonomy-v2
+      - key: VITE_GH_BRANCH
+        value: main
+      - key: VITE_ONTOLOGY_PATH
+        value: main.ttl
+      - key: VOCAB_REF
+        value: develop
+      - key: GITHUB_PROXY_REPOS
+        value: FAIRmat-NFDI/fairmat-taxonomy-v2
+      # Optional "Sign in with GitHub": leave both empty to run read-only.
+      # The GitHub App then also needs the callback URL <PUBLIC_URL>/auth/github/callback.
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false

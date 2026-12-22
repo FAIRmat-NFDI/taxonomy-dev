@@ -1,0 +1,6 @@
+apiVersion: v2
+name: fairtaxonomy
+description: FAIRTaxonomy — ontology playground and published vocabulary (/vocab); web app and API in one image
+type: application
+version: 0.4.0
+appVersion: "0.4.0"

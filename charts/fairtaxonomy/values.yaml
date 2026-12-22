@@ -1,0 +1,60 @@
+# FAIRTaxonomy Helm values. Settings are plain env vars of the container (same names as backend/core/.env.example).
+
+image:
+  repository: gitlab-registry.mpcdf.mpg.de/nomad-lab/fairmat-taxonomy  # GitLab: Deploy → Container Registry
+  tag: ""                       # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []            # private registry: [{name: gitlab-registry}] (a docker-registry Secret)
+
+replicaCount: 1
+
+# Public settings (ConfigMap)
+env:
+  PUBLIC_URL: https://taxonomy.example.org       # public URL of this deployment; OAuth callbacks are built from it
+  GITHUB_CLIENT_ID: ""                           # GitHub App → Client ID ("Sign in with GitHub")
+  GITHUB_APP_ID: ""                              # GitHub App → App ID (proxy, private repositories)
+  GITHUB_PROXY_REPOS: FAIRmat-NFDI/fairmat-taxonomy-v2   # repositories the server may access
+  VITE_GH_OWNER: FAIRmat-NFDI                    # ontology repository the playground opens
+  VITE_GH_REPO: fairmat-taxonomy-v2
+  VITE_GH_BRANCH: main                           # default branch (users switch with ?branch=)
+  VITE_ONTOLOGY_PATH: main.ttl
+  VOCAB_REF: develop                             # branch published at /vocab
+  VOCAB_BASE_IRI: ""                             # namespace of the terms (empty = detected from the file)
+  # Not available yet (NOMAD Keycloak, Helmholtz ID): see backend/iam/README.md
+
+# Secret settings (Secret): SESSION_SECRET (required, >= 32 chars), GITHUB_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY,
+# VOCAB_WEBHOOK_SECRET. Either create the Secret yourself and name it here …
+existingSecret: ""
+# … or let the chart create it from these values (local testing).
+secrets: {}
+
+service:
+  port: 80
+
+resources:                       # requests = what the scheduler reserves; limits = hard cap
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+
+podSecurityContext:              # non-root (the image runs as uid 1000)
+  runAsNonRoot: true
+  runAsUser: 1000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:                 # read-only file system, no privileges (a writable /tmp is mounted)
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+ingress:
+  enabled: false
+  className: traefik
+  host: taxonomy.example.org
+  tls: []                        # e.g. [{secretName: fairtaxonomy-tls, hosts: [taxonomy.example.org]}]
+  annotations: {}
+
+tests:
+  enabled: false                 # helm test: health, /vocab, login providers
