@@ -8,7 +8,7 @@ env:
   GITHUB_PROXY_REPOS: FAIRmat-NFDI/fairmat-taxonomy-v2
   VITE_GH_OWNER: FAIRmat-NFDI
   VITE_GH_REPO: fairmat-taxonomy-v2
-  VITE_GH_BRANCH: main
+  VITE_GH_BRANCH: develop
   VITE_ONTOLOGY_PATH: main.ttl
   VOCAB_REF: develop
   VOCAB_BASE_IRI: ""
