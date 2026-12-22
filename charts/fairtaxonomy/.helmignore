@@ -1,0 +1,5 @@
+.DS_Store
+*.tgz
+*.pem
+.env
+.env.*

@@ -1,0 +1,23 @@
+# MPCDF production (example). Secrets are created on the cluster beforehand (see the root README).
+imagePullSecrets:
+  - name: gitlab-registry                        # deploy token for the GitLab registry
+env:
+  PUBLIC_URL: https://taxonomy.fairmat-nfdi.eu      # replace with the assigned host
+  GITHUB_CLIENT_ID: "Iv23li6QQEP1SZSTS8B4"                           # GitHub App Client ID
+  GITHUB_APP_ID: "5314997"                              # GitHub App ID
+  GITHUB_PROXY_REPOS: FAIRmat-NFDI/fairmat-taxonomy-v2
+  VITE_GH_OWNER: FAIRmat-NFDI
+  VITE_GH_REPO: fairmat-taxonomy-v2
+  VITE_GH_BRANCH: main
+  VITE_ONTOLOGY_PATH: main.ttl
+  VOCAB_REF: develop
+  VOCAB_BASE_IRI: ""
+existingSecret: fairtaxonomy-secrets             # SESSION_SECRET, GITHUB_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY, VOCAB_WEBHOOK_SECRET
+ingress:
+  enabled: true
+  className: nginx
+  host: taxonomy.fairmat-nfdi.eu
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-production   # cert-manager on the cluster requests the certificate
+tests:
+  enabled: true

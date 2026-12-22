@@ -1,0 +1,116 @@
+# FAIRTaxonomy CI on MPCDF GitLab (same conventions as nomad-FAIR's .gitlab-ci.yml).
+# Syntax reference: https://docs.gitlab.com/ci/yaml/
+#
+#   test      on every push (any branch) and merge request: app (lint, tests, build), backend (pytest),
+#             Helm chart (lint + render)
+#   build     only for a tag v<version>: the image → this project's Container Registry, tag <version>
+#
+# Release = tag v<version>, where <version> is the chart's version and appVersion in Chart.yaml.
+# The chart is not published: it is installed from a checkout of that tag (./charts/fairtaxonomy).
+# No secrets are needed: GitLab provides CI_REGISTRY_*. Production secrets live in Kubernetes only.
+
+default:
+  tags:
+    - mpcdf-shared
+  interruptible: true
+  retry:
+    max: 2
+    when: [runner_system_failure, stuck_or_timeout_failure]   # broken runner host (not our code): try another
+
+variables:
+  NODE_IMAGE: node:22-bookworm
+  UV_IMAGE: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+  CHART_DIR: charts/fairtaxonomy
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # a branch with an open merge request already gets the merge request pipeline
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  auto_cancel:
+    on_new_commit: interruptible
+
+stages:
+  - test
+  - build
+
+# ── test ─────────────────────────────────────────────────────────────────────
+
+app:
+  stage: test
+  image: $NODE_IMAGE
+  variables:
+    # Same settings as the image build (served from / by core; repository and branch come at runtime)
+    VITE_BASE: /
+    VITE_API_BASE_URL: /
+    npm_config_cache: $CI_PROJECT_DIR/.npm
+  cache:
+    key:
+      files: [app/package-lock.json]
+    paths: [.npm/]
+  script:
+    - cd app
+    - npm ci
+    - npm run lint
+    - npm test
+    - npm run build
+
+backend:
+  stage: test
+  image: $UV_IMAGE
+  variables:
+    UV_CACHE_DIR: $CI_PROJECT_DIR/.uv-cache
+  cache:
+    key:
+      files: [backend/core/uv.lock]
+    paths: [.uv-cache/]
+  script:
+    - cd backend/core
+    - uv sync --frozen
+    - uv run pytest
+
+chart:
+  stage: test
+  image:
+    name: alpine/helm:3.14.0
+    entrypoint: [""]
+  script:
+    - cd "$CHART_DIR"
+    # Release convention, checked before anything is built: version == appVersion, and a tag v<version> matches both
+    - |
+      VERSION=$(sed -n 's/^version: *//p' Chart.yaml)
+      APP_VERSION=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' Chart.yaml)
+      [ "$VERSION" = "$APP_VERSION" ] || { echo "Chart.yaml: version $VERSION != appVersion $APP_VERSION"; exit 1; }
+      if [ -n "$CI_COMMIT_TAG" ] && [ "${CI_COMMIT_TAG#v}" != "$VERSION" ]; then
+        echo "Tag $CI_COMMIT_TAG does not match Chart.yaml version $VERSION"; exit 1
+      fi
+    - helm lint . --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    - helm template t . -f custom-values/kind.yaml --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') > /dev/null
+    - helm template t . -f custom-values/production.yaml > /dev/null
+
+# ── build ────────────────────────────────────────────────────────────────────
+
+# (not called "image": that is a reserved top-level keyword in GitLab CI)
+build image:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+  before_script:
+    - echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}"
+      --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:${CI_COMMIT_TAG#v}"
+      --cache=true
+      --cache-repo "${CI_REGISTRY_IMAGE}/cache"
+      --label "org.opencontainers.image.source=${CI_PROJECT_URL}"
+      --label "org.opencontainers.image.revision=${CI_COMMIT_SHA}"
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/

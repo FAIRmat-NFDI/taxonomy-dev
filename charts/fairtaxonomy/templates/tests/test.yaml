@@ -1,0 +1,23 @@
+{{- if .Values.tests.enabled }}
+{{- $base := printf "http://%s:%v" (include "fairtaxonomy.fullname" .) .Values.service.port }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "fairtaxonomy.fullname" . }}-test
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  restartPolicy: Never
+  containers:
+    - name: test
+      image: curlimages/curl:8.11.1
+      command: [sh, -ec]
+      args:
+        - |
+          curl -fsS --retry 5 --retry-connrefused --retry-all-errors {{ $base }}/ready
+          curl -fsS {{ $base }}/vocab/_status | grep -q '"ready":true'
+          curl -fsS -H 'Accept: text/turtle' {{ $base }}/vocab > /dev/null
+          curl -fsS {{ $base }}/auth/providers
+          echo "all checks passed"
+{{- end }}
