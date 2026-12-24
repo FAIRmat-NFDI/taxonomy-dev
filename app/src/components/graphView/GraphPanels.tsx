@@ -8,6 +8,7 @@ import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
 import { entityGroups, filterGroups, groupSize } from './entityGroups';
+import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /* /graph panes. Each pane = PanelHeader (stays) + PanelBody (scrolls), exactly like /doc. */
 
@@ -34,7 +35,8 @@ export function GraphSidebarPanel() {
   // One selected entity at a time, in the URL like /doc (?node=…); shared with the issues block.
   const [selected, select] = useSelectedNode();
   const toggle = (id: string) => select(id === selected ? null : id);
-  const groups = useMemo(() => (model ? entityGroups(model) : null), [model]);
+  const [showDeprecated] = useShowDeprecated();
+  const groups = useMemo(() => (model ? entityGroups(model, !showDeprecated) : null), [model, showDeprecated]);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => (groups ? filterGroups(groups, deferredQuery) : null), [groups, deferredQuery]);

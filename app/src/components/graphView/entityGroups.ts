@@ -17,12 +17,12 @@ const byLabel = (a: EntityChip, b: EntityChip) => a.label.localeCompare(b.label,
 
 /**
  * Entities declared in the file, by kind, sorted by label — the same set /doc counts.
- * Punned entities appear in each of their kinds.
+ * Punned entities appear in each of their kinds. `hideDeprecated` leaves deprecated ones out.
  */
-export function entityGroups(model: OntologyModel): EntityGroups {
+export function entityGroups(model: OntologyModel, hideDeprecated = false): EntityGroups {
   const pick = (kind: EntityKind) =>
     Object.values(model.entities)
-      .filter((e) => e.declared && e.kinds.includes(kind))
+      .filter((e) => e.declared && e.kinds.includes(kind) && !(hideDeprecated && e.deprecated))
       .map((e) => ({ id: e.iri, label: e.label, curie: e.curie }))
       .sort(byLabel);
   return { classes: pick('class'), objectProperties: pick('objectProperty'), dataProperties: pick('datatypeProperty') };

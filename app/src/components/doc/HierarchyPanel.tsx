@@ -6,6 +6,7 @@ import { buildOverview, filterOverview } from './overview';
 import { OverviewTree } from './OverviewTree';
 import { PanelBody } from './PanelBody';
 import { SearchPanelHeader } from './SearchPanelHeader';
+import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /** Placeholder tree shape while loading: [depth, expanded]. */
 const SKELETON_TREE: Array<[number, boolean]> = [
@@ -39,7 +40,8 @@ function TreeSkeleton() {
 export function HierarchyPanel() {
   const { status, model, source, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
-  const overview = useMemo(() => (model ? buildOverview(model) : null), [model]);
+  const [showDeprecated] = useShowDeprecated();
+  const overview = useMemo(() => (model ? buildOverview(model, { hideDeprecated: !showDeprecated }) : null), [model, showDeprecated]);
 
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);

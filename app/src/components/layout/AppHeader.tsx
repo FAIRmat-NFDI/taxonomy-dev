@@ -11,6 +11,7 @@ import { sidebarPanels } from './sidebarPanels';
 import { NavMenuButton } from './NavMenuButton';
 import { useRouteHandle } from './useRouteHandle';
 import { useBranchQuery } from '@/hooks/useBranch';
+import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 import { tourRequested, useAppDispatch } from '@/store';
 
 /**
@@ -22,6 +23,7 @@ import { tourRequested, useAppDispatch } from '@/store';
 export function AppHeader() {
   const branchQuery = useBranchQuery();
   const dispatch = useAppDispatch();
+  const [showDeprecated, toggleDeprecated] = useShowDeprecated();
   const handle = useRouteHandle();
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
@@ -81,7 +83,11 @@ export function AppHeader() {
           {/* Public pages (published vocabulary): nothing to sign in to, no branches */}
           {!handle?.public && (
             <>
-              <AuthButton compact={isPhone} onTour={isDesktop && handle?.switchTo ? () => dispatch(tourRequested()) : undefined} />
+              <AuthButton
+                compact={isPhone}
+                onTour={isDesktop && handle?.switchTo ? () => dispatch(tourRequested()) : undefined}
+                deprecated={{ shown: showDeprecated, onToggle: toggleDeprecated }}
+              />
               <BranchSwitcher compact={isPhone} />
             </>
           )}

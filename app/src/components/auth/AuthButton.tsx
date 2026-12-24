@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Typography } from '@mui/material';
+import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Switch, Typography } from '@mui/material';
 import { LogoutIcon, RunIcon } from '@/assets';
 import { useAuth, useLoginOptions } from '@/hooks/useAuth';
 import { SignInDialog } from './SignInDialog';
@@ -8,10 +8,17 @@ import type { SignInMode } from './signInConfig';
 /**
  * "Login / Register" when anonymous (both open the sign-in dialog in the matching mode; "Register" only when the
  * backend offers sign-up);
- * avatar + username with a menu (guided tour, sign out) when signed in.
+ * avatar + username with a menu (guided tour, show deprecated, sign out) when signed in.
  * `compact` (phones): smaller text, avatar only.
  */
-export function AuthButton({ compact = false, onTour }: { compact?: boolean; onTour?: () => void }) {
+interface AuthButtonProps {
+  compact?: boolean;
+  onTour?: () => void;
+  /** "Show deprecated" switch; the menu stays open when it is toggled. */
+  deprecated?: { shown: boolean; onToggle: () => void };
+}
+
+export function AuthButton({ compact = false, onTour, deprecated }: AuthButtonProps) {
   const { user, providerLabel, resolving, signOut } = useAuth();
   const { data: options } = useLoginOptions();
   const [dialogMode, setDialogMode] = useState<SignInMode | null>(null);
@@ -80,6 +87,14 @@ export function AuthButton({ compact = false, onTour }: { compact?: boolean; onT
               <RunIcon fontSize="small" />
             </ListItemIcon>
             Guided tour
+          </MenuItem>
+        )}
+        {deprecated && (
+          <MenuItem role="menuitemcheckbox" aria-checked={deprecated.shown} onClick={deprecated.onToggle}>
+            <ListItemIcon>
+              <Switch size="small" checked={deprecated.shown} tabIndex={-1} slotProps={{ input: { 'aria-hidden': true } }} sx={{ ml: -1 }} />
+            </ListItemIcon>
+            Show deprecated
           </MenuItem>
         )}
         <MenuItem

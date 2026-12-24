@@ -207,6 +207,19 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
+/**
+ * The graph without deprecated entities and their links (except `keep`, e.g. the node being viewed).
+ * Anonymous expressions that only a hidden entity pointed at go too.
+ */
+export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null): OntologyGraph {
+  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && model.entities[n.id]?.deprecated).map((n) => n.id));
+  if (!hidden.size) return graph;
+  const visible = graph.edges.filter((e) => !hidden.has(e.source) && !hidden.has(e.target));
+  const targets = new Set(visible.map((e) => e.target));
+  for (const n of graph.nodes) if (!model.entities[n.id] && !targets.has(n.id)) hidden.add(n.id);
+  return { nodes: graph.nodes.filter((n) => !hidden.has(n.id)), edges: visible.filter((e) => !hidden.has(e.source)) };
+}
+
 /** Graph node to centre on for a selected node id (a flattened restriction centres on its owner). */
 export function graphRootFor(model: OntologyModel, graph: OntologyGraph, id: string): string | null {
   if (graph.nodes.some((n) => n.id === id)) return id;
