@@ -23,7 +23,7 @@ services:
       - key: VITE_GH_REPO
         value: fairmat-taxonomy-v2
       - key: VITE_GH_BRANCH
-        value: develop
+        value: experimental-develop
       - key: VITE_ONTOLOGY_PATH
         value: main.ttl
       - key: VOCAB_REF
