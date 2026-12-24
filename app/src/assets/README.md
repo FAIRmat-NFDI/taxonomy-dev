@@ -21,6 +21,7 @@ SVG requirements:
 | `menu.svg` | Mobile navigation (hamburger) |
 | `external-link.svg` | Links leaving the app |
 | `logout.svg` | Sign out |
+| `view-options.svg` | View options menu (signed out): guided tour, show deprecated |
 | `tree-view.svg` | Tree / doc view |
 | `graph-view.svg` | Graph view |
 | `github.svg` | "Sign in with GitHub" provider button |
