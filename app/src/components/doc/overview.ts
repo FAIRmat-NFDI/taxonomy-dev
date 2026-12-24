@@ -70,9 +70,11 @@ const PROPERTY_GROUPS: Array<[HierarchyKind, string]> = [
 
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
-export function buildOverview(model: OntologyModel): Overview {
+/** `hideDeprecated`: leave deprecated entities out; the children of a hidden class take its place. */
+export function buildOverview(model: OntologyModel, { hideDeprecated = false } = {}): Overview {
   let budget = MAX_ITEMS;
   const entity = (iri: string) => model.entities[iri]!;
+  const hidden = (iri: string) => hideDeprecated && entity(iri).deprecated;
 
   const flagsOf = (iri: string): OverviewItem['flags'] => {
     const e = entity(iri);
@@ -100,6 +102,10 @@ export function buildOverview(model: OntologyModel): Overview {
       path.add(iri);
       const children = hierarchy(childIris, kind, id, path);
       path.delete(iri);
+      if (hidden(iri)) {
+        items.push(...children);
+        continue;
+      }
       items.push({ id, label: e.label, kind, target: iri, flags: flagsOf(iri), children: children.length ? children : undefined });
     }
     return items;
@@ -145,7 +151,7 @@ export function buildOverview(model: OntologyModel): Overview {
 
   // Individuals
   const individuals = Object.values(model.entities)
-    .filter((e) => e.kinds.includes('individual'))
+    .filter((e) => e.kinds.includes('individual') && !hidden(e.iri))
     .map((e) => ({ id: `individuals>${e.iri}`, label: e.label, kind: 'individual' as const, target: e.iri, flags: flagsOf(e.iri) }))
     .sort(byLabel);
   if (individuals.length) top.push(group('individuals', 'Individuals', individuals));
@@ -168,7 +174,7 @@ export function buildOverview(model: OntologyModel): Overview {
 
   // Datatypes
   const datatypes = Object.values(model.entities)
-    .filter((e) => e.kinds.includes('datatype'))
+    .filter((e) => e.kinds.includes('datatype') && !hidden(e.iri))
     .map((e) => ({ id: `datatypes>${e.iri}`, label: e.label, kind: 'datatype' as const, target: e.iri, flags: flagsOf(e.iri) }))
     .sort(byLabel);
   if (datatypes.length) top.push(group('datatypes', 'Datatypes', datatypes));
