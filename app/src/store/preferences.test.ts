@@ -22,13 +22,13 @@ function stubBrowser(protocol = 'http:') {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('show deprecated preference', () => {
-  it('shows deprecated entries until this browser switches them off', () => {
+  it('hides deprecated entries until this browser switches them on', () => {
     stubBrowser();
-    expect(readShowDeprecated()).toBe(true);
-    writeShowDeprecated(false);
     expect(readShowDeprecated()).toBe(false);
     writeShowDeprecated(true);
     expect(readShowDeprecated()).toBe(true);
+    writeShowDeprecated(false);
+    expect(readShowDeprecated()).toBe(false);
   });
 
   it('keeps the cookie a year, Secure on https only', () => {
@@ -39,7 +39,7 @@ describe('show deprecated preference', () => {
     expect(https[0]).toBe(`tp_show_deprecated=0; Path=/; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax; Secure`);
   });
 
-  it('shows them when there is no browser (tests, server)', () => {
-    expect(readShowDeprecated()).toBe(true);
+  it('hides them when there is no browser (tests, server)', () => {
+    expect(readShowDeprecated()).toBe(false);
   });
 });

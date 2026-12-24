@@ -5,10 +5,10 @@
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 const SHOW_DEPRECATED = 'tp_show_deprecated';
 
-/** Deprecated entries are shown unless this browser switched them off. */
+/** Deprecated entries are hidden unless this browser switched them on. */
 export function readShowDeprecated(): boolean {
-  if (typeof document === 'undefined') return true;
-  return !document.cookie.split('; ').includes(`${SHOW_DEPRECATED}=0`);
+  if (typeof document === 'undefined') return false;
+  return document.cookie.split('; ').includes(`${SHOW_DEPRECATED}=1`);
 }
 
 export function writeShowDeprecated(show: boolean): void {
