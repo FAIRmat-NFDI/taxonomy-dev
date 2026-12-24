@@ -59,3 +59,24 @@ describe('filterOverview', () => {
     expect(filterOverview(items, '  ')).toBeNull();
   });
 });
+
+describe('buildOverview without deprecated entities', () => {
+  const targets = (items: OverviewItem[]) => flatten(items).map((i) => i.target);
+
+  it('leaves deprecated classes and properties out only when asked', () => {
+    expect(targets(buildOverview(model).items)).toEqual(expect.arrayContaining([`${NS}OldSampleType`, `${NS}oldOperator`]));
+    const hidden = targets(buildOverview(model, { hideDeprecated: true }).items);
+    expect(hidden).not.toContain(`${NS}OldSampleType`);
+    expect(hidden).not.toContain(`${NS}oldOperator`);
+    expect(hidden).toContain(`${NS}Sample`);
+  });
+
+  it('moves the children of a hidden class up to its place', async () => {
+    const small = materialize(
+      await parseTurtle(`@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+        :Top a owl:Class . :Old a owl:Class ; rdfs:subClassOf :Top ; owl:deprecated true . :Kept a owl:Class ; rdfs:subClassOf :Old .`),
+    );
+    const top = buildOverview(small, { hideDeprecated: true }).items.find((i) => i.target === `${NS}Top`)!;
+    expect(top.children!.map((c) => c.target)).toEqual([`${NS}Kept`]);
+  });
+});

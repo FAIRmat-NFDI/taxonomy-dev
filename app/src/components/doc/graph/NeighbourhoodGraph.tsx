@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Box, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, type OntologyModel } from '@/api';
+import { buildOntologyGraph, graphRootFor, withoutDeprecated, type OntologyModel } from '@/api';
 import { CloseIcon, FullscreenIcon } from '@/assets';
 import { GraphCanvas } from './GraphCanvas';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, type Direction } from './neighbourhood';
+import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 interface NeighbourhoodGraphProps {
   model: OntologyModel;
@@ -21,7 +22,11 @@ interface NeighbourhoodGraphProps {
  * Click a node to see its full name; double-click it to open that node (and its neighbourhood).
  */
 export default function NeighbourhoodGraph({ model, nodeId, onSelect }: NeighbourhoodGraphProps) {
-  const graph = useMemo(() => buildOntologyGraph(model), [model]);
+  const [showDeprecated] = useShowDeprecated();
+  const whole = useMemo(() => buildOntologyGraph(model), [model]);
+  // A deprecated node opened directly keeps its own graph.
+  const keep = model.entities[nodeId]?.deprecated ? nodeId : null;
+  const graph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole, keep)), [model, whole, showDeprecated, keep]);
   const index = useMemo(() => createGraphIndex(graph), [graph]);
   const rootId = graphRootFor(model, graph, nodeId);
 
