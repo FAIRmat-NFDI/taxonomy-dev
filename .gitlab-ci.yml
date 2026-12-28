@@ -4,9 +4,8 @@
 #   test      on every push (any branch) and merge request: app (lint, tests, build), backend (pytest),
 #             Helm chart (lint + render)
 #   build     only for a tag v<version>: the image → this project's Container Registry, tag <version>
-#   sync      every branch → GitHub FAIRmat-NFDI/taxonomy-dev, on each push to main, develop or experiment and on an
-#             hourly schedule (GITHUB_SYNC_ONLY=1: only this job). Needs GITHUB_SYNC_TOKEN (fine-grained token,
-#             taxonomy-dev only, Contents: read and write)
+#   sync      every branch → GitHub FAIRmat-NFDI/taxonomy-dev, on each push to main, develop or experiment.
+#             Needs GITHUB_SYNC_TOKEN (fine-grained token, taxonomy-dev only, Contents: read and write)
 #
 # Release = tag v<version>, where <version> is the chart's version and appVersion in Chart.yaml.
 # The chart is not published: it is installed from a checkout of that tag (./charts/fairtaxonomy).
@@ -63,10 +62,6 @@ app:
     - npm run lint
     - npm test
     - npm run build
-  rules:
-    - if: $GITHUB_SYNC_ONLY
-      when: never
-    - when: on_success
 
 backend:
   stage: test
@@ -81,10 +76,6 @@ backend:
     - cd backend/core
     - uv sync --frozen
     - uv run pytest
-  rules:
-    - if: $GITHUB_SYNC_ONLY
-      when: never
-    - when: on_success
 
 chart:
   stage: test
@@ -104,10 +95,6 @@ chart:
     - helm lint . --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
     - helm template t . -f custom-values/kind.yaml --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') > /dev/null
     - helm template t . -f custom-values/production.yaml > /dev/null
-  rules:
-    - if: $GITHUB_SYNC_ONLY
-      when: never
-    - when: on_success
 
 # ── sync ─────────────────────────────────────────────────────────────────────
 
@@ -127,9 +114,8 @@ sync github:
     # the token reaches git through a credential helper, never the URL or the log
     - git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$GITHUB_SYNC_TOKEN"; }; f' push "https://github.com/$GITHUB_SYNC_REPO.git" $(cat refspecs)
   rules:
-    # on a push to main, develop or experiment, and on the schedule; the token is a protected variable, so these
-    # branches must be protected in GitLab
-    - if: $GITHUB_SYNC_TOKEN && ($CI_COMMIT_BRANCH =~ /^(main|develop|experiment)$/ || $CI_PIPELINE_SOURCE == "schedule")
+    # on a push to main, develop or experiment; the token is a protected variable, so these branches must be protected
+    - if: $GITHUB_SYNC_TOKEN && $CI_COMMIT_BRANCH =~ /^(main|develop|experiment)$/
 
 # ── build ────────────────────────────────────────────────────────────────────
 
