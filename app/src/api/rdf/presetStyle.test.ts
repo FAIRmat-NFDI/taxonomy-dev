@@ -1,36 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { legendOverrides, MAX_STYLE_RULES, parseGraphStyle, withExtraStyle } from './presetStyle';
 
-const parse = (rules: unknown) => parseGraphStyle(JSON.stringify(rules));
-
-describe('parseGraphStyle: an organisation style sheet, filtered', () => {
-  it('keeps allowed visual properties, data() mappers and node / edge selectors', () => {
-    const { style, warnings } = parse([
-      { selector: "edge[predicate = 'https://example.org/hasPart']", style: { 'line-color': '#f00', 'line-style': 'dashed', width: 3 } },
+describe('parseGraphStyle: an organisation style sheet (CSS syntax), filtered', () => {
+  it('keeps allowed visual properties, data() mappers and node / edge selectors; comments and quotes are fine', () => {
+    const { style, warnings } = parseGraphStyle(`
+      /* links named by their predicate IRI */
+      edge[predicate = "https://example.org/hasPart"] { line-color: #f00; line-style: dashed; width: 3 }
+      node[types *= 'Instrument'], node[kind = 'individual'] { label: data(label); shape: "star"; }`);
+    expect(warnings).toEqual([]);
+    expect(style.rules).toEqual([
+      { selector: 'edge[predicate = "https://example.org/hasPart"]', style: { 'line-color': '#f00', 'line-style': 'dashed', width: '3' } },
       { selector: "node[types *= 'Instrument'], node[kind = 'individual']", style: { label: 'data(label)', shape: 'star' } },
     ]);
-    expect(warnings).toEqual([]);
-    expect(style.rules).toHaveLength(2);
-    expect(style.rules[1]!.style).toEqual({ label: 'data(label)', shape: 'star' });
   });
 
-  it('drops images, URLs, unknown properties and non-graph selectors', () => {
-    const { style, warnings } = parse([
-      { selector: 'node', style: { 'background-image': 'x.png', 'background-color': 'url(https://evil.example/a)', color: 'red', 'events': 'no' } },
-      { selector: 'core', style: { 'selection-box-color': 'red' } },
-      { selector: 'node, core', style: { color: 'red' } },
-      { selector: 'edge', style: 'red' },
-      { selector: 'edge', style: { label: 'javascript:alert(1)' } },
-    ]);
+  it('drops images, URLs, unknown properties, non-graph selectors and at-rules', () => {
+    const { style, warnings } = parseGraphStyle(`
+      @import url("https://evil.example/x.css");
+      @media screen { node { color: blue } }
+      node { background-image: x.png; background-color: url(https://evil.example/a); color: red; events: no }
+      core { selection-box-color: red }
+      node, core { color: red }
+      edge { label: "javascript:alert(1)" }
+      trailing garbage`);
     expect(style.rules).toEqual([{ selector: 'node', style: { color: 'red' } }]);
-    expect(warnings).toHaveLength(7);
+    expect(warnings.filter((w) => w.startsWith('at-rules'))).toHaveLength(2);
+    expect(warnings).toContain('node: background-image not allowed');
+    expect(warnings.some((w) => w.includes('trailing garbage'))).toBe(true);
   });
 
-  it('must be a JSON array, and is capped', () => {
-    expect(() => parseGraphStyle('{"selector":"node"}')).toThrow(/JSON array/);
-    expect(() => parseGraphStyle('nope')).toThrow();
-    const many = Array.from({ length: MAX_STYLE_RULES + 5 }, () => ({ selector: 'node', style: { color: 'red' } }));
-    const { style, warnings } = parse(many);
+  it('a ";" or "}" inside quotes or data(…) does not end the rule; !important is ignored', () => {
+    const { style } = parseGraphStyle(`node { label: "a; b } c"; color: red !important }`);
+    expect(style.rules).toEqual([{ selector: 'node', style: { label: 'a; b } c', color: 'red' } }]);
+  });
+
+  it('is capped', () => {
+    const { style, warnings } = parseGraphStyle(Array.from({ length: MAX_STYLE_RULES + 5 }, () => 'node { color: red }').join('\n'));
     expect(style.rules).toHaveLength(MAX_STYLE_RULES);
     expect(warnings[0]).toMatch(/first 200/);
   });

@@ -37,7 +37,7 @@ export interface PresetView {
   presetRow: ReactNode;
   /** Error alert when a preset's rules fail, or a warning when the repository's preset files can't be used. */
   presetError: ReactNode;
-  /** The organisation's look (graph-presets/style.json) for the canvas and the legend glyphs. */
+  /** The organisation's look (graph-presets/style.css) for the canvas and the legend glyphs. */
   style: GraphStyle;
 }
 

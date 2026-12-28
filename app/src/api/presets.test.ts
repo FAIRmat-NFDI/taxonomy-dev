@@ -54,19 +54,19 @@ describe('loadPresets: from the ontology repository, else built in', () => {
     expect(set.style.rules).toEqual([]);
   });
 
-  it("the repository's style sheet (graph-presets/style.json), with what was dropped as a warning", async () => {
-    files.set(PRESET_FILES.style, JSON.stringify([{ selector: "node[kind = 'class']", style: { 'background-color': '#123456', 'background-image': 'url(x.png)' } }]));
+  it("the repository's style sheet (graph-presets/style.css), with what was dropped as a warning", async () => {
+    files.set(PRESET_FILES.style, "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) }");
     const set = await loadPresets(source, 'anonymous');
     expect(set.style.rules).toEqual([{ selector: "node[kind = 'class']", style: { 'background-color': '#123456' } }]);
     expect(set.style.legend.nodes.class).toEqual({ color: '#123456' });
     expect(set.warning).toContain('background-image not allowed');
   });
 
-  it('a style.json that is not JSON: the default look, with a warning', async () => {
-    files.set(PRESET_FILES.style, '{ nope');
+  it('a style.css with nothing usable: the default look, with a warning', async () => {
+    files.set(PRESET_FILES.style, '@import url(x.css); nope');
     const set = await loadPresets(source, 'anonymous');
     expect(set.style.rules).toEqual([]);
-    expect(set.warning).toContain('graph-presets/style.json not used');
+    expect(set.warning).toContain('graph-presets/style.css: at-rules');
   });
 
   it("the repository's own presets (here on the built-in base), resolving dcterms:requires", async () => {

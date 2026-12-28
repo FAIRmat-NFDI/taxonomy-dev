@@ -23,14 +23,14 @@ export interface PresetSet {
   origin: { base: PresetOrigin; presets: PresetOrigin };
   /** What things are (kind shapes in the repository's base file); null = the OWL 2 code decides. */
   profile: Profile | null;
-  /** The organisation's look on top of the default one (graph-presets/style.json); empty when it has none. */
+  /** The organisation's look on top of the default one (graph-presets/style.css); empty when it has none. */
   style: GraphStyle;
   /** A repository file that could not be used (the built-in one is used instead). */
   warning: string | null;
 }
 
 /** The files, next to the ontology file in its repository (same branch and commit). */
-export const PRESET_FILES = { base: 'graph-presets/base.jsonld', presets: 'graph-presets/presets.jsonld', style: 'graph-presets/style.json' } as const;
+export const PRESET_FILES = { base: 'graph-presets/base.jsonld', presets: 'graph-presets/presets.jsonld', style: 'graph-presets/style.css' } as const;
 
 const nextTo = (ontologyPath: string, file: string) => (ontologyPath.includes('/') ? `${ontologyPath.replace(/[^/]*$/, '')}${file}` : file);
 

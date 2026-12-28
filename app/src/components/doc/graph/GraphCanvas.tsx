@@ -153,7 +153,7 @@ function stylesheet(theme: Theme): StylesheetJson {
 
 const NO_RULES: GraphStyleRule[] = [];
 
-/** The default look with the organisation's rules (graph-presets/style.json) on top. */
+/** The default look with the organisation's rules (graph-presets/style.css) on top. */
 const sheetFor = (theme: Theme, extra: GraphStyleRule[]) => withExtraStyle(stylesheet(theme) as { selector: string }[], extra) as StylesheetJson;
 
 const edgeStyle = (el: cytoscape.EdgeSingular) => linkStyle(el.data('relation') as LinkKind);
@@ -209,7 +209,7 @@ interface GraphCanvasProps {
   label?: string;
   /** Selected edge as text ("a — label → b"), or null. */
   onEdge?: (description: string | null) => void;
-  /** The organisation's style rules (graph-presets/style.json), on top of the default look. */
+  /** The organisation's style rules (graph-presets/style.css), on top of the default look. */
   extraStyle?: GraphStyleRule[];
   height: number | string;
 }

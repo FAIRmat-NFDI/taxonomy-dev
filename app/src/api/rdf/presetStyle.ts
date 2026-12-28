@@ -1,9 +1,13 @@
 /**
- * An organisation's graph look: `graph-presets/style.json`, a Cytoscape.js style sheet (JSON array of
- * { selector, style }) applied on top of the app's default look in every graph view. Element data that
- * selectors can use: nodes `kind`, `label`, `types` (rdf:type IRIs, space-separated), `external`;
- * links `relation`, `predicate` (IRI), `label`. The file comes from any repository, so only known
- * visual properties are kept and nothing that loads a URL.
+ * An organisation's graph look: `graph-presets/style.css`, a style sheet in W3C CSS syntax with Cytoscape.js
+ * properties, applied on top of the app's default look in every graph view:
+ *
+ *   node[kind = "class"]          { background-color: #2A4CDF; shape: ellipse; }
+ *   edge[relation = "subClassOf"] { line-color: #555; line-style: dotted; }
+ *
+ * Element data that selectors can use: nodes `kind`, `label`, `types` (rdf:type IRIs, space-separated),
+ * `external`; links `relation`, `predicate` (IRI), `label`. The file comes from any repository, so only known
+ * visual properties are kept, at-rules (@import, …) are refused and nothing loads a URL.
  */
 
 export type StyleValue = string | number;
@@ -74,11 +78,89 @@ const value = (v: unknown): StyleValue | null => {
   return null;
 };
 
-/** Parses and filters a style.json text; dropped parts come back as warnings. Throws when it is not a JSON array. */
-export function parseGraphStyle(text: string): { style: GraphStyle; warnings: string[] } {
-  const json: unknown = JSON.parse(text);
-  if (!Array.isArray(json)) throw new Error('style.json must be a JSON array of { "selector", "style" } entries.');
+/** The rules of a CSS style sheet as { selector, style } entries (no nesting, no at-rules). */
+export function cssRules(text: string): { entries: Array<{ selector: string; style: Record<string, string> }>; warnings: string[] } {
+  const src = text.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const entries: Array<{ selector: string; style: Record<string, string> }> = [];
   const warnings: string[] = [];
+  let i = 0;
+  // Index of the next `stop` character outside quotes and parentheses (or the end).
+  const scan = (from: number, stop: string) => {
+    let quote = '';
+    let depth = 0;
+    for (let j = from; j < src.length; j++) {
+      const c = src[j]!;
+      if (quote) quote = c === quote && src[j - 1] !== '\\' ? '' : quote;
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === '(') depth++;
+      else if (c === ')') depth = Math.max(0, depth - 1);
+      else if (!depth && stop.includes(c)) return j;
+    }
+    return src.length;
+  };
+  // Index of the "}" that closes the block opening at `from` (blocks may nest, e.g. @media { node { … } }).
+  const blockEnd = (from: number) => {
+    let depth = 0;
+    for (let j = from; j < src.length; j = scan(j + 1, '{}')) {
+      if (src[j] === '{') depth++;
+      else if (src[j] === '}' && --depth === 0) return j;
+    }
+    return src.length;
+  };
+  while (i < src.length) {
+    const open = scan(i, '{;@');
+    const head = src.slice(i, open).trim();
+    if (open >= src.length) {
+      if (head) warnings.push(`"${head.slice(0, 40)}" ignored (no { … } block)`);
+      break;
+    }
+    if (src[open] !== '{') {
+      // An at-rule (@import url(…), @media …) or a stray ";": refused, up to its end.
+      const end = src[open] === '@' ? scan(open, ';{') : open;
+      const close = src[end] === '{' ? blockEnd(end) : end;
+      if (src[open] === '@') warnings.push(`at-rules (${src.slice(open, Math.min(end, open + 30)).trim()}…) are not allowed`);
+      i = close + 1;
+      continue;
+    }
+    const close = scan(open + 1, '}');
+    const style: Record<string, string> = {};
+    for (const declaration of splitOutside(src.slice(open + 1, close), ';')) {
+      const colon = declaration.indexOf(':');
+      if (colon < 1) continue;
+      const property = declaration.slice(0, colon).trim().toLowerCase();
+      const raw = declaration.slice(colon + 1).replace(/!important\s*$/i, '').trim();
+      style[property] = /^(["']).*\1$/s.test(raw) ? raw.slice(1, -1) : raw;
+    }
+    entries.push({ selector: head, style });
+    i = close + 1;
+  }
+  return { entries, warnings };
+}
+
+/** Splits on `sep` outside quotes and parentheses. */
+function splitOutside(text: string, sep: string): string[] {
+  const parts: string[] = [];
+  let quote = '';
+  let depth = 0;
+  let start = 0;
+  for (let j = 0; j < text.length; j++) {
+    const c = text[j]!;
+    if (quote) quote = c === quote ? '' : quote;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (!depth && c === sep) {
+      parts.push(text.slice(start, j));
+      start = j + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+/** Parses and filters a style.css text; dropped parts come back as warnings. */
+export function parseGraphStyle(text: string): { style: GraphStyle; warnings: string[] } {
+  const { entries: json, warnings } = cssRules(text);
   if (json.length > MAX_STYLE_RULES) warnings.push(`only the first ${MAX_STYLE_RULES} entries are used`);
   const rules: GraphStyleRule[] = [];
   for (const entry of json.slice(0, MAX_STYLE_RULES) as unknown[]) {
