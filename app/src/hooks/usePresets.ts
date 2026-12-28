@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { graphFromTriples, presetsApi, type GraphPreset, type OntologyModel } from '@/api';
 import { useOntology } from './useOntology';
 
@@ -13,6 +13,8 @@ export function usePresets() {
     queryKey: ['graph-presets', source?.owner, source?.repo, source?.branch, source?.commit, read],
     queryFn: () => presetsApi.loadPresets(source, read),
     staleTime: Infinity,
+    // Another branch: keep the current presets until its own are read (no empty graph in between).
+    placeholderData: keepPreviousData,
   });
 }
 

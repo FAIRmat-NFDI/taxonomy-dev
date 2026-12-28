@@ -38,7 +38,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const version = `${source.branch}@${source.commit ?? ''}`;
   // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
   const legendFilter = useGraphFilter();
-  const { graph, presetRow, presetError } = usePresetView({
+  const { graph, loading, presetRow, presetError } = usePresetView({
     model,
     text,
     version,
@@ -130,7 +130,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const canvas = (height: number | string) =>
     nodeCount === 0 ? (
       <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
-        {sparqlView ? 'The query returned no nodes of this graph.' : 'Nothing to draw.'}
+        {loading ? 'Drawing the graph…' : sparqlView ? 'The query returned no nodes of this graph.' : 'Nothing to draw.'}
       </Typography>
     ) : (
       <GraphCanvas

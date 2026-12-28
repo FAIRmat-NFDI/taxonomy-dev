@@ -34,7 +34,7 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
   const owlGraph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole, keep)), [model, whole, showDeprecated, keep]);
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
-  const { graph, preset, presetRow, presetError } = usePresetView({
+  const { graph, loading, preset, presetRow, presetError } = usePresetView({
     model,
     text,
     version: `${source.branch}@${source.commit ?? ''}`,
@@ -58,7 +58,15 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
 
   const view = useMemo(() => (rootId ? neighbourhood(index, rootId, direction, depth) : null), [index, rootId, direction, depth]);
   const elements = useMemo(() => (view ? filterElements(view.elements, legendFilter.filter, [rootId]) : []), [view, legendFilter.filter, rootId]);
-  // Not in the OWL graph: no block. Not in the preset's graph: say so, keep the chips to switch back.
+  // Not in the base graph: no block. Not in the preset's graph: say so, keep the chips to switch back.
+  if (loading)
+    return (
+      <Paper sx={{ borderRadius: 2, p: 3 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }} role="status">
+          Drawing the graph…
+        </Typography>
+      </Paper>
+    );
   if (!rootId && !preset) return null;
   const chipsOnly = presetRow && <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>{presetRow}</Box>;
   if (!rootId || !view)

@@ -2,8 +2,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Alert } from '@mui/material';
 import { withoutDeprecated, type GraphPreset, type OntologyGraph, type OntologyModel } from '@/api';
 import { usePresetGraph, usePresets } from '@/hooks/usePresets';
-import { DEFAULT_KINDS, type GraphFilterControls } from './graphFilter';
+import type { GraphFilterControls } from './graphFilter';
 import { PresetChips } from './PresetChips';
+import { legendStartKinds } from './presetRow';
 
 interface PresetViewOptions {
   model: OntologyModel;
@@ -11,7 +12,11 @@ interface PresetViewOptions {
   text: string | null;
   /** File version (branch@commit): one SPARQL store and one cached result per version. */
   version: string;
-  /** The OWL graph (no preset selected), deprecated entities already handled. */
+  /**
+   * The built-in OWL graph (code), deprecated entities already handled. Used as the default view when the base
+   * is the built-in OWL base: the parity test (presetBase.test.ts) shows it equals base.ttl's rules. A base from
+   * the ontology repository is drawn from its rules instead.
+   */
   base: OntologyGraph;
   showDeprecated: boolean;
   /** Kept even when deprecated (e.g. the node being viewed). */
@@ -22,8 +27,10 @@ interface PresetViewOptions {
 }
 
 export interface PresetView {
-  /** The graph to draw: the selected preset's, or `base`. */
+  /** The graph to draw: the selected preset's, or the base view. */
   graph: OntologyGraph;
+  /** The base view is still being drawn from its rules (graph is empty until then). */
+  loading: boolean;
   /** Selected preset (null = the OWL graph). */
   preset: GraphPreset | null;
   /** The preset chip row, for the legend (false when there are no presets). */
@@ -36,9 +43,21 @@ export interface PresetView {
  * Graph presets for one graph view (/graph and the /doc graph): the chips, the selected preset's graph, and
  * the legend reset when the drawn graph changes (during render, so the graph is laid out once).
  */
-export function usePresetView({ model, text, version, base, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
+const EMPTY: OntologyGraph = { nodes: [], edges: [] };
+
+export function usePresetView({ model, text, version, base: owlGraph, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
+  // The default view: the repository's own base from its rules, else the built-in OWL graph.
+  const ownBase = loaded.data?.origin.base === 'repository' ? loaded.data.base : null;
+  const baseQuery = usePresetGraph(ownBase, model, text, version);
+  const ownBaseGraph = useMemo(
+    () => (ownBase && baseQuery.data ? (showDeprecated ? baseQuery.data.graph : withoutDeprecated(model, baseQuery.data.graph, keep)) : null),
+    [model, ownBase, baseQuery.data, showDeprecated, keep],
+  );
+  const waiting = loaded.isPending || (!!ownBase && !ownBaseGraph && !baseQuery.error);
+  // A base whose rules fail falls back to the OWL graph (with the error shown).
+  const base = ownBase && !baseQuery.error ? (ownBaseGraph ?? EMPTY) : waiting ? EMPTY : owlGraph;
   const [warningClosed, setWarningClosed] = useState<string | null>(null);
   const warning = loaded.data?.warning ?? (loaded.error ? `Graph presets could not be loaded: ${loaded.error.message}` : null);
   const [presetId, setPresetId] = useState<string | null>(null);
@@ -50,14 +69,13 @@ export function usePresetView({ model, text, version, base, showDeprecated, keep
   );
   const graph = drawn ?? base;
 
-  // Back to the base: classes only. A preset that adds to the base: classes plus what it adds. One that
-  // replaces it: every kind it draws.
-  const legendKey: OntologyGraph | 'base' = graph === base ? 'base' : graph;
+  // Back to the base: its kinds. A preset that adds to the base: the base's kinds plus what it adds. One that
+  // replaces it: every kind it draws. (The built-in OWL base keeps one key, so a branch switch keeps the legend.)
+  const legendKey: OntologyGraph | 'base' = graph === owlGraph ? 'base' : graph;
   const [legendFor, setLegendFor] = useState(legendKey);
   if (legendKey !== legendFor) {
     setLegendFor(legendKey);
-    if (legendKey === 'base') legendFilter.showKinds(DEFAULT_KINDS);
-    else legendFilter.showKinds(preset?.base ? [...DEFAULT_KINDS, ...(query.data?.ownKinds ?? [])] : legendKey.nodes.map((n) => n.kind));
+    legendFilter.showKinds(legendStartKinds({ graph, base, owlGraph, addsToBase: !!preset?.base, ownKinds: query.data?.ownKinds ?? [] }));
   }
 
   const choose = (id: string | null) => {
@@ -65,14 +83,15 @@ export function usePresetView({ model, text, version, base, showDeprecated, keep
     onChange?.();
   };
   const presetRow = presets.length > 0 && <PresetChips chips={presets} selected={presetId} onSelect={choose} disabled={!text} busy={!!preset && query.isFetching} />;
-  const presetError = query.error ? (
-    <Alert severity="error" onClose={() => choose(null)}>
-      Preset “{preset?.title}” failed: {query.error.message}
+  const failed = query.error ?? baseQuery.error;
+  const presetError = failed ? (
+    <Alert severity="error" onClose={query.error ? () => choose(null) : undefined}>
+      {query.error ? `Preset “${preset?.title}” failed: ${failed.message}` : `The base view “${ownBase?.title}” failed (the OWL view is shown instead): ${failed.message}`}
     </Alert>
   ) : warning && warning !== warningClosed ? (
     <Alert severity="warning" onClose={() => setWarningClosed(warning)}>
       {warning}
     </Alert>
   ) : null;
-  return { graph, preset, presetRow, presetError };
+  return { graph, loading: waiting && graph === base, preset, presetRow, presetError };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { visibleChips, type PresetChip } from './presetRow';
+import type { GraphNodeKind, OntologyGraph } from '@/api';
+import { legendStartKinds, visibleChips, type PresetChip } from './presetRow';
 
 const chip = (id: string, shown: boolean): PresetChip => ({ id, title: id, description: '', shown });
 const chips = [chip('taxonomy', true), chip('nomad', true), chip('representation', false), chip('other', false)];
@@ -26,5 +27,25 @@ describe('visibleChips', () => {
     const only = [chip('taxonomy', true), chip('representation', false)];
     expect(visibleChips(only, 'representation', true).toggle).toBe(true);
     expect(visibleChips(only, 'representation', false)).toMatchObject({ more: 0, toggle: false });
+  });
+});
+
+describe('legendStartKinds', () => {
+  const g = (...kinds: GraphNodeKind[]): OntologyGraph => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, label: '', kind, external: false })), edges: [] });
+  const owl = g('class', 'individual', 'restriction');
+  const nomad = g('class', 'individual', 'restriction');
+  const skos = g('individual');
+
+  it('built-in OWL base: classes only', () => {
+    expect(legendStartKinds({ graph: owl, base: owl, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['class']);
+  });
+  it("an organisation's own base: every kind it draws", () => {
+    expect(legendStartKinds({ graph: skos, base: skos, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['individual']);
+  });
+  it('a preset adding to the OWL base: classes plus its own kinds (not every kind of the merged graph)', () => {
+    expect(legendStartKinds({ graph: nomad, base: owl, owlGraph: owl, addsToBase: true, ownKinds: ['individual'] })).toEqual(['class', 'individual']);
+  });
+  it('a preset replacing the base: every kind it draws', () => {
+    expect(legendStartKinds({ graph: nomad, base: owl, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['class', 'individual', 'restriction']);
   });
 });
