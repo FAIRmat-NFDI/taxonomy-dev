@@ -16,3 +16,6 @@ __pycache__
 .pytest_cache
 .ruff_cache
 .uv-cache
+
+# local decision notes (not part of the repository)
+docs/decisions/
