@@ -10,14 +10,13 @@ import { CloseIcon, FullscreenIcon } from '@/assets';
 import { useSelectedNode } from '@/hooks/useOntology';
 import { usePresetGraph, usePresets } from '@/hooks/usePresets';
 import { monoFontFamily } from '@/theme';
+import { PresetChips } from './PresetChips';
+import { OWL_CHIP, OWL_PRESET } from './presetRow';
 import { SparqlBar } from './SparqlBar';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /** Neighbourhood depth when a node is double-clicked. */
 export const SUBGRAPH_DEPTH = 2;
-
-/** Chip id of the built-in OWL 2 graph (drawn by code, not by a preset). */
-const OWL_PRESET = 'owl';
 
 interface GraphExplorerProps {
   model: OntologyModel;
@@ -121,30 +120,14 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
     edge ??
     `${nodeCount} nodes · ${elements.length - nodeCount} links${hidden ? ` · ${hidden} hidden by the legend` : ''}${subView?.truncated ? ` · limited to ${MAX_NODES} nodes` : ''}`;
 
-  const presetChips = presets.length > 0 && (
-    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }} role="group" aria-label="Graph preset">
-      <Typography variant="caption" color="text.secondary">
-        Preset
-      </Typography>
-      {[{ id: OWL_PRESET, title: 'OWL', description: 'Every OWL 2 construct of the ontology (built in).' }, ...presets].map((p) => (
-        <Tooltip key={p.id} title={p.description} describeChild>
-          <Chip
-            size="small"
-            label={p.title}
-            color={p.id === presetId ? 'primary' : 'default'}
-            variant={p.id === presetId ? 'filled' : 'outlined'}
-            aria-pressed={p.id === presetId}
-            disabled={p.id !== OWL_PRESET && !text}
-            onClick={() => choosePreset(p.id)}
-          />
-        </Tooltip>
-      ))}
-      {preset && presetGraph.isFetching && (
-        <Typography variant="caption" color="text.secondary" role="status">
-          Applying preset…
-        </Typography>
-      )}
-    </Stack>
+  const presetRow = presets.length > 0 && (
+    <PresetChips
+      chips={[OWL_CHIP, ...presets]}
+      selected={presetId}
+      onSelect={choosePreset}
+      disabled={(id) => id !== OWL_PRESET && !text}
+      busy={!!preset && presetGraph.isFetching}
+    />
   );
 
   const status = (
@@ -209,7 +192,6 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
 
   return (
     <Stack spacing={1} sx={{ height: isDesktop ? '100%' : 'auto', minHeight: 0, px: 2, pb: 2 }}>
-      {presetChips}
       {presetGraph.error && (
         <Alert severity="error" onClose={() => choosePreset(OWL_PRESET)}>
           Preset “{preset?.title}” failed: {presetGraph.error.message}
@@ -227,7 +209,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
           </Tooltip>
         </Box>
         <Box sx={{ flexShrink: 0, maxHeight: isDesktop ? 140 : undefined, overflowY: 'auto' }}>
-          <GraphLegend elements={view.elements} controls={legendFilter} />
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} />
         </Box>
       </Paper>
       <Box sx={{ flexShrink: 0 }}>{sparqlBlock}</Box>
@@ -256,7 +238,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>{dialogReady && canvas('100%')}</Box>
-          <GraphLegend elements={view.elements} controls={legendFilter} />
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} />
           <Box sx={{ p: 2, pt: 1 }}>{sparqlBlock}</Box>
         </DialogContent>
       </Dialog>

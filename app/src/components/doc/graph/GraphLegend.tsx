@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Chip, Stack, SvgIcon, Tooltip, Typography } from '@mui/material';
 import type { ElementDefinition } from 'cytoscape';
 import type { EdgeRelation, GraphNodeKind } from '@/api';
@@ -45,13 +45,15 @@ interface GraphLegendProps {
   elements: ElementDefinition[];
   /** With filter controls the chips are toggles; without, the legend is read-only. */
   controls?: GraphFilterControls;
+  /** Optional first row (the /graph preset chips). */
+  presets?: ReactNode;
 }
 
 /**
  * One legend for the current view: the OWL 2 node kinds and link kinds it contains, with counts.
  * Chips toggle what is drawn (filled = shown); at least one node kind — and one link kind — stays on.
  */
-export function GraphLegend({ elements, controls }: GraphLegendProps) {
+export function GraphLegend({ elements, controls, presets }: GraphLegendProps) {
   const { kinds, relations, external } = countKinds(elements);
   const filter = controls?.filter;
   const kindOn = (k: GraphNodeKind) => !filter || filter.kinds.has(k);
@@ -75,6 +77,7 @@ export function GraphLegend({ elements, controls }: GraphLegendProps) {
 
   return (
     <Stack data-tour="graph-legend" direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center', px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+      {presets}
       <Typography variant="subtitle2" sx={{ mr: 1 }}>
         Legend
       </Typography>

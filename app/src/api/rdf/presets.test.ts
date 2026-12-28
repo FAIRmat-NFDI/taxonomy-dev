@@ -60,9 +60,10 @@ describe('parsePresets (SHACL-AF)', () => {
       @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix dcterms: <http://purl.org/dc/terms/> .
       <#p> a sh:NodeShape ; dcterms:title "P" ; dcterms:description "D" ;
         sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct "B" ] , [ a sh:SPARQLRule ; sh:order 1 ; sh:construct "A" ] .
-      <#empty> a sh:NodeShape ; dcterms:title "No rules" .`);
-    expect(rest).toEqual([]);
-    expect(preset).toEqual({ id: 'p', title: 'P', description: 'D', rules: ['A', 'B'] });
+      <#empty> a sh:NodeShape ; dcterms:title "No rules" .
+      <#off> a sh:NodeShape ; sh:deactivated true ; sh:rule [ a sh:SPARQLRule ; sh:construct "C" ] .`);
+    expect(rest.map((p) => [p.id, p.title, p.shown])).toEqual([['off', 'off', false]]);
+    expect(preset).toEqual({ id: 'p', title: 'P', description: 'D', shown: true, rules: ['A', 'B'] });
   });
 
   it('throws on invalid Turtle', () => {
@@ -71,8 +72,11 @@ describe('parsePresets (SHACL-AF)', () => {
 });
 
 describe('default presets', () => {
-  it('ship Taxonomy and Representation', () => {
-    expect(presets.map((p) => p.id)).toEqual(['taxonomy', 'representation']);
+  it('ship Taxonomy (in the default view) and Representation (on demand)', () => {
+    expect(presets.map((p) => [p.id, p.title, p.shown])).toEqual([
+      ['taxonomy', 'Taxonomy (simplified OWL)', true],
+      ['representation', 'Representation', false],
+    ]);
   });
 
   it('Taxonomy: subClassOf between named classes only', () => {

@@ -6,12 +6,15 @@ import { Parser, type Quad } from 'n3';
  *
  *   <#taxonomy> a sh:NodeShape ;
  *     dcterms:title "Taxonomy" ; dcterms:description "…" ;
+ *     sh:deactivated false ;   # true: not in the default view (listed behind "+")
  *     sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """CONSTRUCT { … } WHERE { … }""" ] .
  */
 export interface GraphPreset {
   id: string;
   title: string;
   description: string;
+  /** In the default view (no sh:deactivated true); otherwise listed on demand. */
+  shown: boolean;
   /** CONSTRUCT queries, in sh:order. */
   rules: string[];
 }
@@ -33,6 +36,14 @@ export function parsePresets(turtle: string, baseIRI = 'preset:'): GraphPreset[]
       .map((r) => r.query);
     if (!rules.length) return [];
     const id = shape.replace(/^.*[#/:]/, '');
-    return [{ id, title: objects(shape, `${DCT}title`)[0]?.value ?? id, description: objects(shape, `${DCT}description`)[0]?.value ?? '', rules }];
+    return [
+      {
+        id,
+        title: objects(shape, `${DCT}title`)[0]?.value ?? id,
+        description: objects(shape, `${DCT}description`)[0]?.value ?? '',
+        shown: objects(shape, `${SH}deactivated`)[0]?.value !== 'true',
+        rules,
+      },
+    ];
   });
 }

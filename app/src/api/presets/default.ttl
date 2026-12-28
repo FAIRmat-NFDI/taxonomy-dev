@@ -1,10 +1,11 @@
 # Default graph presets (admin-configured). Each preset is a SHACL-AF node shape whose SPARQL 1.1 CONSTRUCT
 # rules produce the triples (h r t) the graph draws. Output IRIs only: blank nodes are not drawn.
+# sh:deactivated true = not in the default view: the preset is listed behind the "+" chip.
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 
 <#taxonomy> a sh:NodeShape ;
-  dcterms:title "Taxonomy" ;
+  dcterms:title "Taxonomy (simplified OWL)" ;
   dcterms:description "Class hierarchy only: subClassOf between named classes." ;
   sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -14,6 +15,7 @@ WHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?c) && isIRI(?p)) }
 
 <#representation> a sh:NodeShape ;
   dcterms:title "Representation" ;
+  sh:deactivated true ;
   dcterms:description "Each property linked to its representation (HasRepresentation) and signal quantity kind (HasSignal), with the class hierarchy." ;
   sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
