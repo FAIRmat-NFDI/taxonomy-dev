@@ -2,13 +2,16 @@ import type { Triple } from '../types';
 
 /**
  * A graph preset: how the graph renders, as SPARQL 1.1 CONSTRUCT rules whose output triples (h r t) are the
- * links to draw. Written as a SHACL-AF node shape (W3C), so any SHACL tool can read it:
+ * links to draw. Written as a SHACL-AF node shape (W3C), in JSON-LD (or any RDF syntax the adaptor reads):
  *
- *   <#taxonomy> a sh:NodeShape ;
- *     dcterms:title "Taxonomy" ; dcterms:description "…" ;
- *     sh:deactivated false ;   # true: not in the default view (listed behind "+")
- *     dcterms:requires <base.ttl#owl> ;   # adds to that base preset; without it, replaces the base
- *     sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """CONSTRUCT { … } WHERE { … }""" ] .
+ *   { "@id": "#nomad", "@type": "sh:NodeShape",
+ *     "dcterms:title": "NOMAD", "dcterms:description": "…",
+ *     "sh:deactivated": false,                 // true: not in the default view (listed behind "+")
+ *     "dcterms:requires": "base.jsonld#owl",   // adds to that base; without it, replaces the base
+ *     "sh:rule": [{ "@type": "sh:SPARQLRule", "sh:order": 1, "sh:prefixes": "#prefixes",
+ *                   "sh:construct": "CONSTRUCT { … } WHERE { … }" }] }
+ *
+ * `sh:prefixes` names a node whose `sh:declare` entries (sh:prefix, sh:namespace) become the rule's PREFIX lines.
  */
 export interface GraphPreset {
   id: string;
@@ -46,16 +49,34 @@ const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 
 const localId = (iri: string) => iri.replace(/^.*[#/:]/, '');
 
-/** Base IRI for preset files: `<#owl>` and `<base.ttl#owl>` both end in the id "owl". */
+/** Base IRI for preset files: `#owl` and `base.jsonld#owl` both end in the id "owl". */
 export const PRESET_BASE_IRI = 'preset:';
 
 /** The presets in one preset file's triples, whatever its syntax (one per sh:NodeShape that has rules). */
 export function parsePresets(quads: Triple[]): GraphPreset[] {
   const objects = (s: string, p: string) => quads.filter((q) => q.subject.value === s && q.predicate.value === p).map((q) => q.object);
-  const shapes = quads.filter((q) => q.predicate.value === RDF_TYPE && q.object.value === `${SH}NodeShape`).map((q) => q.subject.value);
+  // SHACL-AF prefix declarations: sh:prefixes → node with sh:declare [ sh:prefix "p" ; sh:namespace "…" ].
+  const withDeclaredPrefixes = (rule: string) => {
+    const query = objects(rule, `${SH}construct`)[0]?.value;
+    if (!query) return undefined;
+    const head = objects(rule, `${SH}prefixes`)
+      .flatMap((p) => objects(p.value, `${SH}declare`))
+      .flatMap((d) => {
+        const prefix = objects(d.value, `${SH}prefix`)[0]?.value;
+        const namespace = objects(d.value, `${SH}namespace`)[0]?.value;
+        return prefix !== undefined && /^[A-Za-z][\w-]*$|^$/.test(prefix) && namespace && !/[<>\s]/.test(namespace) ? [`PREFIX ${prefix}: <${namespace}>`] : [];
+      });
+    return head.length ? `${head.join('\n')}\n${query}` : query;
+  };
+  // RDF has no triple order, so chips follow sh:order on the shape (then the order in the file).
+  const order = (s: string) => Number(objects(s, `${SH}order`)[0]?.value ?? Infinity);
+  const shapes = [...new Set(quads.filter((q) => q.predicate.value === RDF_TYPE && q.object.value === `${SH}NodeShape`).map((q) => q.subject.value))]
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => order(a.s) - order(b.s) || a.i - b.i)
+    .map(({ s }) => s);
   return shapes.flatMap((shape) => {
     const rules = objects(shape, `${SH}rule`)
-      .map((rule) => ({ query: objects(rule.value, `${SH}construct`)[0]?.value, order: Number(objects(rule.value, `${SH}order`)[0]?.value ?? 0) }))
+      .map((rule) => ({ query: withDeclaredPrefixes(rule.value), order: Number(objects(rule.value, `${SH}order`)[0]?.value ?? 0) }))
       .filter((r): r is { query: string; order: number } => !!r.query)
       .sort((a, b) => a.order - b.order)
       .map((r) => r.query);

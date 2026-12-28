@@ -43,3 +43,34 @@ describe('adaptor: RDF file → triples', () => {
     await expect(parseRdf(JSONLD, 'jsonld', PRESET_BASE_IRI)).rejects.toThrow(/No parser/);
   });
 });
+
+describe('sh:prefixes (SHACL-AF prefix declarations)', () => {
+  it("become the rule's PREFIX lines; malformed declarations are skipped", async () => {
+    const doc = JSON.stringify({
+      '@context': { sh: 'http://www.w3.org/ns/shacl#', 'sh:prefixes': { '@type': '@id' } },
+      '@graph': [
+        {
+          '@id': '#prefixes',
+          'sh:declare': [
+            { 'sh:prefix': 'rdfs', 'sh:namespace': 'http://www.w3.org/2000/01/rdf-schema#' },
+            { 'sh:prefix': 'bad', 'sh:namespace': 'http://x/> } INSERT DATA { <a> <b> <c>' },
+          ],
+        },
+        { '@id': '#t', '@type': 'sh:NodeShape', 'sh:rule': { '@type': 'sh:SPARQLRule', 'sh:prefixes': '#prefixes', 'sh:construct': 'CONSTRUCT { ?a rdfs:subClassOf ?b } WHERE { ?a rdfs:subClassOf ?b }' } },
+      ],
+    });
+    const [preset] = parsePresets(await parseRdf(doc, 'jsonld', PRESET_BASE_IRI, oxigraph));
+    expect(preset!.rules).toEqual(['PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nCONSTRUCT { ?a rdfs:subClassOf ?b } WHERE { ?a rdfs:subClassOf ?b }']);
+  });
+});
+
+describe('preset order', () => {
+  it('follows sh:order on the shape (RDF has no triple order), then the file', async () => {
+    const doc = `@prefix sh: <http://www.w3.org/ns/shacl#> .
+      <#c> a sh:NodeShape ; sh:rule [ sh:construct "C" ] .
+      <#b> a sh:NodeShape ; sh:order 2 ; sh:rule [ sh:construct "B" ] .
+      <#a> a sh:NodeShape ; sh:order 1 ; sh:rule [ sh:construct "A" ] .
+      <#d> a sh:NodeShape ; sh:rule [ sh:construct "D" ] .`;
+    expect(parsePresets(await parseRdf(doc, 'turtle', PRESET_BASE_IRI)).map((p) => p.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});

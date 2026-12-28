@@ -1,14 +1,14 @@
 import { AppError, isAppError } from './errors';
 import { getFile, getPublicFile } from './github/repository';
 import type { LoadedSource } from './ontology';
-import { formatOf, parseRdf } from './rdf/adaptor';
+import { formatOf, parseRdf, type RdfEngine } from './rdf/adaptor';
 import { parseInWorker, runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { EMPTY_STYLE, parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
 import { checkRule, MAX_PRESET_FILE, MAX_PRESET_TRIPLES, parsePresets, PRESET_BASE_IRI, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
-import builtInBase from './presets/base.ttl?raw';
-import builtInPresets from './presets/presets.ttl?raw';
+import builtInBase from './presets/base.jsonld?raw';
+import builtInPresets from './presets/presets.jsonld?raw';
 import type { ReadMode } from './types';
 
 /** Where the presets came from: the ontology repository, or the app's built-in files (none in the repository). */
@@ -27,7 +27,7 @@ export interface PresetSet {
 }
 
 /** The files, next to the ontology file in its repository (same branch and commit). */
-export const PRESET_FILES = { base: 'graph-presets/base.ttl', presets: 'graph-presets/presets.ttl', style: 'graph-presets/style.json' } as const;
+export const PRESET_FILES = { base: 'graph-presets/base.jsonld', presets: 'graph-presets/presets.jsonld', style: 'graph-presets/style.json' } as const;
 
 const nextTo = (ontologyPath: string, file: string) => (ontologyPath.includes('/') ? `${ontologyPath.replace(/[^/]*$/, '')}${file}` : file);
 
@@ -45,12 +45,12 @@ async function readRepositoryFile(source: LoadedSource, read: ReadMode, path: st
 }
 
 /**
- * The graph presets for an ontology: `graph-presets/base.ttl` and `graph-presets/presets.ttl` from its own
+ * The graph presets for an ontology: `graph-presets/base.jsonld` and `graph-presets/presets.jsonld` from its own
  * repository (so each organisation ships its own views), else the app's built-in ones (OWL base, NOMAD,
  * Taxonomy). A repository file that cannot be read or parsed falls back to the built-in one, with a warning.
  * Later the same call can read presets from the backend (database).
  */
-export async function loadPresets(source: LoadedSource | null, read: ReadMode | null): Promise<PresetSet> {
+export async function loadPresets(source: LoadedSource | null, read: ReadMode | null, engine: RdfEngine = parseInWorker): Promise<PresetSet> {
   // One slot per file, so the warning lists them in a fixed order (base, presets) however fast each loads.
   const warnings: Record<string, string> = {};
   const pick = async (file: string, builtIn: string) => {
@@ -59,7 +59,7 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
       try {
         const text = await readRepositoryFile(source, read, path);
         if (text !== null) {
-          const presets = parsePresets(await parseRdf(text, formatOf(path) ?? 'turtle', PRESET_BASE_IRI, parseInWorker));
+          const presets = parsePresets(await parseRdf(text, formatOf(path) ?? 'jsonld', PRESET_BASE_IRI, engine));
           if (presets.length) return { presets, origin: 'repository' as const };
           warnings[file] = `${path} has no preset (sh:NodeShape with sh:rule).`;
         }
@@ -67,7 +67,7 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
         warnings[file] = `${path}: ${(e as Error).message}`;
       }
     }
-    return { presets: parsePresets(await parseRdf(builtIn, 'turtle', PRESET_BASE_IRI)), origin: 'built-in' as const };
+    return { presets: parsePresets(await parseRdf(builtIn, 'jsonld', PRESET_BASE_IRI, engine)), origin: 'built-in' as const };
   };
   const styleSheet = async (): Promise<GraphStyle> => {
     if (!source || !read) return EMPTY_STYLE;

@@ -1,0 +1,57 @@
+{
+  "@context": {
+    "sh": "http://www.w3.org/ns/shacl#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "sh:prefixes": { "@type": "@id" },
+    "sh:namespace": { "@type": "http://www.w3.org/2001/XMLSchema#anyURI" },
+    "dcterms:requires": { "@type": "@id" }
+  },
+  "@graph": [
+    {
+      "@id": "#prefixes",
+      "sh:declare": [
+        { "sh:prefix": "owl", "sh:namespace": "http://www.w3.org/2002/07/owl#" },
+        { "sh:prefix": "rdf", "sh:namespace": "http://www.w3.org/1999/02/22-rdf-syntax-ns#" },
+        { "sh:prefix": "rdfs", "sh:namespace": "http://www.w3.org/2000/01/rdf-schema#" },
+        { "sh:prefix": "rep", "sh:namespace": "https://taxonomy.fairmat-nfdi.eu/vocab/representation#" }
+      ]
+    },
+    {
+      "@id": "#taxonomy",
+      "@type": "sh:NodeShape",
+      "sh:order": 1,
+      "dcterms:title": "Taxonomy",
+      "dcterms:description": "Class hierarchy only: subClassOf between named classes.",
+      "sh:rule": [
+        {
+          "@type": "sh:SPARQLRule",
+          "sh:order": 1,
+          "sh:prefixes": "#prefixes",
+          "sh:construct": "CONSTRUCT { ?c rdfs:subClassOf ?p }\nWHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?c) && isIRI(?p)) }"
+        }
+      ]
+    },
+    {
+      "@id": "#nomad",
+      "@type": "sh:NodeShape",
+      "sh:order": 2,
+      "dcterms:title": "NOMAD",
+      "dcterms:description": "The OWL graph plus each property's representation (HasRepresentation) and signal quantity kind (HasSignal).",
+      "dcterms:requires": "base.jsonld#owl",
+      "sh:rule": [
+        {
+          "@type": "sh:SPARQLRule",
+          "sh:order": 1,
+          "sh:prefixes": "#prefixes",
+          "sh:construct": "CONSTRUCT { ?c rep:HasRepresentation ?r }\nWHERE {\n  ?c rdfs:subClassOf [ owl:onProperty rep:HasRepresentation ; owl:someValuesFrom ?x ] .\n  ?x (owl:intersectionOf/rdf:rest*/rdf:first)? ?r .\n  FILTER(isIRI(?c) && isIRI(?r))\n}"
+        },
+        {
+          "@type": "sh:SPARQLRule",
+          "sh:order": 2,
+          "sh:prefixes": "#prefixes",
+          "sh:construct": "CONSTRUCT { ?c rep:HasSignal ?q }\nWHERE {\n  ?c rdfs:subClassOf [ owl:onProperty rep:HasRepresentation ;\n    owl:someValuesFrom/owl:intersectionOf/rdf:rest*/rdf:first [ owl:onProperty rep:HasSignal ; owl:someValuesFrom [ owl:hasValue ?q ] ] ] .\n  FILTER(isIRI(?c) && isIRI(?q))\n}"
+        }
+      ]
+    }
+  ]
+}

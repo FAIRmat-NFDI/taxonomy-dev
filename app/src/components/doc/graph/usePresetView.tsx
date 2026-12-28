@@ -14,7 +14,7 @@ interface PresetViewOptions {
   version: string;
   /**
    * The built-in OWL graph (code), deprecated entities already handled. Used as the default view when the base
-   * is the built-in OWL base: the parity test (presetBase.test.ts) shows it equals base.ttl's rules. A base from
+   * is the built-in OWL base: the parity test (presetBase.test.ts) shows it equals base.jsonld's rules. A base from
    * the ontology repository is drawn from its rules instead.
    */
   base: OntologyGraph;

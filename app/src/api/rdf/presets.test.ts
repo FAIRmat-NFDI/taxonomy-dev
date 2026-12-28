@@ -1,11 +1,11 @@
-import { blankNode, literal, namedNode, quad, Store } from 'oxigraph';
+import { blankNode, literal, namedNode, parse, quad, Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
 import { graphFromTriples, withoutDeprecated } from './graph';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
-import { parseRdf } from './adaptor';
+import { parseRdf, toTriples } from './adaptor';
 import { parsePresets, PRESET_BASE_IRI, type GraphPreset } from './presets';
 import { toSparqlResult, type GraphTriple } from './sparqlResult';
 import { storeQuads } from './sparqlStore';
@@ -45,7 +45,7 @@ beforeAll(async () => {
   const parsed = await parseTurtle(FIXTURE);
   model = materialize(parsed);
   store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad })); // as the SPARQL worker does
-  presets = (await loadPresets(null, null)).presets;
+  presets = (await loadPresets(null, null, async (text, format, base_iri) => toTriples(parse(text, { format, base_iri })))).presets;
 });
 
 const triplesOf = (preset: GraphPreset): GraphTriple[] =>

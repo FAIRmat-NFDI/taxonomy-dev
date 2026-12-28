@@ -1,6 +1,8 @@
+import { parse } from 'oxigraph';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from './errors';
 import type { LoadedSource } from './ontology';
+import { toTriples, type RdfEngine } from './rdf/adaptor';
 import { checkRule, MAX_PRESET_FILE } from './rdf/presets';
 
 const files = new Map<string, string>();
@@ -14,13 +16,24 @@ vi.mock('./github/repository', () => {
   };
   return { getPublicFile: read('raw'), getFile: read('api') };
 });
-const { loadPresets, PRESET_FILES } = await import('./presets');
+const presetsModule = await import('./presets');
+const { PRESET_FILES } = presetsModule;
+/** The browser parses JSON-LD with Oxigraph in the SPARQL worker; here Oxigraph for node does the same. */
+const oxigraph: RdfEngine = async (text, mediaType, baseIRI) => toTriples(parse(text, { format: mediaType, base_iri: baseIRI }));
+const loadPresets: typeof presetsModule.loadPresets = (source, read) => presetsModule.loadPresets(source, read, oxigraph);
 
 const source: LoadedSource = { owner: 'org', repo: 'onto', branch: 'main', path: 'main.ttl', commit: 'abc' };
-const shape = (id: string, title: string, extra = '') => `
-  @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix dcterms: <http://purl.org/dc/terms/> .
-  <#${id}> a sh:NodeShape ; dcterms:title "${title}" ; ${extra}
-    sh:rule [ a sh:SPARQLRule ; sh:construct "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }" ] .`;
+/** One preset shape (JSON-LD node); `requires` = the base it adds to. */
+const shape = (id: string, title: string, requires?: string) => ({
+  '@id': `#${id}`,
+  '@type': 'sh:NodeShape',
+  'dcterms:title': title,
+  ...(requires ? { 'dcterms:requires': requires } : {}),
+  'sh:rule': { '@type': 'sh:SPARQLRule', 'sh:construct': 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }' },
+});
+/** A preset file (JSON-LD) with these shapes. */
+const file = (...shapes: object[]) =>
+  JSON.stringify({ '@context': { sh: 'http://www.w3.org/ns/shacl#', dcterms: 'http://purl.org/dc/terms/', 'dcterms:requires': { '@type': '@id' } }, '@graph': shapes });
 
 beforeEach(() => {
   files.clear();
@@ -57,7 +70,7 @@ describe('loadPresets: from the ontology repository, else built in', () => {
   });
 
   it("the repository's own presets (here on the built-in base), resolving dcterms:requires", async () => {
-    files.set(PRESET_FILES.presets, shape('hu', 'HU view', 'dcterms:requires <base.ttl#owl> ;') + shape('flat', 'Flat'));
+    files.set(PRESET_FILES.presets, file(shape('hu', 'HU view', 'base.jsonld#owl'), shape('flat', 'Flat')));
     const set = await loadPresets(source, 'anonymous');
     expect(set.origin).toEqual({ base: 'built-in', presets: 'repository' });
     expect(set.presets.map((p) => [p.id, p.base?.id])).toEqual([
@@ -67,8 +80,8 @@ describe('loadPresets: from the ontology repository, else built in', () => {
   });
 
   it("the repository's own base: a preset requiring the OWL base no longer adds to it", async () => {
-    files.set(PRESET_FILES.base, shape('skos', 'Concepts'));
-    files.set(PRESET_FILES.presets, shape('hu', 'HU view', 'dcterms:requires <base.ttl#skos> ;') + shape('o', 'O', 'dcterms:requires <base.ttl#owl> ;'));
+    files.set(PRESET_FILES.base, file(shape('skos', 'Concepts')));
+    files.set(PRESET_FILES.presets, file(shape('hu', 'HU view', 'base.jsonld#skos'), shape('o', 'O', 'base.jsonld#owl')));
     const set = await loadPresets(source, 'authenticated');
     expect(set.base.id).toBe('skos');
     expect(set.presets.map((p) => [p.id, p.base?.id])).toEqual([
@@ -84,11 +97,11 @@ describe('loadPresets: from the ontology repository, else built in', () => {
   });
 
   it('a broken, empty or too large repository file: the built-in one, with a warning', async () => {
-    files.set(PRESET_FILES.base, '<#x> a');
+    files.set(PRESET_FILES.base, '{ "@id": ');
     files.set(PRESET_FILES.presets, 'x'.repeat(MAX_PRESET_FILE + 1));
     const set = await loadPresets(source, 'anonymous');
     expect(set.origin).toEqual({ base: 'built-in', presets: 'built-in' });
-    expect(set.warning).toMatch(/^Built-in graph presets used instead: graph-presets\/base.ttl: .* · graph-presets\/presets.ttl: .*larger than 256 KB/);
+    expect(set.warning).toMatch(/^Built-in graph presets used instead: graph-presets\/base.jsonld: .* · graph-presets\/presets.jsonld: .*larger than 256 KB/);
   });
 
   it('no source (or no read access): built in, nothing read', async () => {
