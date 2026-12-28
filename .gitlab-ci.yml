@@ -4,12 +4,11 @@
 #   test      on every push (any branch) and merge request: app (lint, tests, build), backend (pytest),
 #             Helm chart (lint + render)
 #   build     only for a tag v<version>: the image → this project's Container Registry, tag <version>
-#   sync      every branch → GitHub FAIRmat-NFDI/taxonomy-dev, on each push to main, develop or experiment.
-#             Needs GITHUB_SYNC_TOKEN (fine-grained token, taxonomy-dev only, Contents: read and write)
+#   release   push to github: main, develop and experiment → GitHub FAIRmat-NFDI/taxonomy-dev (as nomad-FAIR does)
 #
 # Release = tag v<version>, where <version> is the chart's version and appVersion in Chart.yaml.
 # The chart is not published: it is installed from a checkout of that tag (./charts/fairtaxonomy).
-# Secrets: GitLab provides CI_REGISTRY_*; GITHUB_SYNC_TOKEN is a masked, protected CI/CD variable (sync only).
+# Secrets: GitLab provides CI_REGISTRY_*; CI_GITHUB_ACCESS_TOKEN (masked, protected) is only for push to github.
 # Production secrets live in Kubernetes only.
 
 default:
@@ -41,6 +40,7 @@ workflow:
 stages:
   - test
   - build
+  - release
 
 # ── test ─────────────────────────────────────────────────────────────────────
 
@@ -96,27 +96,6 @@ chart:
     - helm template t . -f custom-values/kind.yaml --set secrets.SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n') > /dev/null
     - helm template t . -f custom-values/production.yaml > /dev/null
 
-# ── sync ─────────────────────────────────────────────────────────────────────
-
-# All GitLab branches → GitHub. GitLab wins; GitHub-only branches are never touched or deleted. Needs no tests.
-sync github:
-  stage: test
-  image: $NODE_IMAGE                     # any image with git
-  needs: []
-  variables:
-    GIT_DEPTH: "0"                       # full history: GitHub refuses pushes from a shallow clone
-    GITHUB_SYNC_REPO: FAIRmat-NFDI/taxonomy-dev
-  script:
-    - git fetch --quiet --prune origin "+refs/heads/*:refs/remotes/origin/*"
-    # one refspec per branch: +refs/remotes/origin/<name>:refs/heads/<name>
-    - git for-each-ref --format='+%(refname):refs/heads/%(refname:lstrip=3)' refs/remotes/origin | grep -v ':refs/heads/HEAD$' > refspecs
-    - echo "Syncing $(wc -l < refspecs) branches to github.com/$GITHUB_SYNC_REPO"
-    # the token reaches git through a credential helper, never the URL or the log
-    - git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$GITHUB_SYNC_TOKEN"; }; f' push "https://github.com/$GITHUB_SYNC_REPO.git" $(cat refspecs)
-  rules:
-    # on a push to main, develop or experiment; the token is a protected variable, so these branches must be protected
-    - if: $GITHUB_SYNC_TOKEN && $CI_COMMIT_BRANCH =~ /^(main|develop|experiment)$/
-
 # ── build ────────────────────────────────────────────────────────────────────
 
 # (not called "image": that is a reserved top-level keyword in GitLab CI)
@@ -138,3 +117,18 @@ build image:
       --label "org.opencontainers.image.revision=${CI_COMMIT_SHA}"
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+# ── release ──────────────────────────────────────────────────────────────────
+
+# The pushed branch → GitHub, once its tests passed (same job as nomad-FAIR's "push to github").
+push to github:
+  stage: release
+  image: $NODE_IMAGE                     # any image with git
+  variables:
+    GIT_DEPTH: 0                         # full history: GitHub refuses a first push from a shallow clone
+  script:
+    - git checkout ${CI_COMMIT_REF_NAME}
+    - git push "https://${CI_GITHUB_ACCESS_TOKEN}@github.com/FAIRmat-NFDI/taxonomy-dev.git" ${CI_COMMIT_REF_NAME}
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "experiment"
+  interruptible: false
