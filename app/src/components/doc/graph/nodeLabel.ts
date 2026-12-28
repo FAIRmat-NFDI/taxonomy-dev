@@ -27,6 +27,7 @@ const BOX: Record<NodeShape, TextBox> = {
   'round-diamond': { width: 0.54, dy: 0, lines: 2 },
   'round-triangle': { width: 0.5, dy: 0.16, lines: 2 },
   vee: { width: 0.44, dy: -0.18, lines: 2 },
+  'round-pentagon': { width: 0.62, dy: 0.06, lines: 2 },
 };
 
 /** Node sizes (px): narrow shapes are drawn a little larger so their text box is usable. */

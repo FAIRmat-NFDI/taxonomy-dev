@@ -18,6 +18,7 @@ const SHAPE_PATH: Record<NodeShape, string> = {
   barrel: 'M5 6h14c2 3 2 9 0 12H5c-2-3-2-9 0-12z',
   'round-octagon': 'M8 3h8l5 5v8l-5 5H8l-5-5V8z',
   vee: 'M3 5l9 4 9-4-9 14z',
+  'round-pentagon': 'M12 3.5l8.5 6.2-3.2 9.8H6.7L3.5 9.7z',
 };
 
 const DASH: Record<EdgeStyle['line'], string | undefined> = { solid: undefined, dashed: '4 2.5', dotted: '1.5 2' };

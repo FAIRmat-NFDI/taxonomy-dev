@@ -17,7 +17,8 @@ export type NodeShape =
   | 'round-rectangle'
   | 'barrel'
   | 'round-octagon'
-  | 'vee';
+  | 'vee'
+  | 'round-pentagon';
 
 export interface NodeStyle {
   label: string;
@@ -55,6 +56,7 @@ export const NODE_STYLES: Record<GraphNodeKind, NodeStyle> = {
   inverseProperty: { label: 'Inverse property', color: nomadGuiTints.primaryLight, shape: 'vee' },
   anonymousIndividual: { label: 'Anonymous individual', color: fairmatColors.areaE, shape: 'round-triangle', opacity: 0.4 },
   expression: { label: 'Other expression', color: '#BDBDBD', shape: 'round-rectangle' },
+  resource: { label: 'Other resource', color: '#9E9E9E', shape: 'round-pentagon' },
 };
 
 export const EDGE_STYLES: Record<EdgeRelation, EdgeStyle> = {

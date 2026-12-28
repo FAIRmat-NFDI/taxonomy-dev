@@ -1,7 +1,7 @@
 import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
 import { compactIri } from './materialize';
 import type { GraphTriple } from './sparqlResult';
-import { OWL, RDF, RDFS } from './vocab';
+import { BUILTIN_NAMESPACES, OWL, RDF, RDFS } from './vocab';
 
 /**
  * The model as a directed graph (plain data, for any graph library), typed by OWL 2 construct:
@@ -26,7 +26,9 @@ export type GraphNodeKind =
   | 'dataRange'
   | 'inverseProperty'
   | 'anonymousIndividual'
-  | 'expression';
+  | 'expression'
+  /** An IRI a graph preset draws that the ontology model does not classify (e.g. only referenced). */
+  | 'resource';
 
 export interface GraphNode {
   id: string;
@@ -230,14 +232,17 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
  * The graph a preset's CONSTRUCT triples describe (h r t). A triple is a link labelled with its predicate's
  * name. A labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
  * its predicate gives the link kind. Ends are typed entities (IRIs) or anonymous expressions (blank-node
- * ids of the model); the model gives label and kind. Other terms (vocabulary IRIs, literals) are not nodes;
- * "x rdf:type T" still draws x when T is not one.
+ * ids of the model); the model gives label and kind. Any other IRI is an "Other resource" node; vocabulary
+ * IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes. "x rdf:type T" still draws x when T is not one.
  */
 export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): OntologyGraph {
   const entities = entityNodes(model);
   const nodes = new Map<string, GraphNode>();
   const edges = new Map<string, GraphEdge>();
-  const nodeOf = (id: string) => entities.get(id) ?? expressionNode(model, id);
+  // An IRI the model does not know (e.g. only referenced) is still a node; vocabulary IRIs (owl:Class, …) are not.
+  const resourceNode = (id: string): GraphNode | null =>
+    id.includes(':') && !BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) ? { id, label: nameOf(model, id), kind: 'resource', external: true } : null;
+  const nodeOf = (id: string) => entities.get(id) ?? expressionNode(model, id) ?? resourceNode(id);
 
   const reifiers = new Set(triples.filter((t) => t.predicate === RDF.type && t.object === RDF.Statement).map((t) => t.subject));
   const parts = new Map<string, Partial<Record<'s' | 'p' | 'o' | 'label', string>>>();

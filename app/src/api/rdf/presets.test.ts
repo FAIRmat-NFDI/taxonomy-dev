@@ -129,6 +129,21 @@ describe('graphFromTriples', () => {
   });
 });
 
+describe('graphFromTriples: IRIs the model does not know', () => {
+  it('are "Other resource" nodes; vocabulary IRIs and literals are not nodes', () => {
+    const graph = graphFromTriples(model, [
+      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#seeAlso', object: 'https://example.org/wiki/Current' },
+      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#subClassOf', object: 'http://www.w3.org/2002/07/owl#Thing' },
+      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#label', object: 'Current', literal: true },
+    ]);
+    expect(graph.nodes.map((n) => [n.id, n.kind, n.external])).toEqual([
+      [`${TAX}Current`, 'class', false],
+      ['https://example.org/wiki/Current', 'resource', true],
+    ]);
+    expect(graph.edges.map((e) => e.label)).toEqual(['seeAlso']);
+  });
+});
+
 describe('CONSTRUCT result', () => {
   it('keeps every triple: blank nodes by the model\'s ids, literals flagged', () => {
     const r = toSparqlResult(store.query('CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }'));
