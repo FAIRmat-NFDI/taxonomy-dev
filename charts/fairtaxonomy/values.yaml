@@ -16,7 +16,7 @@ env:
   GITHUB_PROXY_REPOS: FAIRmat-NFDI/fairmat-taxonomy-v2   # repositories the server may access
   VITE_GH_OWNER: FAIRmat-NFDI                    # ontology repository the playground opens
   VITE_GH_REPO: fairmat-taxonomy-v2
-  VITE_GH_BRANCH: main                           # default branch (users switch with ?branch=)
+  VITE_GH_BRANCH: develop                        # default branch (users switch with ?branch=)
   VITE_ONTOLOGY_PATH: main.ttl
   VOCAB_REF: develop                             # branch published at /vocab
   VOCAB_BASE_IRI: ""                             # namespace of the terms (empty = detected from the file)
