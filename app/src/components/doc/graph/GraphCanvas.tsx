@@ -5,9 +5,9 @@ import type { EdgeRelation, GraphNodeKind } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
-import { layoutOptions } from './graphLayout';
+import { layoutOptions, pin, rest, restingForces, wake } from './graphLayout';
 import { EDGE_STYLES, NODE_STYLES } from './graphStyle';
-import { expandedSize, fittedLabel, LABEL_FONT, nodeSize, SELECTED_FONT, textBox } from './nodeLabel';
+import { expandedSize, LABEL_FONT, nodeSize, SELECTED_FONT, textBox, withFittedLabels } from './nodeLabel';
 
 
 /** Above this many elements the layout takes long enough to show the busy overlay. */
@@ -17,6 +17,9 @@ const BUSY_THRESHOLD = 150;
 const ZOOM_STEP = 1.3;
 /** Small graphs are not blown up beyond this zoom when fitted. */
 const FIT_MAX_ZOOM = 1.4;
+
+/** Live forces: a node is redrawn only when it moved at least this far (model px) since its last drawn position. */
+const MIN_MOVE = 0.5;
 
 /** Zoom level used when centring on one node. */
 const FOCUS_ZOOM = 1.2;
@@ -71,7 +74,9 @@ function stylesheet(theme: Theme): StylesheetJson {
     {
       selector: 'node',
       style: {
-        label: (el: cytoscape.NodeSingular) => fittedLabel(kindOf(el), el.data('label')),
+        // Shortened once into the node's data (see withFittedLabels): Cytoscape caches data labels, not functions,
+        // so moving nodes (live forces) does not re-measure the text.
+        label: 'data(fitted)',
         'font-family': fontFamily,
         'font-size': (el: cytoscape.NodeSingular) => (nodeSize(kindOf(el)) < 34 ? LABEL_FONT - 1 : LABEL_FONT),
         'font-weight': 700,
@@ -146,6 +151,41 @@ function stylesheet(theme: Theme): StylesheetJson {
 
 const edgeStyle = (el: cytoscape.EdgeSingular) => EDGE_STYLES[el.data('relation') as EdgeRelation];
 
+/**
+ * Live d3 forces on the canvas: dragging a node (Cytoscape's own drag) pins it under the pointer and wakes
+ * the forces, every d3 tick moves the other nodes, release lets it go. A plain tap does not wake them.
+ * Returns the clean-up.
+ */
+function liveForces(cy: cytoscape.Core, forces: ReturnType<typeof restingForces>): () => void {
+  const shown = new Map(cy.nodes().map((n) => [n.id(), n]));
+  let dragged: string | null = null;
+  forces.simulation.on('tick', () => {
+    cy.batch(() => {
+      for (const [id, n] of forces.nodes) {
+        const node = shown.get(id);
+        if (!node || id === dragged) continue;
+        const at = node.position();
+        // Far-away nodes barely move: skipping them keeps large graphs smooth.
+        if (Math.abs((n.x ?? 0) - at.x) + Math.abs((n.y ?? 0) - at.y) < MIN_MOVE) continue;
+        node.position({ x: n.x ?? 0, y: n.y ?? 0 });
+      }
+    });
+  });
+  cy.on('drag', 'node', (event) => {
+    const { x, y } = event.target.position();
+    pin(forces, event.target.id(), x, y);
+    if (dragged === null) wake(forces);
+    dragged = event.target.id();
+  });
+  cy.on('free', 'node', (event) => {
+    const id: string = event.target.id();
+    if (dragged !== id) return;
+    rest(forces, id);
+    dragged = null;
+  });
+  return () => forces.simulation.on('tick', null).stop();
+}
+
 interface GraphCanvasProps {
   elements: ElementDefinition[];
   /** Node drawn as the centre of a neighbourhood; none for a whole graph. */
@@ -166,7 +206,8 @@ interface GraphCanvasProps {
 }
 
 /**
- * Cytoscape canvas (WebVOWL-style d3-force layout, see graphLayout). Rebuilt when the elements change; pan / zoom / drag built in.
+ * Cytoscape canvas (WebVOWL-style d3-force layout, see graphLayout; the forces stay live while a node is dragged).
+ * Rebuilt when the elements change; pan / zoom / drag built in.
  * The layout runs after the container has been painted at its final size (dialogs, panes), and
  * the canvas stays hidden until it is done — no half-laid-out frame.
  */
@@ -205,7 +246,7 @@ export function GraphCanvas({
     // Mouse wheel and trackpad (two-finger scroll / pinch) zoom, drag pans: Cytoscape's built-in user zooming / panning.
     const cy = cytoscape({
       container: element,
-      elements,
+      elements: withFittedLabels(elements),
       style: stylesheet(theme),
       layout: { name: 'preset' },
       minZoom: 0.15,
@@ -230,10 +271,13 @@ export function GraphCanvas({
 
     const heavy = elements.length > BUSY_THRESHOLD;
     if (heavy) busyStart('Laying out graph…');
+    let stopForces = () => {};
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         cy.resize();
-        const layout = cy.layout(layoutOptions(elements));
+        const forces = restingForces(elements);
+        stopForces = liveForces(cy, forces);
+        const layout = cy.layout(layoutOptions(forces));
         layout.one('layoutstop', () => {
           laidOut.current = true;
           fitView(cy);
@@ -259,6 +303,7 @@ export function GraphCanvas({
 
     return () => {
       cancelAnimationFrame(frame);
+      stopForces();
       if (heavy) busyEnd();
       describeEdge(null);
       resize.disconnect();
