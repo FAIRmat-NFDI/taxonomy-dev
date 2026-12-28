@@ -12,9 +12,16 @@ beforeAll(() => {
   store.load(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'), { format: 'text/turtle', lenient: true });
 });
 
-const run = (q: string) => toSparqlResult(store.query(withPrefixes(q, prefixes)));
+const run = (q: string) => {
+  const query = withPrefixes(q, prefixes);
+  return toSparqlResult(store.query(query), query);
+};
 
 describe('SPARQL (Oxigraph) → graph result', () => {
+  it('a CONSTRUCT that matches nothing is an empty graph, not a SELECT (a preset rule must not fail)', () => {
+    expect(run('CONSTRUCT { ?c rdfs:subClassOf ?p } WHERE { ?c rdfs:subClassOf :NoSuchClass }')).toEqual({ kind: 'construct', rows: 0, iris: [], triples: [] });
+    expect(run('# CONSTRUCT in a comment\nSELECT ?c WHERE { ?c rdfs:subClassOf :NoSuchClass }')).toMatchObject({ kind: 'select', rows: 0 });
+  });
   it('SELECT: collects the IRIs bound in any variable', () => {
     const r = run('SELECT ?c WHERE { ?c rdfs:subClassOf :MaterialEntity }');
     expect(r.kind).toBe('select');

@@ -38,7 +38,7 @@ scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
       loadedVersion = data.version;
     }
     const raw = data.chain ? queryInChain(store, data.query, data.chain, { namedNode, defaultGraph, quad }) : store.query(data.query);
-    response = { id: data.id, result: toSparqlResult(raw as ReturnType<Store['query']>) };
+    response = { id: data.id, result: toSparqlResult(raw as ReturnType<Store['query']>, data.query) };
   } catch (e) {
     response = { id: data.id, error: e instanceof Error ? e.message : String(e) };
   }

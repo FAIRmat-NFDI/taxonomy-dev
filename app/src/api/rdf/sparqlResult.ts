@@ -26,14 +26,21 @@ interface QuadLike {
   object: Term;
 }
 
+/** True for a CONSTRUCT or DESCRIBE query: its first query keyword, after the prologue (IRIs and comments skipped). */
+export function isGraphQuery(query: string): boolean {
+  const keyword = /\b(SELECT|CONSTRUCT|DESCRIBE|ASK)\b/i.exec(query.replace(/<[^<>\s]*>/g, ' ').replace(/#[^\n]*/g, ' '));
+  return !!keyword && /^(CONSTRUCT|DESCRIBE)$/i.test(keyword[1]!);
+}
+
 /**
  * Oxigraph's `query()` output → SparqlResult. SELECT rows are Maps (variable → term), CONSTRUCT /
  * DESCRIBE return quads, ASK a boolean. `iris` holds IRIs only; CONSTRUCT `triples` keep every triple (blank
- * nodes by id, literals flagged).
+ * nodes by id, literals flagged). `query`: an empty array is a SELECT's or a CONSTRUCT's; the query tells.
  */
-export function toSparqlResult(output: unknown): SparqlResult {
+export function toSparqlResult(output: unknown, query?: string): SparqlResult {
   if (typeof output === 'boolean') return { kind: 'ask', value: output };
   if (!Array.isArray(output)) throw new Error('Unsupported SPARQL result.');
+  if (!output.length && query !== undefined && isGraphQuery(query)) return { kind: 'construct', rows: 0, iris: [], triples: [] };
   const iris = new Set<string>();
   const add = (t: Term | undefined) => {
     if (t?.termType === 'NamedNode') iris.add(t.value);
