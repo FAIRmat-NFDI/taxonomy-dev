@@ -75,7 +75,7 @@ export function EntityPanel() {
           )}
           {ready && view && selected && (
             <Suspense fallback={<LoadingBackdrop label="Loading graph view…" />}>
-              <NeighbourhoodGraph model={model} nodeId={selected} onSelect={select} />
+              <NeighbourhoodGraph model={model} text={text} source={source} nodeId={selected} onSelect={select} />
             </Suspense>
           )}
 
