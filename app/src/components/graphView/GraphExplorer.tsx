@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, Chip, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, type OntologyGraph, queryErrorMessage, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
+import { buildOntologyGraph, graphRootFor, type OntologyGraph, queryErrorMessage, withoutDeprecated, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
 import { GraphCanvas } from '@/components/doc/graph/GraphCanvas';
 import { GraphControls } from '@/components/doc/graph/GraphControls';
 import { GraphLegend } from '@/components/doc/graph/GraphLegend';
@@ -11,6 +11,7 @@ import { useSelectedNode } from '@/hooks/useOntology';
 import { usePresetGraph, usePresets } from '@/hooks/usePresets';
 import { monoFontFamily } from '@/theme';
 import { SparqlBar } from './SparqlBar';
+import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /** Neighbourhood depth when a node is double-clicked. */
 export const SUBGRAPH_DEPTH = 2;
@@ -34,13 +35,19 @@ interface GraphExplorerProps {
  * A neighbourhood is shown on top of a SPARQL result; closing it returns to the result.
  */
 export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
-  const owlGraph = useMemo(() => buildOntologyGraph(model), [model]);
+  const [showDeprecated] = useShowDeprecated();
+  const whole = useMemo(() => buildOntologyGraph(model), [model]);
+  const owlGraph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole)), [model, whole, showDeprecated]);
   const version = `${source.branch}@${source.commit ?? ''}`;
   const presets = usePresets().data ?? [];
   const [presetId, setPresetId] = useState(OWL_PRESET);
   const preset = presets.find((p) => p.id === presetId) ?? null;
   const presetGraph = usePresetGraph(preset, model, text, version);
-  const graph = (preset && presetGraph.data) || owlGraph;
+  const drawn = useMemo(
+    () => (preset && presetGraph.data ? (showDeprecated ? presetGraph.data : withoutDeprecated(model, presetGraph.data)) : null),
+    [model, preset, presetGraph.data, showDeprecated],
+  );
+  const graph = drawn ?? owlGraph;
   const index = useMemo(() => createGraphIndex(graph), [graph]);
   const [selected, select] = useSelectedNode();
   const focusId = selected ? graphRootFor(model, graph, selected) : null;

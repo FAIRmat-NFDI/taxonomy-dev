@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Typography } from '@mui/material';
-import { LogoutIcon } from '@/assets';
+import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Switch, Typography } from '@mui/material';
+import { LogoutIcon, RunIcon, ViewOptionsIcon } from '@/assets';
 import { useAuth, useLoginOptions } from '@/hooks/useAuth';
 import { SignInDialog } from './SignInDialog';
 import type { SignInMode } from './signInConfig';
@@ -8,15 +8,51 @@ import type { SignInMode } from './signInConfig';
 /**
  * "Login / Register" when anonymous (both open the sign-in dialog in the matching mode; "Register" only when the
  * backend offers sign-up);
- * avatar + username with a sign-out menu when signed in.
+ * avatar + username with a menu (guided tour, show deprecated, sign out) when signed in.
+ * Signed out, the guided tour and "show deprecated" are in a view options menu next to Login.
  * `compact` (phones): smaller text, avatar only.
  */
-export function AuthButton({ compact = false }: { compact?: boolean }) {
+interface AuthButtonProps {
+  compact?: boolean;
+  onTour?: () => void;
+  /** "Show deprecated" switch; the menu stays open when it is toggled. */
+  deprecated?: { shown: boolean; onToggle: () => void };
+}
+
+export function AuthButton({ compact = false, onTour, deprecated }: AuthButtonProps) {
   const { user, providerLabel, resolving, signOut } = useAuth();
   const { data: options } = useLoginOptions();
   const [dialogMode, setDialogMode] = useState<SignInMode | null>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const textVariant = compact ? 'body2' : 'h6';
+
+  const closeMenu = () => setAnchor(null);
+  // Shared by both menus. A list, not a fragment: MUI menus need their items as direct children.
+  const viewItems = [
+    onTour && (
+      <MenuItem
+        key="tour"
+        onClick={() => {
+          closeMenu();
+          onTour();
+        }}
+      >
+        <ListItemIcon>
+          <RunIcon fontSize="small" />
+        </ListItemIcon>
+        Guided tour
+      </MenuItem>
+    ),
+    deprecated && (
+      <MenuItem key="deprecated" role="menuitemcheckbox" aria-checked={deprecated.shown} onClick={deprecated.onToggle}>
+        <ListItemIcon>
+          <Switch size="small" checked={deprecated.shown} tabIndex={-1} slotProps={{ input: { 'aria-hidden': true } }} sx={{ ml: -1 }} />
+        </ListItemIcon>
+        Show deprecated
+      </MenuItem>
+    ),
+  ].filter(Boolean);
+  const menuPosition = { anchorOrigin: { vertical: 'bottom', horizontal: 'right' }, transformOrigin: { vertical: 'top', horizontal: 'right' } } as const;
 
   if (resolving) return <Skeleton variant="text" width={compact ? 40 : 120} />;
 
@@ -37,7 +73,15 @@ export function AuthButton({ compact = false }: { compact?: boolean }) {
               </Link>
             </>
           )}
+          {viewItems.length > 0 && (
+            <IconButton size="small" aria-label="View options" aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)} sx={{ alignSelf: 'center' }}>
+              <ViewOptionsIcon fontSize="small" />
+            </IconButton>
+          )}
         </Stack>
+        <Menu anchorEl={anchor} open={!!anchor} onClose={closeMenu} {...menuPosition}>
+          {viewItems}
+        </Menu>
         <SignInDialog mode={dialogMode} onModeChange={setDialogMode} onClose={() => setDialogMode(null)} />
       </>
     );
@@ -62,16 +106,16 @@ export function AuthButton({ compact = false }: { compact?: boolean }) {
       <Menu
         anchorEl={anchor}
         open={!!anchor}
-        onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        onClose={closeMenu}
+        {...menuPosition}
       >
         <MenuItem disabled>
           <ListItemText primary={`@${user.login}`} secondary={providerLabel ? `via ${providerLabel}` : undefined} />
         </MenuItem>
+        {viewItems}
         <MenuItem
           onClick={() => {
-            setAnchor(null);
+            closeMenu();
             void signOut();
           }}
         >

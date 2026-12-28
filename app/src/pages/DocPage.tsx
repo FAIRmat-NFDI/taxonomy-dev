@@ -1,4 +1,5 @@
 import { CommentsPanel, DocLayout, EntityPanel, HierarchyPanel } from '@/components/doc';
+import { GuidedTour } from '@/components/tour/GuidedTour';
 
 /**
  * /doc — hierarchy | entity | issues. The ontology itself is loaded once in AppLayout.
@@ -6,10 +7,13 @@ import { CommentsPanel, DocLayout, EntityPanel, HierarchyPanel } from '@/compone
  */
 export default function DocPage() {
   return (
-    <DocLayout
-      hierarchy={<HierarchyPanel />}
-      content={<EntityPanel />}
-      comments={(onCollapse) => <CommentsPanel onCollapse={onCollapse} showAllWhenNoSelection />}
-    />
+    <>
+      <DocLayout
+        hierarchy={<HierarchyPanel />}
+        content={<EntityPanel />}
+        comments={(onCollapse) => <CommentsPanel onCollapse={onCollapse} showAllWhenNoSelection />}
+      />
+      <GuidedTour view="doc" />
+    </>
   );
 }

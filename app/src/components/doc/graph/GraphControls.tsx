@@ -18,7 +18,7 @@ export function GraphControls({ direction, onDirection, degree, maxDepth, onDegr
   const max = Math.max(maxDepth, 1);
   const marks = Array.from({ length: max }, (_, i) => ({ value: i + 1 }));
   return (
-    <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+    <Stack data-tour="graph-controls" direction="row" spacing={2} sx={{ alignItems: 'center' }}>
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', width: { xs: 160, sm: 220 } }}>
         <Typography variant="subtitle2" component="label" id="graph-degree-label">
           Degree

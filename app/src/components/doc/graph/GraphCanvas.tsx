@@ -292,7 +292,7 @@ export function GraphCanvas({
   };
 
   return (
-    <Box sx={{ position: 'relative', width: '100%', height }}>
+    <Box data-tour="graph-canvas" sx={{ position: 'relative', width: '100%', height }}>
       <Box ref={container} role="img" aria-label={label} sx={{ width: '100%', height: '100%', overflow: 'hidden', cursor: 'grab' }} />
       {/* Zoom controls (wheel / trackpad / pinch work too) */}
       <Paper variant="elevation" elevation={2} sx={{ position: 'absolute', top: 8, right: 8, display: 'flex', flexDirection: 'column', borderRadius: 2 }}>

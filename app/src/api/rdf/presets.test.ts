@@ -2,7 +2,7 @@ import { Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
-import { graphFromTriples } from './graph';
+import { graphFromTriples, withoutDeprecated } from './graph';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
 import { parsePresets, type GraphPreset } from './presets';
@@ -23,6 +23,7 @@ rep:HasComponentQuantityKind a owl:ObjectProperty .
 rep:Scalar a owl:Class .
 qk:ElectricCurrent a owl:NamedIndividual .
 tax:Property a owl:Class .
+tax:Old a owl:Class ; owl:deprecated true ; rdfs:subClassOf tax:Property .
 tax:Current a owl:Class ;
   rdfs:subClassOf tax:Property ;
   rdfs:subClassOf [ a owl:Restriction ; owl:onProperty rep:HasRepresentation ;
@@ -75,11 +76,17 @@ describe('default presets', () => {
   });
 
   it('Taxonomy: subClassOf between named classes only', () => {
-    expect(linksOf(presets[0]!)).toEqual(['Current subClassOf Property']);
+    expect(linksOf(presets[0]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property']);
   });
 
   it('Representation: the representation and signal quantity kind through the intersection', () => {
-    expect(linksOf(presets[1]!)).toEqual(['Current subClassOf Property', 'Current HasRepresentation Scalar', 'Current HasSignal ElectricCurrent']);
+    expect(linksOf(presets[1]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property', 'Current HasRepresentation Scalar', 'Current HasSignal ElectricCurrent']);
+  });
+
+  it('hide deprecated entities like the OWL graph does', () => {
+    const graph = withoutDeprecated(model, graphFromTriples(model, triplesOf(presets[0]!)));
+    expect(graph.nodes.map((n) => n.label)).toEqual(['Current', 'Property']);
+    expect(graph.edges).toHaveLength(1);
   });
 });
 

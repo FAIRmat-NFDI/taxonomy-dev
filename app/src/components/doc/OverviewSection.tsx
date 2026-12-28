@@ -50,6 +50,7 @@ export function OverviewSection({ model, text, source, nodeId, view, showCode, o
         <Tooltip title={codeOpen ? 'Show details' : 'Show Turtle source'}>
           <span>
             <IconButton
+              data-tour="source-toggle"
               size="small"
               aria-label="Show Turtle source"
               aria-pressed={codeOpen}
