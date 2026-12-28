@@ -124,7 +124,7 @@ describe('graphFromTriples', () => {
       ['ElectricCurrent', 'individual'],
     ]);
     expect(graph.edges).toEqual([
-      { id: `${TAX}Current|HasSignal|${QK}ElectricCurrent`, source: `${TAX}Current`, target: `${QK}ElectricCurrent`, label: 'HasSignal', relation: 'assertion', line: 0 },
+      { id: `${TAX}Current|HasSignal|${QK}ElectricCurrent`, source: `${TAX}Current`, target: `${QK}ElectricCurrent`, label: 'HasSignal', relation: 'assertion', predicate: `${REP}HasSignal`, line: 0 },
     ]);
   });
 });

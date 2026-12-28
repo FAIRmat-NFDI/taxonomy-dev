@@ -31,7 +31,7 @@ describe('visibleChips', () => {
 });
 
 describe('legendStartKinds', () => {
-  const g = (...kinds: GraphNodeKind[]): OntologyGraph => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, label: '', kind, external: false })), edges: [] });
+  const g = (...kinds: GraphNodeKind[]): OntologyGraph => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, label: '', kind, external: false, types: '' })), edges: [] });
   const owl = g('class', 'individual', 'restriction');
   const nomad = g('class', 'individual', 'restriction');
   const skos = g('individual');

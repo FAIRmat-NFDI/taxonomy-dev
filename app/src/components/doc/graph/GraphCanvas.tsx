@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Box, Divider, IconButton, Paper, Tooltip, useTheme, type Theme } from '@mui/material';
 import cytoscape, { type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import type { EdgeRelation, GraphNodeKind } from '@/api';
+import { withExtraStyle, type EdgeRelation, type GraphNodeKind, type GraphStyleRule } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
@@ -144,6 +144,11 @@ function stylesheet(theme: Theme): StylesheetJson {
   ] as StylesheetJson;
 }
 
+const NO_RULES: GraphStyleRule[] = [];
+
+/** The default look with the organisation's rules (graph-presets/style.json) on top. */
+const sheetFor = (theme: Theme, extra: GraphStyleRule[]) => withExtraStyle(stylesheet(theme) as { selector: string }[], extra) as StylesheetJson;
+
 const edgeStyle = (el: cytoscape.EdgeSingular) => EDGE_STYLES[el.data('relation') as EdgeRelation];
 
 interface GraphCanvasProps {
@@ -162,6 +167,8 @@ interface GraphCanvasProps {
   label?: string;
   /** Selected edge as text ("a — label → b"), or null. */
   onEdge?: (description: string | null) => void;
+  /** The organisation's style rules (graph-presets/style.json), on top of the default look. */
+  extraStyle?: GraphStyleRule[];
   height: number | string;
 }
 
@@ -180,6 +187,7 @@ export function GraphCanvas({
   onEdge,
   height,
   label = 'Neighbourhood graph',
+  extraStyle = NO_RULES,
 }: GraphCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   /** Current Cytoscape instance, for the zoom buttons. */
@@ -197,6 +205,8 @@ export function GraphCanvas({
   const describeEdge = useEffectEvent((text: string | null) => onEdge?.(text));
   const busyStart = useEffectEvent((label: string) => busy.start(label));
   const busyEnd = useEffectEvent(() => busy.end());
+  /** A style change alone restyles the graph in place (effect below), without a new layout. */
+  const currentSheet = useEffectEvent(() => sheetFor(theme, extraStyle));
 
   useEffect(() => {
     const element = container.current;
@@ -206,7 +216,7 @@ export function GraphCanvas({
     const cy = cytoscape({
       container: element,
       elements,
-      style: stylesheet(theme),
+      style: currentSheet(),
       layout: { name: 'preset' },
       minZoom: 0.15,
       maxZoom: 4,
@@ -266,6 +276,10 @@ export function GraphCanvas({
       cy.destroy();
     };
   }, [elements, rootId, theme]);
+
+  useEffect(() => {
+    instance.current?.style(sheetFor(theme, extraStyle));
+  }, [extraStyle, theme]);
 
   // Focus changes move the camera only (no new layout).
   useEffect(() => {

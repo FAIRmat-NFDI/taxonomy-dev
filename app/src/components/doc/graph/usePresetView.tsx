@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert } from '@mui/material';
-import { withoutDeprecated, type GraphPreset, type OntologyGraph, type OntologyModel } from '@/api';
+import { EMPTY_STYLE, withoutDeprecated, type GraphPreset, type GraphStyle, type OntologyGraph, type OntologyModel } from '@/api';
 import { usePresetGraph, usePresets } from '@/hooks/usePresets';
 import type { GraphFilterControls } from './graphFilter';
 import { PresetChips } from './PresetChips';
@@ -37,6 +37,8 @@ export interface PresetView {
   presetRow: ReactNode;
   /** Error alert when a preset's rules fail, or a warning when the repository's preset files can't be used. */
   presetError: ReactNode;
+  /** The organisation's look (graph-presets/style.json) for the canvas and the legend glyphs. */
+  style: GraphStyle;
 }
 
 /**
@@ -93,5 +95,5 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
       {warning}
     </Alert>
   ) : null;
-  return { graph, loading: waiting && graph === base, preset, presetRow, presetError };
+  return { graph, loading: waiting && graph === base, preset, presetRow, presetError, style: loaded.data?.style ?? EMPTY_STYLE };
 }

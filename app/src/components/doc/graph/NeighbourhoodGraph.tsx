@@ -34,7 +34,7 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
   const owlGraph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole, keep)), [model, whole, showDeprecated, keep]);
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
-  const { graph, loading, preset, presetRow, presetError } = usePresetView({
+  const { graph, loading, preset, presetRow, presetError, style } = usePresetView({
     model,
     text,
     version: `${source.branch}@${source.commit ?? ''}`,
@@ -116,8 +116,8 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
         </>
       ) : (
         <>
-          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} height={360} />}
-          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} />
+          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={style.rules} height={360} />}
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
         </>
       )}
 
@@ -148,9 +148,9 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>
-            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} height="100%" />}
+            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={style.rules} height="100%" />}
           </Box>
-          {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} />}
+          {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />}
         </DialogContent>
       </Dialog>
     </Paper>

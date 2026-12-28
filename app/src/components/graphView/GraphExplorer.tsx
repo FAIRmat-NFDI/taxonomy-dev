@@ -38,7 +38,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const version = `${source.branch}@${source.commit ?? ''}`;
   // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
   const legendFilter = useGraphFilter();
-  const { graph, loading, presetRow, presetError } = usePresetView({
+  const { graph, loading, presetRow, presetError, style } = usePresetView({
     model,
     text,
     version,
@@ -146,6 +146,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
         onEdge={setEdge}
         height={height}
         label="Ontology graph"
+        extraStyle={style.rules}
       />
     );
 
@@ -183,7 +184,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
           </Tooltip>
         </Box>
         <Box sx={{ flexShrink: 0, maxHeight: isDesktop ? 140 : undefined, overflowY: 'auto' }}>
-          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} />
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
         </Box>
       </Paper>
       <Box sx={{ flexShrink: 0 }}>{sparqlBlock}</Box>
@@ -212,7 +213,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>{dialogReady && canvas('100%')}</Box>
-          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} />
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
           <Box sx={{ p: 2, pt: 1 }}>{sparqlBlock}</Box>
         </DialogContent>
       </Dialog>

@@ -24,7 +24,7 @@ async function bothGraphs(text: string): Promise<{ code: OntologyGraph; rules: O
 }
 
 const nodeKeys = (g: OntologyGraph) => g.nodes.map((n) => `${n.id} ${n.kind} ${n.label}`).sort();
-const edgeKeys = (g: OntologyGraph) => g.edges.map((e) => `${e.id} ${e.relation}`).sort();
+const edgeKeys = (g: OntologyGraph) => g.edges.map((e) => `${e.id} ${e.relation} ${e.predicate}`).sort();
 
 describe('OWL base preset = the built-in OWL graph', () => {
   it('samples/example-main.ttl: same nodes and links', async () => {

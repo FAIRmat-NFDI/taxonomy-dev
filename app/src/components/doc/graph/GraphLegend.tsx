@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Chip, Stack, SvgIcon, Tooltip, Typography } from '@mui/material';
 import type { ElementDefinition } from 'cytoscape';
-import type { EdgeRelation, GraphNodeKind } from '@/api';
+import type { EdgeRelation, GraphNodeKind, LegendOverrides } from '@/api';
 import { countKinds, type GraphFilterControls } from './graphFilter';
 import { EDGE_STYLES, NODE_STYLES, type EdgeStyle, type NodeShape } from './graphStyle';
 
@@ -23,20 +23,24 @@ const SHAPE_PATH: Record<NodeShape, string> = {
 
 const DASH: Record<EdgeStyle['line'], string | undefined> = { solid: undefined, dashed: '4 2.5', dotted: '1.5 2' };
 
-function NodeGlyph({ kind }: { kind: GraphNodeKind }) {
+/** A shape the legend can draw (Cytoscape has more), else the default one. */
+const shapeOf = (shape: string | undefined, fallback: NodeShape) => (shape && shape in SHAPE_PATH ? (shape as NodeShape) : fallback);
+
+function NodeGlyph({ kind, override }: { kind: GraphNodeKind; override?: LegendOverrides['nodes'][string] }) {
   const style = NODE_STYLES[kind];
   return (
-    <SvgIcon fontSize="small" sx={{ color: style.color, opacity: style.opacity ?? 1 }}>
-      <path d={SHAPE_PATH[style.shape]} />
+    <SvgIcon fontSize="small" sx={{ color: override?.color ?? style.color, opacity: style.opacity ?? 1 }}>
+      <path d={SHAPE_PATH[shapeOf(override?.shape, style.shape)]} />
     </SvgIcon>
   );
 }
 
-function LinkGlyph({ relation }: { relation: EdgeRelation }) {
+function LinkGlyph({ relation, override }: { relation: EdgeRelation; override?: LegendOverrides['edges'][string] }) {
   const style = EDGE_STYLES[relation];
+  const line = override?.line && override.line in DASH ? (override.line as EdgeStyle['line']) : style.line;
   return (
-    <SvgIcon fontSize="small" sx={{ color: style.color }}>
-      <line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" strokeWidth={2.5} strokeDasharray={DASH[style.line]} fill="none" />
+    <SvgIcon fontSize="small" sx={{ color: override?.color ?? style.color }}>
+      <line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" strokeWidth={2.5} strokeDasharray={DASH[line]} fill="none" />
     </SvgIcon>
   );
 }
@@ -48,13 +52,15 @@ interface GraphLegendProps {
   controls?: GraphFilterControls;
   /** Optional first row (the /graph preset chips). */
   presets?: ReactNode;
+  /** Glyphs restyled by the organisation's style sheet (graph-presets/style.json). */
+  glyphs?: LegendOverrides;
 }
 
 /**
  * One legend for the current view: the OWL 2 node kinds and link kinds it contains, with counts.
  * Chips toggle what is drawn (filled = shown); at least one node kind — and one link kind — stays on.
  */
-export function GraphLegend({ elements, controls, presets }: GraphLegendProps) {
+export function GraphLegend({ elements, controls, presets, glyphs }: GraphLegendProps) {
   const { kinds, relations, external } = countKinds(elements);
   const filter = controls?.filter;
   const kindOn = (k: GraphNodeKind) => !filter || filter.kinds.has(k);
@@ -85,7 +91,7 @@ export function GraphLegend({ elements, controls, presets }: GraphLegendProps) {
       {(Object.keys(NODE_STYLES) as GraphNodeKind[])
         .filter((k) => kinds.has(k))
         .map((k) =>
-          chip(k, kindOn(k), kindOn(k) && shownKinds <= 1, <NodeGlyph kind={k} />, NODE_STYLES[k].label, kinds.get(k)!, controls && (() => controls.toggleKind(k))),
+          chip(k, kindOn(k), kindOn(k) && shownKinds <= 1, <NodeGlyph kind={k} override={glyphs?.nodes[k]} />, NODE_STYLES[k].label, kinds.get(k)!, controls && (() => controls.toggleKind(k))),
         )}
       {external && <Chip size="small" variant="outlined" label="Dashed outline: not defined in this file" />}
       {(Object.keys(EDGE_STYLES) as EdgeRelation[])
@@ -95,7 +101,7 @@ export function GraphLegend({ elements, controls, presets }: GraphLegendProps) {
             r,
             relationOn(r),
             relationOn(r) && shownRelations <= 1,
-            <LinkGlyph relation={r} />,
+            <LinkGlyph relation={r} override={glyphs?.edges[r]} />,
             EDGE_STYLES[r].label,
             relations.get(r)!,
             controls && (() => controls.toggleRelation(r, relations.keys())),

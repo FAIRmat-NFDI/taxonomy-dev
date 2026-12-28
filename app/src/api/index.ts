@@ -18,6 +18,7 @@ export { materializeTurtle } from './rdf/engine';
 export { runSparql } from './rdf/sparql';
 export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, type GraphTriple } from './rdf/sparqlResult';
 export { parsePresets, type GraphPreset } from './rdf/presets';
+export { EMPTY_STYLE, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
 export { buildOntologyGraph, graphFromTriples, graphRootFor, withoutDeprecated, type EdgeRelation, type GraphEdge, type GraphNode, type GraphNodeKind, type OntologyGraph } from './rdf/graph';
 export { annotationsOf, type AnnotationGroup } from './rdf/annotations';
 export { axiomsFor, renderAxiom, INCOMING_LIMIT, type Axiom, type NodeAxiom, type Notation, type Token } from './rdf/axioms';

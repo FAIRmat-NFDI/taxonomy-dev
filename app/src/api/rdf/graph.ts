@@ -36,6 +36,8 @@ export interface GraphNode {
   kind: GraphNodeKind;
   /** Referenced, but not declared in this file. */
   external: boolean;
+  /** Its rdf:type IRIs outside the OWL / RDF vocabularies, space-separated (for style sheets: node[types *= '…']). */
+  types: string;
 }
 
 /** OWL 2 kind of a link; its label (the exact predicate / restriction) shows on demand. */
@@ -65,6 +67,8 @@ export interface GraphEdge {
   target: string;
   label: string;
   relation: EdgeRelation;
+  /** The IRI that names the link: its predicate, or the quantifier of a flattened restriction (owl:someValuesFrom, …). */
+  predicate: string;
   line: number;
 }
 
@@ -148,7 +152,7 @@ function entityNodes(model: OntologyModel): Map<string, GraphNode> {
   const nodes = new Map<string, GraphNode>();
   for (const e of Object.values(model.entities)) {
     if (!e.kinds.length) continue;
-    nodes.set(e.iri, { id: e.iri, label: e.label, kind: e.kinds[0]!, external: !e.declared });
+    nodes.set(e.iri, { id: e.iri, label: e.label, kind: e.kinds[0]!, external: !e.declared, types: e.types.join(' ') });
   }
   return nodes;
 }
@@ -163,6 +167,7 @@ function expressionNode(model: OntologyModel, id: string): GraphNode | null {
     label: text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text,
     kind: EXPRESSION_NODE[expression?.kind ?? 'other'],
     external: false,
+    types: '',
   };
 }
 
@@ -173,11 +178,11 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
 
   const addEdge = (source: string, target: string, label: string, predicate: string, line: number, relation = relationOf(model, predicate)) => {
     const id = `${source}|${label}|${target}`;
-    if (!edges.has(id)) edges.set(id, { id, source, target, label, relation, line });
+    if (!edges.has(id)) edges.set(id, { id, source, target, label, relation, predicate, line });
   };
 
   /** "p some C" for a restriction with a named property and a named filler; null otherwise. */
-  const flatRestriction = (statements: NodeStatement[]): { label: string; target: string; relation: EdgeRelation } | null => {
+  const flatRestriction = (statements: NodeStatement[]): { label: string; target: string; relation: EdgeRelation; quantifier: string } | null => {
     const property = statements.find((s) => s.predicate === OWL.onProperty)?.value;
     if (property?.type !== 'iri') return null;
     for (const [p, word, relation] of QUANTIFIERS) {
@@ -187,7 +192,7 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
       const onClass = statements.find((s) => s.predicate === OWL.onClass)?.value;
       const target = filler.type === 'iri' ? filler.iri : filler.type === 'literal' && onClass?.type === 'iri' ? onClass.iri : null;
       const count = filler.type === 'literal' ? ` ${filler.value}` : '';
-      return target && isEntity(target) ? { label: `${nameOf(model, property.iri)} ${word}${count}`, target, relation } : null;
+      return target && isEntity(target) ? { label: `${nameOf(model, property.iri)} ${word}${count}`, target, relation, quantifier: p } : null;
     }
     return null;
   };
@@ -213,10 +218,10 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
         const statements = model.blankNodes[v.id] ?? [];
         const flat = flatRestriction(statements);
         if (flat) {
-          addEdge(e.iri, flat.target, flat.label, s.predicate, s.line, flat.relation);
+          addEdge(e.iri, flat.target, flat.label, flat.quantifier, s.line, flat.relation);
           continue;
         }
-        nodes.set(v.id, expressionNode(model, v.id) ?? { id: v.id, label: '[ ]', kind: 'expression', external: false });
+        nodes.set(v.id, expressionNode(model, v.id) ?? { id: v.id, label: '[ ]', kind: 'expression', external: false, types: '' });
         addEdge(e.iri, v.id, predicateLabel(model, s.predicate), s.predicate, s.line);
         const found: Array<{ iri: string; predicate: string }> = [];
         mentions(v, s.predicate, found, new Set());
@@ -241,7 +246,7 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): 
   const edges = new Map<string, GraphEdge>();
   // An IRI the model does not know (e.g. only referenced) is still a node; vocabulary IRIs (owl:Class, …) are not.
   const resourceNode = (id: string): GraphNode | null =>
-    id.includes(':') && !BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) ? { id, label: nameOf(model, id), kind: 'resource', external: true } : null;
+    id.includes(':') && !BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) ? { id, label: nameOf(model, id), kind: 'resource', external: true, types: '' } : null;
   const nodeOf = (id: string) => entities.get(id) ?? expressionNode(model, id) ?? resourceNode(id);
 
   const reifiers = new Set(triples.filter((t) => t.predicate === RDF.type && t.object === RDF.Statement).map((t) => t.subject));
@@ -270,7 +275,7 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): 
     nodes.set(s, source);
     nodes.set(o, target);
     const id = `${s}|${label}|${o}`;
-    if (!edges.has(id)) edges.set(id, { id, source: s, target: o, label, relation: relationOf(model, p), line: 0 });
+    if (!edges.has(id)) edges.set(id, { id, source: s, target: o, label, relation: relationOf(model, p), predicate: p, line: 0 });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }

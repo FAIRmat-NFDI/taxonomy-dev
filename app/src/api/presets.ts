@@ -4,6 +4,7 @@ import type { LoadedSource } from './ontology';
 import { runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
+import { EMPTY_STYLE, parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
 import { checkRule, MAX_PRESET_FILE, MAX_PRESET_TRIPLES, parsePresets, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
 import builtInBase from './presets/base.ttl?raw';
 import builtInPresets from './presets/presets.ttl?raw';
@@ -18,12 +19,14 @@ export interface PresetSet {
   /** The chips, each with the base it adds to resolved. */
   presets: GraphPreset[];
   origin: { base: PresetOrigin; presets: PresetOrigin };
+  /** The organisation's look on top of the default one (graph-presets/style.json); empty when it has none. */
+  style: GraphStyle;
   /** A repository file that could not be used (the built-in one is used instead). */
   warning: string | null;
 }
 
 /** The files, next to the ontology file in its repository (same branch and commit). */
-export const PRESET_FILES = { base: 'graph-presets/base.ttl', presets: 'graph-presets/presets.ttl' } as const;
+export const PRESET_FILES = { base: 'graph-presets/base.ttl', presets: 'graph-presets/presets.ttl', style: 'graph-presets/style.json' } as const;
 
 const nextTo = (ontologyPath: string, file: string) => (ontologyPath.includes('/') ? `${ontologyPath.replace(/[^/]*$/, '')}${file}` : file);
 
@@ -64,13 +67,30 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
     }
     return { presets: parsePresets(builtIn), origin: 'built-in' as const };
   };
-  const [bases, chips] = await Promise.all([pick(PRESET_FILES.base, builtInBase), pick(PRESET_FILES.presets, builtInPresets)]);
+  const styleSheet = async (): Promise<GraphStyle> => {
+    if (!source || !read) return EMPTY_STYLE;
+    const path = nextTo(source.path, PRESET_FILES.style);
+    try {
+      const text = await readRepositoryFile(source, read, path);
+      if (text === null) return EMPTY_STYLE;
+      const { style, warnings: dropped } = parseGraphStyle(text);
+      if (dropped.length) styleWarnings.push(`${path}: ${dropped.join('; ')}`);
+      return style;
+    } catch (e) {
+      styleWarnings.push(`${path} not used: ${(e as Error).message}`);
+      return EMPTY_STYLE;
+    }
+  };
+  const styleWarnings: string[] = [];
+  const [bases, chips, style] = await Promise.all([pick(PRESET_FILES.base, builtInBase), pick(PRESET_FILES.presets, builtInPresets), styleSheet()]);
   const base = bases.presets[0]!;
+  const notices = [...(warnings.length ? [`Built-in graph presets used instead: ${warnings.join(' · ')}`] : []), ...styleWarnings];
   return {
     base,
     presets: chips.presets.map((p) => ({ ...p, base: p.requires.includes(base.id) ? base : undefined })),
     origin: { base: bases.origin, presets: chips.origin },
-    warning: warnings.length ? `Built-in graph presets used instead: ${warnings.join(' · ')}` : null,
+    style,
+    warning: notices.length ? notices.join(' · ') : null,
   };
 }
 

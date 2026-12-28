@@ -36,7 +36,24 @@ describe('loadPresets: from the ontology repository, else built in', () => {
     expect(reads).toEqual([
       { path: PRESET_FILES.base, how: 'raw' },
       { path: PRESET_FILES.presets, how: 'raw' },
+      { path: PRESET_FILES.style, how: 'raw' },
     ]);
+    expect(set.style.rules).toEqual([]);
+  });
+
+  it("the repository's style sheet (graph-presets/style.json), with what was dropped as a warning", async () => {
+    files.set(PRESET_FILES.style, JSON.stringify([{ selector: "node[kind = 'class']", style: { 'background-color': '#123456', 'background-image': 'url(x.png)' } }]));
+    const set = await loadPresets(source, 'anonymous');
+    expect(set.style.rules).toEqual([{ selector: "node[kind = 'class']", style: { 'background-color': '#123456' } }]);
+    expect(set.style.legend.nodes.class).toEqual({ color: '#123456' });
+    expect(set.warning).toContain('background-image not allowed');
+  });
+
+  it('a style.json that is not JSON: the default look, with a warning', async () => {
+    files.set(PRESET_FILES.style, '{ nope');
+    const set = await loadPresets(source, 'anonymous');
+    expect(set.style.rules).toEqual([]);
+    expect(set.warning).toContain('graph-presets/style.json not used');
   });
 
   it("the repository's own presets (here on the built-in base), resolving dcterms:requires", async () => {
@@ -63,7 +80,7 @@ describe('loadPresets: from the ontology repository, else built in', () => {
 
   it('files sit next to the ontology file', async () => {
     await loadPresets({ ...source, path: 'ontology/main.ttl' }, 'anonymous');
-    expect(reads.map((r) => r.path)).toEqual([`ontology/${PRESET_FILES.base}`, `ontology/${PRESET_FILES.presets}`]);
+    expect(reads.map((r) => r.path)).toEqual([`ontology/${PRESET_FILES.base}`, `ontology/${PRESET_FILES.presets}`, `ontology/${PRESET_FILES.style}`]);
   });
 
   it('a broken, empty or too large repository file: the built-in one, with a warning', async () => {
