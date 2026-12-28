@@ -1,4 +1,4 @@
-import { Parser, type Quad } from 'n3';
+import type { Triple } from '../types';
 
 /**
  * A graph preset: how the graph renders, as SPARQL 1.1 CONSTRUCT rules whose output triples (h r t) are the
@@ -46,9 +46,11 @@ const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 
 const localId = (iri: string) => iri.replace(/^.*[#/:]/, '');
 
-/** The presets in one Turtle document (one per sh:NodeShape that has rules). Throws on invalid Turtle. */
-export function parsePresets(turtle: string, baseIRI = 'preset:'): GraphPreset[] {
-  const quads: Quad[] = new Parser({ baseIRI }).parse(turtle);
+/** Base IRI for preset files: `<#owl>` and `<base.ttl#owl>` both end in the id "owl". */
+export const PRESET_BASE_IRI = 'preset:';
+
+/** The presets in one preset file's triples, whatever its syntax (one per sh:NodeShape that has rules). */
+export function parsePresets(quads: Triple[]): GraphPreset[] {
   const objects = (s: string, p: string) => quads.filter((q) => q.subject.value === s && q.predicate.value === p).map((q) => q.object);
   const shapes = quads.filter((q) => q.predicate.value === RDF_TYPE && q.object.value === `${SH}NodeShape`).map((q) => q.subject.value);
   return shapes.flatMap((shape) => {

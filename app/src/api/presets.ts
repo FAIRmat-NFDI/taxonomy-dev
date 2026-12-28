@@ -1,11 +1,12 @@
 import { AppError, isAppError } from './errors';
 import { getFile, getPublicFile } from './github/repository';
 import type { LoadedSource } from './ontology';
-import { runSparql } from './rdf/sparql';
+import { formatOf, parseRdf } from './rdf/adaptor';
+import { parseInWorker, runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { EMPTY_STYLE, parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { checkRule, MAX_PRESET_FILE, MAX_PRESET_TRIPLES, parsePresets, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
+import { checkRule, MAX_PRESET_FILE, MAX_PRESET_TRIPLES, parsePresets, PRESET_BASE_IRI, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
 import builtInBase from './presets/base.ttl?raw';
 import builtInPresets from './presets/presets.ttl?raw';
 import type { ReadMode } from './types';
@@ -50,22 +51,23 @@ async function readRepositoryFile(source: LoadedSource, read: ReadMode, path: st
  * Later the same call can read presets from the backend (database).
  */
 export async function loadPresets(source: LoadedSource | null, read: ReadMode | null): Promise<PresetSet> {
-  const warnings: string[] = [];
+  // One slot per file, so the warning lists them in a fixed order (base, presets) however fast each loads.
+  const warnings: Record<string, string> = {};
   const pick = async (file: string, builtIn: string) => {
     if (source && read) {
       const path = nextTo(source.path, file);
       try {
         const text = await readRepositoryFile(source, read, path);
         if (text !== null) {
-          const presets = parsePresets(text);
+          const presets = parsePresets(await parseRdf(text, formatOf(path) ?? 'turtle', PRESET_BASE_IRI, parseInWorker));
           if (presets.length) return { presets, origin: 'repository' as const };
-          warnings.push(`${path} has no preset (sh:NodeShape with sh:rule).`);
+          warnings[file] = `${path} has no preset (sh:NodeShape with sh:rule).`;
         }
       } catch (e) {
-        warnings.push(`${path}: ${(e as Error).message}`);
+        warnings[file] = `${path}: ${(e as Error).message}`;
       }
     }
-    return { presets: parsePresets(builtIn), origin: 'built-in' as const };
+    return { presets: parsePresets(await parseRdf(builtIn, 'turtle', PRESET_BASE_IRI)), origin: 'built-in' as const };
   };
   const styleSheet = async (): Promise<GraphStyle> => {
     if (!source || !read) return EMPTY_STYLE;
@@ -84,7 +86,8 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
   const styleWarnings: string[] = [];
   const [bases, chips, style] = await Promise.all([pick(PRESET_FILES.base, builtInBase), pick(PRESET_FILES.presets, builtInPresets), styleSheet()]);
   const base = bases.presets[0]!;
-  const notices = [...(warnings.length ? [`Built-in graph presets used instead: ${warnings.join(' · ')}`] : []), ...styleWarnings];
+  const fileWarnings = [PRESET_FILES.base, PRESET_FILES.presets].flatMap((f) => warnings[f] ?? []);
+  const notices = [...(fileWarnings.length ? [`Built-in graph presets used instead: ${fileWarnings.join(' · ')}`] : []), ...styleWarnings];
   return {
     base,
     presets: chips.presets.map((p) => ({ ...p, base: p.requires.includes(base.id) ? base : undefined })),

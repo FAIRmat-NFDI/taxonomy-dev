@@ -5,7 +5,8 @@ import { loadPresets } from '../presets';
 import { graphFromTriples, withoutDeprecated } from './graph';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
-import { parsePresets, type GraphPreset } from './presets';
+import { parseRdf } from './adaptor';
+import { parsePresets, PRESET_BASE_IRI, type GraphPreset } from './presets';
 import { toSparqlResult, type GraphTriple } from './sparqlResult';
 import { storeQuads } from './sparqlStore';
 
@@ -55,15 +56,17 @@ const triplesOf = (preset: GraphPreset): GraphTriple[] =>
 const linksOf = (preset: GraphPreset) =>
   graphFromTriples(model, triplesOf(preset)).edges.map((e) => `${e.source.replace(/^.*[#/]/, '')} ${e.label} ${e.target.replace(/^.*[#/]/, '')}`);
 
+const turtle = (text: string) => parseRdf(text, 'turtle', PRESET_BASE_IRI);
+
 describe('parsePresets (SHACL-AF)', () => {
-  it('reads title, description and the CONSTRUCT rules in sh:order', () => {
-    const [preset, ...rest] = parsePresets(`
+  it('reads title, description and the CONSTRUCT rules in sh:order', async () => {
+    const [preset, ...rest] = parsePresets(await turtle(`
       @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix dcterms: <http://purl.org/dc/terms/> .
       <#p> a sh:NodeShape ; dcterms:title "P" ; dcterms:description "D" ;
         sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct "B" ] , [ a sh:SPARQLRule ; sh:order 1 ; sh:construct "A" ] .
       <#plus> a sh:NodeShape ; dcterms:requires <base.ttl#owl> ; sh:rule [ a sh:SPARQLRule ; sh:construct "D" ] .
       <#empty> a sh:NodeShape ; dcterms:title "No rules" .
-      <#off> a sh:NodeShape ; sh:deactivated true ; sh:rule [ a sh:SPARQLRule ; sh:construct "C" ] .`);
+      <#off> a sh:NodeShape ; sh:deactivated true ; sh:rule [ a sh:SPARQLRule ; sh:construct "C" ] .`));
     expect(rest.map((p) => [p.id, p.shown, p.requires])).toEqual([
       ['plus', true, ['owl']],
       ['off', false, []],
@@ -71,8 +74,8 @@ describe('parsePresets (SHACL-AF)', () => {
     expect(preset).toEqual({ id: 'p', title: 'P', description: 'D', shown: true, rules: ['A', 'B'], requires: [] });
   });
 
-  it('throws on invalid Turtle', () => {
-    expect(() => parsePresets('<#p> a')).toThrow();
+  it('throws on invalid Turtle', async () => {
+    await expect(turtle('<#p> a')).rejects.toThrow();
   });
 });
 

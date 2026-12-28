@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
-import init, { blankNode, literal, namedNode, quad, Store } from 'oxigraph/web.js';
+import init, { blankNode, literal, namedNode, parse, quad, Store } from 'oxigraph/web.js';
 import wasmUrl from 'oxigraph/web_bg.wasm?url';
 import type { SparqlRequest, SparqlResponse } from './sparql';
+import { toTriples } from './adaptor';
 import { parseTurtle } from './parser';
 import { toSparqlResult } from './sparqlResult';
 import { storeQuads } from './sparqlStore';
@@ -21,6 +22,11 @@ scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
   try {
     ready ??= init({ module_or_path: wasmUrl });
     await ready;
+    if ('parse' in data) {
+      const { text, mediaType, baseIRI } = data.parse;
+      scope.postMessage({ id: data.id, triples: toTriples(parse(text, { format: mediaType, base_iri: baseIRI })) } satisfies SparqlResponse);
+      return;
+    }
     if (data.text !== undefined || !store || loadedVersion !== data.version) {
       if (data.text === undefined) throw new Error('NEEDS_TEXT');
       const parsed = await parseTurtle(data.text);
