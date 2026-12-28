@@ -26,6 +26,7 @@ import SearchSvg from './search.svg?react';
 import SourceViewSvg from './source-view.svg?react';
 import TreeLeafSvg from './tree-leaf.svg?react';
 import TreeViewSvg from './tree-view.svg?react';
+import ViewOptionsSvg from './view-options.svg?react';
 import ZoomInSvg from './zoom-in.svg?react';
 import ZoomOutSvg from './zoom-out.svg?react';
 import FormatHeadingSvg from './format-heading.svg?react';
@@ -73,6 +74,8 @@ export const TreeCollapsedIcon = createAssetIcon(ChevronRightSvg, 'TreeCollapsed
 /** Tree node without children. */
 export const TreeLeafIcon = createAssetIcon(TreeLeafSvg, 'TreeLeafIcon');
 export const TreeViewIcon = createAssetIcon(TreeViewSvg, 'TreeViewIcon');
+/** View options menu for signed-out visitors (guided tour, show deprecated). */
+export const ViewOptionsIcon = createAssetIcon(ViewOptionsSvg, 'ViewOptionsIcon');
 export const ZoomInIcon = createAssetIcon(ZoomInSvg, 'ZoomInIcon');
 export const ZoomOutIcon = createAssetIcon(ZoomOutSvg, 'ZoomOutIcon');
 /** Markdown editor toolbar. */

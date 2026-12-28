@@ -21,6 +21,15 @@ describe('entityGroups', () => {
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
   });
 
+  it('leaves deprecated entities out only when asked', () => {
+    const ids = (g: ReturnType<typeof entityGroups>) => [...g.classes, ...g.objectProperties, ...g.dataProperties].map((c) => c.id);
+    const old = Object.values(model.entities).filter((e) => e.declared && e.deprecated).map((e) => e.iri);
+    expect(old.length).toBeGreaterThan(0);
+    expect(ids(entityGroups(model))).toEqual(expect.arrayContaining(old));
+    expect(ids(entityGroups(model, true)).filter((id) => old.includes(id))).toEqual([]);
+    expect(groupSize(entityGroups(model, true))).toBe(groupSize(entityGroups(model)) - old.length);
+  });
+
   it('filters all groups with one query (label, CURIE or IRI)', () => {
     const g = entityGroups(model);
     const f = filterGroups(g, 'SAMPLE');
