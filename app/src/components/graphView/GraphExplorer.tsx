@@ -11,7 +11,6 @@ import { useSelectedNode } from '@/hooks/useOntology';
 import { usePresetGraph, usePresets } from '@/hooks/usePresets';
 import { monoFontFamily } from '@/theme';
 import { PresetChips } from './PresetChips';
-import { OWL_CHIP, OWL_PRESET } from './presetRow';
 import { SparqlBar } from './SparqlBar';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
@@ -39,7 +38,8 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const owlGraph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole)), [model, whole, showDeprecated]);
   const version = `${source.branch}@${source.commit ?? ''}`;
   const presets = usePresets().data ?? [];
-  const [presetId, setPresetId] = useState(OWL_PRESET);
+  /** Selected preset; null = the OWL graph. */
+  const [presetId, setPresetId] = useState<string | null>(null);
   const preset = presets.find((p) => p.id === presetId) ?? null;
   const presetGraph = usePresetGraph(preset, model, text, version);
   const drawn = useMemo(
@@ -80,13 +80,13 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const legendFilter = useGraphFilter();
   // A preset shows all its node kinds: reset the legend once per drawn graph (during render, so the
   // graph is laid out once, with the new filter).
-  const legendKey: OntologyGraph | typeof OWL_PRESET = graph === owlGraph ? OWL_PRESET : graph;
+  const legendKey: OntologyGraph | 'owl' = graph === owlGraph ? 'owl' : graph;
   const [legendFor, setLegendFor] = useState(legendKey);
   if (legendKey !== legendFor) {
     setLegendFor(legendKey);
-    legendFilter.showKinds(legendKey === OWL_PRESET ? DEFAULT_KINDS : legendKey.nodes.map((n) => n.kind));
+    legendFilter.showKinds(legendKey === 'owl' ? DEFAULT_KINDS : legendKey.nodes.map((n) => n.kind));
   }
-  const choosePreset = (id: string) => {
+  const choosePreset = (id: string | null) => {
     setPresetId(id);
     setSubRoot(null);
     setResult(null);
@@ -122,10 +122,10 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
 
   const presetRow = presets.length > 0 && (
     <PresetChips
-      chips={[OWL_CHIP, ...presets]}
+      chips={presets}
       selected={presetId}
       onSelect={choosePreset}
-      disabled={(id) => id !== OWL_PRESET && !text}
+      disabled={!text}
       busy={!!preset && presetGraph.isFetching}
     />
   );
@@ -193,7 +193,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   return (
     <Stack spacing={1} sx={{ height: isDesktop ? '100%' : 'auto', minHeight: 0, px: 2, pb: 2 }}>
       {presetGraph.error && (
-        <Alert severity="error" onClose={() => choosePreset(OWL_PRESET)}>
+        <Alert severity="error" onClose={() => choosePreset(null)}>
           Preset “{preset?.title}” failed: {presetGraph.error.message}
         </Alert>
       )}

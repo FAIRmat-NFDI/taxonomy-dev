@@ -4,14 +4,16 @@ import { visibleChips, type PresetChip } from './presetRow';
 
 interface PresetChipsProps {
   chips: PresetChip[];
-  selected: string;
-  onSelect: (id: string) => void;
-  /** Preset chips (not OWL) are off while there is no file text to query. */
-  disabled?: (id: string) => boolean;
+  /** Selected preset; null = none (the OWL graph). */
+  selected: string | null;
+  /** Clicking the selected chip again deselects it (null). */
+  onSelect: (id: string | null) => void;
+  /** Off while there is no file text to query. */
+  disabled?: boolean;
   busy?: boolean;
 }
 
-/** The preset row of the legend: default-view presets, the rest behind a "+N" chip. */
+/** The preset row of the legend: default-view presets, the rest behind a "+N" chip. Presets add on to the OWL graph. */
 export function PresetChips({ chips, selected, onSelect, disabled, busy }: PresetChipsProps) {
   const [expanded, setExpanded] = useState(false);
   const { visible, more, toggle } = visibleChips(chips, selected, expanded);
@@ -21,15 +23,15 @@ export function PresetChips({ chips, selected, onSelect, disabled, busy }: Prese
         Preset
       </Typography>
       {visible.map((c) => (
-        <Tooltip key={c.id} title={c.description} describeChild>
+        <Tooltip key={c.id} title={c.id === selected ? `${c.description} Click again for the OWL graph.` : c.description} describeChild>
           <Chip
             size="small"
             label={c.title}
             color={c.id === selected ? 'primary' : 'default'}
             variant={c.id === selected ? 'filled' : 'outlined'}
             aria-pressed={c.id === selected}
-            disabled={disabled?.(c.id)}
-            onClick={() => onSelect(c.id)}
+            disabled={disabled}
+            onClick={() => onSelect(c.id === selected ? null : c.id)}
           />
         </Tooltip>
       ))}

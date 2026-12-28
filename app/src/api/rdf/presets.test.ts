@@ -72,10 +72,10 @@ describe('parsePresets (SHACL-AF)', () => {
 });
 
 describe('default presets', () => {
-  it('ship Taxonomy (in the default view) and Representation (on demand)', () => {
+  it('ship Taxonomy and NOMAD, both in the default view', () => {
     expect(presets.map((p) => [p.id, p.title, p.shown])).toEqual([
-      ['taxonomy', 'Taxonomy (simplified OWL)', true],
-      ['representation', 'Representation', false],
+      ['taxonomy', 'Taxonomy', true],
+      ['nomad', 'NOMAD', true],
     ]);
   });
 
@@ -83,7 +83,7 @@ describe('default presets', () => {
     expect(linksOf(presets[0]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property']);
   });
 
-  it('Representation: the representation and signal quantity kind through the intersection', () => {
+  it('NOMAD: the representation and signal quantity kind through the intersection', () => {
     expect(linksOf(presets[1]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property', 'Current HasRepresentation Scalar', 'Current HasSignal ElectricCurrent']);
   });
 
