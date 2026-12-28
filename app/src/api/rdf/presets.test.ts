@@ -45,7 +45,7 @@ beforeAll(async () => {
   const parsed = await parseTurtle(FIXTURE);
   model = materialize(parsed);
   store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad })); // as the SPARQL worker does
-  presets = (await loadPresets(null, null, async (text, format, base_iri) => toTriples(parse(text, { format, base_iri })))).presets;
+  presets = (await loadPresets(async (text, format, base_iri) => toTriples(parse(text, { format, base_iri })))).presets;
 });
 
 /** Rules as the app runs them: one chain (each rule also sees the triples of the rules before it). */

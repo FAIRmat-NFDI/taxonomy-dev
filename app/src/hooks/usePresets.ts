@@ -1,25 +1,13 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { graphFromTriples, presetsApi, type GraphPreset, type OntologyModel, type Profile, type ProfiledView } from '@/api';
-import { useOntology } from './useOntology';
 
-/**
- * The graph presets of the loaded ontology: from its repository (graph-presets/), else the built-in ones.
- * Read once per file version, the same way as the ontology file (anonymous at a commit, or signed in).
- */
+/** The graph presets: the app's own files (src/api/presets/), the same for every ontology. Parsed once. */
 export function usePresets() {
-  const { source, access } = useOntology();
-  const read = access && access.read !== 'login-required' ? access.read : null;
-  return useQuery({
-    queryKey: ['graph-presets', source?.owner, source?.repo, source?.branch, source?.commit, read],
-    queryFn: () => presetsApi.loadPresets(source, read),
-    staleTime: Infinity,
-    // Another branch: keep the current presets until its own are read (no empty graph in between).
-    placeholderData: keepPreviousData,
-  });
+  return useQuery({ queryKey: ['graph-presets'], queryFn: () => presetsApi.loadPresets(), staleTime: Infinity });
 }
 
 /**
- * What an organisation's profile says about one file version (kinds, names, deprecated). Disabled without a
+ * What the base file's profile says about one file version (kinds, names, deprecated). Disabled without a
  * profile (the OWL 2 code decides) or text.
  */
 export function useProfile(profile: Profile | null, text: string | null, version: string) {

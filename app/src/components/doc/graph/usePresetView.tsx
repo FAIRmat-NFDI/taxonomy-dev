@@ -13,9 +13,9 @@ interface PresetViewOptions {
   /** File version (branch@commit): one SPARQL store and one cached result per version. */
   version: string;
   /**
-   * The built-in OWL graph (code), deprecated entities already handled. Used as the default view when the base
-   * is the built-in OWL base: the parity test (presetBase.test.ts) shows it equals base.jsonld's rules. A base from
-   * the ontology repository is drawn from its rules instead.
+   * The OWL graph (code), deprecated entities already handled. The default view while base.jsonld has no profile:
+   * the parity test (presetBase.test.ts) shows it equals base.jsonld's rules. A base with a profile is drawn from
+   * its rules instead.
    */
   base: OntologyGraph;
   showDeprecated: boolean;
@@ -35,9 +35,9 @@ export interface PresetView {
   preset: GraphPreset | null;
   /** The preset chip row, for the legend (false when there are no presets). */
   presetRow: ReactNode;
-  /** Error alert when a preset's rules fail, or a warning when the repository's preset files can't be used. */
+  /** Error alert when a preset's rules fail, or a warning when the preset files can't be (fully) used. */
   presetError: ReactNode;
-  /** The organisation's look (graph-presets/style.css) for the canvas and the legend glyphs. */
+  /** The look from style.css for the canvas and the legend glyphs. */
   style: GraphStyle;
 }
 
@@ -50,12 +50,12 @@ const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 export function usePresetView({ model, text, version, base: owlGraph, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
-  // The default view: the repository's own base from its rules, else the built-in OWL graph.
-  const ownBase = loaded.data?.origin.base === 'repository' ? loaded.data.base : null;
-  // The repository base's profile (kind shapes) decides what things are; without one, the OWL 2 code does.
-  // A profile that fails falls back to the OWL 2 code (with the error shown).
-  const profileQuery = useProfile(ownBase ? (loaded.data?.profile ?? null) : null, text, version);
-  const profiled = !ownBase || !loaded.data?.profile || profileQuery.error ? null : profileQuery.data;
+  // The default view: with a profile (kind shapes) in base.jsonld, the base drawn from its rules and the profile
+  // deciding what things are; without one, the OWL graph (code). A profile that fails falls back to the OWL 2 code
+  // (with the error shown).
+  const ownBase = loaded.data?.profile ? loaded.data.base : null;
+  const profileQuery = useProfile(loaded.data?.profile ?? null, text, version);
+  const profiled = !ownBase || profileQuery.error ? null : profileQuery.data;
   const baseQuery = usePresetGraph(ownBase, model, text, version, profiled);
   const ownBaseGraph = useMemo(
     () => (ownBase && baseQuery.data ? (showDeprecated ? baseQuery.data.graph : withoutDeprecated(model, baseQuery.data.graph, keep, profiled?.data)) : null),

@@ -20,8 +20,8 @@ export function visibleChips(chips: PresetChip[], selected: string | null, expan
 }
 
 /**
- * Node kinds the legend starts with for a drawn graph: the built-in OWL base → classes; an organisation's own
- * base → every kind it draws; a preset adding to the base → the base's start kinds plus the kinds of its own
+ * Node kinds the legend starts with for a drawn graph: the built-in OWL base → classes; a base drawn from its
+ * rules → every kind it draws; a preset adding to the base → the base's start kinds plus the kinds of its own
  * rules; a preset replacing the base → every kind it draws.
  */
 export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; owlGraph: OntologyGraph; addsToBase: boolean; ownKinds: NodeKind[] }): readonly NodeKind[] {

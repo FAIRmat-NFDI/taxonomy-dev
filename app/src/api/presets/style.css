@@ -1,0 +1,14 @@
+/*
+ * The graph's look on top of the app's default one (every graph view). CSS syntax with Cytoscape.js style
+ * properties (https://js.cytoscape.org/#style); only visual properties are kept, no @-rules or URLs.
+ *
+ * Selectors can use node `kind` (an OWL 2 kind, e.g. "class", or a profile kind's id), `label`, `types`,
+ * `external`, and link `relation` (an OWL 2 kind, e.g. "subClassOf", or a profile link kind's id),
+ * `predicate` (IRI), `label`. A rule for one whole kind or relation also changes its legend glyph.
+ *
+ * Example:
+ *   node[kind = "class"]          { background-color: #2A4CDF; shape: round-rectangle; }
+ *   edge[relation = "subClassOf"] { line-color: #888; line-style: dotted; }
+ *
+ * Empty: the default look.
+ */

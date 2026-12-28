@@ -39,7 +39,7 @@ describe('legendStartKinds', () => {
   it('built-in OWL base: classes only', () => {
     expect(legendStartKinds({ graph: owl, base: owl, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['class']);
   });
-  it("an organisation's own base: every kind it draws", () => {
+  it("a base drawn from its rules: every kind it draws", () => {
     expect(legendStartKinds({ graph: skos, base: skos, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['individual']);
   });
   it('a preset adding to the OWL base: classes plus its own kinds (not every kind of the merged graph)', () => {

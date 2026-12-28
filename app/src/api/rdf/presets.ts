@@ -27,8 +27,7 @@ export interface GraphPreset {
   base?: GraphPreset;
 }
 
-/** Limits for preset files and rules (they can come from any ontology repository). */
-export const MAX_PRESET_FILE = 256 * 1024;
+/** Limits for preset rules: a safety net for any rule (and for presets from the backend later). */
 export const MAX_PRESET_TRIPLES = 100_000;
 export const RULE_TIMEOUT_MS = 20_000;
 

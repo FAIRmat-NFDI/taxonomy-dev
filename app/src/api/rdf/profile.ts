@@ -3,7 +3,7 @@ import type { GraphTriple } from './sparqlResult';
 
 /**
  * The profile: what each thing in the graph is. Written as standard SHACL shapes in the base file
- * (graph-presets/base.jsonld), next to the base view:
+ * (presets/base.jsonld), next to the base view:
  *
  *   node kinds  { "@id": "#concept", "@type": "sh:NodeShape", "sh:name": "Concept", "sh:order": 1,
  *                 "sh:targetClass": "skos:Concept" }              (also sh:targetSubjectsOf / ObjectsOf / Node)

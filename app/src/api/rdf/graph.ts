@@ -31,7 +31,7 @@ export type GraphNodeKind =
   /** An IRI a graph preset draws that the ontology model does not classify (e.g. only referenced). */
   | 'resource';
 
-/** A node kind: an OWL 2 one, or one an organisation's profile defines (its shape's id, e.g. "concept"). */
+/** A node kind: an OWL 2 one, or one the profile defines (its shape's id, e.g. "concept"). */
 export type NodeKind = GraphNodeKind | (string & {});
 
 export interface GraphNode {
@@ -68,7 +68,7 @@ export type EdgeRelation =
   | 'operand'
   | 'other';
 
-/** A link kind: an OWL 2 one, or one an organisation's profile defines (its property shape's id). */
+/** A link kind: an OWL 2 one, or one the profile defines (its property shape's id). */
 export type LinkKind = EdgeRelation | (string & {});
 
 export interface GraphEdge {
@@ -253,7 +253,7 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
  * ids of the model); the model gives label and kind. Any other IRI is an "Other resource" node; vocabulary
  * IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes. "x rdf:type T" still draws x when T is not one.
  */
-/** An organisation's profile with what it says about one file version (see profile.ts). */
+/** The profile with what it says about one file version (see profile.ts). */
 export interface ProfiledView {
   profile: Profile;
   data: ProfileData;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { legendOverrides, MAX_STYLE_RULES, parseGraphStyle, withExtraStyle } from './presetStyle';
 
-describe('parseGraphStyle: an organisation style sheet (CSS syntax), filtered', () => {
+describe('parseGraphStyle: a style sheet (CSS syntax), filtered', () => {
   it('keeps allowed visual properties, data() mappers and node / edge selectors; comments and quotes are fine', () => {
     const { style, warnings } = parseGraphStyle(`
       /* links named by their predicate IRI */
@@ -54,7 +54,7 @@ describe('legendOverrides', () => {
 });
 
 describe('withExtraStyle', () => {
-  it('puts the organisation rules on top and repeats the state rules after them', () => {
+  it('puts the style.css rules on top and repeats the state rules after them', () => {
     const sheet = [{ selector: 'node' }, { selector: 'node:selected' }, { selector: 'node.focus' }, { selector: 'edge' }];
     const extra = [{ selector: 'node', style: { 'border-color': 'red' } }];
     expect(withExtraStyle(sheet, []).map((r) => r.selector)).toEqual(['node', 'node:selected', 'node.focus', 'edge']);

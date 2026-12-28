@@ -21,7 +21,7 @@ ex:Steel  a skos:Concept ; skos:prefLabel "Steel"@en ; skos:broader ex:Iron , ex
 ex:Element rdfs:subClassOf skos:Concept .
 `;
 
-// The organisation's base file: kinds and link kinds as standard SHACL shapes (JSON-LD).
+// A base file: kinds and link kinds as standard SHACL shapes (JSON-LD).
 const BASE = JSON.stringify({
   '@context': {
     sh: 'http://www.w3.org/ns/shacl#',
