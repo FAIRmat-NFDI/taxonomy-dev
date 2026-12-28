@@ -44,7 +44,7 @@ beforeAll(async () => {
   const parsed = await parseTurtle(FIXTURE);
   model = materialize(parsed);
   store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad })); // as the SPARQL worker does
-  presets = await loadPresets();
+  presets = (await loadPresets(null, null)).presets;
 });
 
 const triplesOf = (preset: GraphPreset): GraphTriple[] =>
@@ -61,7 +61,7 @@ describe('parsePresets (SHACL-AF)', () => {
       @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix dcterms: <http://purl.org/dc/terms/> .
       <#p> a sh:NodeShape ; dcterms:title "P" ; dcterms:description "D" ;
         sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct "B" ] , [ a sh:SPARQLRule ; sh:order 1 ; sh:construct "A" ] .
-      <#plus> a sh:NodeShape ; dcterms:requires <base/owl.ttl#owl> ; sh:rule [ a sh:SPARQLRule ; sh:construct "D" ] .
+      <#plus> a sh:NodeShape ; dcterms:requires <base.ttl#owl> ; sh:rule [ a sh:SPARQLRule ; sh:construct "D" ] .
       <#empty> a sh:NodeShape ; dcterms:title "No rules" .
       <#off> a sh:NodeShape ; sh:deactivated true ; sh:rule [ a sh:SPARQLRule ; sh:construct "C" ] .`);
     expect(rest.map((p) => [p.id, p.shown, p.requires])).toEqual([

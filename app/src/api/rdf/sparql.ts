@@ -26,14 +26,7 @@ function getWorker(): Worker {
     if ('error' in data) request.reject(new AppError('PARSE_ERROR', data.error));
     else request.resolve(data.result);
   };
-  worker.onerror = (event) => {
-    const error = new AppError('UNKNOWN', `SPARQL engine failed: ${event.message}`);
-    pending.forEach((p) => p.reject(error));
-    pending.clear();
-    worker?.terminate();
-    worker = null;
-    workerVersion = null;
-  };
+  worker.onerror = (event) => stopWorker(new AppError('UNKNOWN', `SPARQL engine failed: ${event.message}`));
   return worker;
 }
 
@@ -41,14 +34,30 @@ function getWorker(): Worker {
  * Runs a SPARQL 1.1 query (SELECT / ASK / CONSTRUCT / DESCRIBE) over the ontology text in a Web Worker
  * (Oxigraph, WebAssembly — loaded on first use). Rejects with the engine's message on syntax errors.
  */
-export function runSparql(text: string, version: string, query: string): Promise<SparqlResult> {
+export function runSparql(text: string, version: string, query: string, timeoutMs?: number): Promise<SparqlResult> {
   if (typeof Worker === 'undefined') return Promise.reject(new AppError('NOT_IMPLEMENTED', 'SPARQL needs a browser with Web Workers.'));
   const w = getWorker();
   const id = nextId++;
   const sendText = workerVersion !== version;
   workerVersion = version;
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    // A query cannot be interrupted inside the engine: past the time limit the worker is stopped (and
+    // started again, with the file, for the next query).
+    const timer = timeoutMs ? setTimeout(() => stopWorker(new AppError('UNKNOWN', `The query took longer than ${timeoutMs / 1000} s and was stopped.`)), timeoutMs) : null;
+    const done = <T,>(f: (v: T) => void) => (v: T) => {
+      if (timer) clearTimeout(timer);
+      f(v);
+    };
+    pending.set(id, { resolve: done(resolve), reject: done(reject) });
     w.postMessage({ id, version, query, ...(sendText ? { text } : {}) } satisfies SparqlRequest);
   });
+}
+
+/** Stops the worker and fails every query still waiting (a new worker starts on the next query). */
+function stopWorker(error: AppError) {
+  pending.forEach((p) => p.reject(error));
+  pending.clear();
+  worker?.terminate();
+  worker = null;
+  workerVersion = null;
 }

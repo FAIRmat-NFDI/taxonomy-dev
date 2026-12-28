@@ -1,33 +1,35 @@
 import { useQuery } from '@tanstack/react-query';
-import { graphFromTriples, presetsApi, runSparql, withPrefixes, type GraphPreset, type OntologyModel, type GraphTriple } from '@/api';
+import { graphFromTriples, presetsApi, type GraphPreset, type OntologyModel } from '@/api';
+import { useOntology } from './useOntology';
 
-/** The default graph presets (shipped with the app for now; one place to swap in the backend later). */
+/**
+ * The graph presets of the loaded ontology: from its repository (graph-presets/), else the built-in ones.
+ * Read once per file version, the same way as the ontology file (anonymous at a commit, or signed in).
+ */
 export function usePresets() {
-  return useQuery({ queryKey: ['graph-presets'], queryFn: presetsApi.loadPresets, staleTime: Infinity });
+  const { source, access } = useOntology();
+  const read = access && access.read !== 'login-required' ? access.read : null;
+  return useQuery({
+    queryKey: ['graph-presets', source?.owner, source?.repo, source?.branch, source?.commit, read],
+    queryFn: () => presetsApi.loadPresets(source, read),
+    staleTime: Infinity,
+  });
 }
 
 /**
  * The graph a preset draws for one file version: its base's rules (if it adds to one) and its own CONSTRUCT
- * rules run in order (SPARQL worker); their triples become the graph. `ownKinds`: node kinds of its own rules.
- * Disabled for no preset (the built-in OWL graph) or no text.
+ * rules run in order (SPARQL worker, with limits); their triples become the graph. `ownKinds`: node kinds of
+ * its own rules. Disabled for no preset (the built-in OWL graph) or no text.
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
   return useQuery({
-    queryKey: ['graph-preset', preset?.id, version],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
-      const run = async (rules: string[]) => {
-        const triples: GraphTriple[] = [];
-        for (const rule of rules) {
-          const result = await runSparql(text!, version, withPrefixes(rule, model.prefixes));
-          if (result.kind === 'construct') triples.push(...result.triples);
-        }
-        return triples;
-      };
-      const own = await run(preset!.rules);
-      const base = preset!.base ? await run(preset!.base.rules) : [];
+      const own = await presetsApi.runPresetRules(preset!.rules, text!, version, model.prefixes);
+      const base = preset!.base ? await presetsApi.runPresetRules(preset!.base.rules, text!, version, model.prefixes) : [];
       const ownKinds = [...new Set(graphFromTriples(model, own).nodes.map((n) => n.kind))];
       return { graph: graphFromTriples(model, [...base, ...own]), ownKinds };
     },

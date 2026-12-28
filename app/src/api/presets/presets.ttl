@@ -1,6 +1,6 @@
 # Default graph presets (admin-configured). Each preset is a SHACL-AF node shape whose SPARQL 1.1 CONSTRUCT
-# rules produce the triples (h r t) the graph draws (see base/owl.ttl for how triples become nodes and links).
-# dcterms:requires <base/owl.ttl#owl> = adds to the OWL base graph; without it, the preset replaces it.
+# rules produce the triples (h r t) the graph draws (see base.ttl for how triples become nodes and links).
+# dcterms:requires <base.ttl#owl> = adds to the OWL base graph; without it, the preset replaces it.
 # sh:deactivated true = not in the default view: the preset is listed behind the "+" chip.
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
@@ -16,7 +16,7 @@ WHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?c) && isIRI(?p)) }
 
 <#nomad> a sh:NodeShape ;
   dcterms:title "NOMAD" ;
-  dcterms:requires <base/owl.ttl#owl> ;
+  dcterms:requires <base.ttl#owl> ;
   dcterms:description "The OWL graph plus each property's representation (HasRepresentation) and signal quantity kind (HasSignal)." ;
   sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """
 PREFIX owl: <http://www.w3.org/2002/07/owl#>

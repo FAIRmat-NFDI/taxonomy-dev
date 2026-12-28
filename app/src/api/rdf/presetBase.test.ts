@@ -9,7 +9,7 @@ import { parsePresets } from './presets';
 import { toSparqlResult } from './sparqlResult';
 import { storeQuads } from './sparqlStore';
 
-const base = parsePresets(readFileSync(new URL('../presets/base/owl.ttl', import.meta.url), 'utf8'))[0]!;
+const base = parsePresets(readFileSync(new URL('../presets/base.ttl', import.meta.url), 'utf8'))[0]!;
 
 /** The base preset's graph for a Turtle text: the store is filled from the app's parse (same blank ids). */
 async function bothGraphs(text: string): Promise<{ code: OntologyGraph; rules: OntologyGraph }> {

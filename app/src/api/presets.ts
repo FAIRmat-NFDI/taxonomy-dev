@@ -1,13 +1,92 @@
-import { parsePresets, type GraphPreset } from './rdf/presets';
+import { AppError, isAppError } from './errors';
+import { getFile, getPublicFile } from './github/repository';
+import type { LoadedSource } from './ontology';
+import { runSparql } from './rdf/sparql';
+import type { GraphTriple } from './rdf/sparqlResult';
+import { withPrefixes } from './rdf/sparqlResult';
+import { checkRule, MAX_PRESET_FILE, MAX_PRESET_TRIPLES, parsePresets, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
+import builtInBase from './presets/base.ttl?raw';
+import builtInPresets from './presets/presets.ttl?raw';
+import type { ReadMode } from './types';
 
-// Default presets ship with the app for now; later they come from the backend (database) behind this same call.
-// presets/*.ttl are the chips; presets/base/*.ttl are base graphs a preset can add to (dcterms:requires).
-const files = import.meta.glob<string>('./presets/*.ttl', { query: '?raw', import: 'default', eager: true });
-const baseFiles = import.meta.glob<string>('./presets/base/*.ttl', { query: '?raw', import: 'default', eager: true });
+/** Where the presets came from: the ontology repository, or the app's built-in files (none in the repository). */
+export type PresetOrigin = 'repository' | 'built-in';
 
-/** The default (admin-configured) graph presets, in file then shape order, each with the base it adds to. */
-export function loadPresets(): Promise<GraphPreset[]> {
-  const bases = Object.values(baseFiles).flatMap((turtle) => parsePresets(turtle));
-  const presets = Object.values(files).flatMap((turtle) => parsePresets(turtle));
-  return Promise.resolve(presets.map((p) => ({ ...p, base: bases.find((b) => p.requires.includes(b.id)) })));
+export interface PresetSet {
+  /** The base graph (default view) presets can add to. */
+  base: GraphPreset;
+  /** The chips, each with the base it adds to resolved. */
+  presets: GraphPreset[];
+  origin: { base: PresetOrigin; presets: PresetOrigin };
+  /** A repository file that could not be used (the built-in one is used instead). */
+  warning: string | null;
+}
+
+/** The files, next to the ontology file in its repository (same branch and commit). */
+export const PRESET_FILES = { base: 'graph-presets/base.ttl', presets: 'graph-presets/presets.ttl' } as const;
+
+const nextTo = (ontologyPath: string, file: string) => (ontologyPath.includes('/') ? `${ontologyPath.replace(/[^/]*$/, '')}${file}` : file);
+
+/** A repository file's text, or null when the repository does not have it. */
+async function readRepositoryFile(source: LoadedSource, read: ReadMode, path: string): Promise<string | null> {
+  try {
+    if (read === 'anonymous' && !source.commit) return null; // anonymous reads are pinned to a commit
+    const file = read === 'anonymous' ? await getPublicFile(path, source.commit!, source.branch) : await getFile(path, source.branch);
+    if (file.content.length > MAX_PRESET_FILE) throw new AppError('PARSE_ERROR', `${path} is larger than ${MAX_PRESET_FILE / 1024} KB.`);
+    return file.content;
+  } catch (e) {
+    if (isAppError(e) && e.code === 'NOT_FOUND') return null;
+    throw e;
+  }
+}
+
+/**
+ * The graph presets for an ontology: `graph-presets/base.ttl` and `graph-presets/presets.ttl` from its own
+ * repository (so each organisation ships its own views), else the app's built-in ones (OWL base, NOMAD,
+ * Taxonomy). A repository file that cannot be read or parsed falls back to the built-in one, with a warning.
+ * Later the same call can read presets from the backend (database).
+ */
+export async function loadPresets(source: LoadedSource | null, read: ReadMode | null): Promise<PresetSet> {
+  const warnings: string[] = [];
+  const pick = async (file: string, builtIn: string) => {
+    if (source && read) {
+      const path = nextTo(source.path, file);
+      try {
+        const text = await readRepositoryFile(source, read, path);
+        if (text !== null) {
+          const presets = parsePresets(text);
+          if (presets.length) return { presets, origin: 'repository' as const };
+          warnings.push(`${path} has no preset (sh:NodeShape with sh:rule).`);
+        }
+      } catch (e) {
+        warnings.push(`${path}: ${(e as Error).message}`);
+      }
+    }
+    return { presets: parsePresets(builtIn), origin: 'built-in' as const };
+  };
+  const [bases, chips] = await Promise.all([pick(PRESET_FILES.base, builtInBase), pick(PRESET_FILES.presets, builtInPresets)]);
+  const base = bases.presets[0]!;
+  return {
+    base,
+    presets: chips.presets.map((p) => ({ ...p, base: p.requires.includes(base.id) ? base : undefined })),
+    origin: { base: bases.origin, presets: chips.origin },
+    warning: warnings.length ? `Built-in graph presets used instead: ${warnings.join(' · ')}` : null,
+  };
+}
+
+/**
+ * Runs preset rules in order over a file version (SPARQL worker) and returns their triples. Rules can come from
+ * any repository, so: CONSTRUCT only, no SERVICE (no network calls), a time limit per rule and a triple cap.
+ */
+export async function runPresetRules(rules: string[], text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[]> {
+  const triples: GraphTriple[] = [];
+  for (const [i, rule] of rules.entries()) {
+    const problem = checkRule(rule);
+    if (problem) throw new AppError('PARSE_ERROR', `Rule ${i + 1}: ${problem}`);
+    const result = await runSparql(text, version, withPrefixes(rule, prefixes), RULE_TIMEOUT_MS);
+    if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', `Rule ${i + 1}: only CONSTRUCT queries can draw a graph.`);
+    triples.push(...result.triples);
+    if (triples.length > MAX_PRESET_TRIPLES) throw new AppError('PARSE_ERROR', `More than ${MAX_PRESET_TRIPLES.toLocaleString('en')} triples: too many to draw.`);
+  }
+  return triples;
 }

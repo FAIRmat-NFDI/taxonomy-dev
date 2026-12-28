@@ -1,5 +1,5 @@
 # The base graph: every OWL 2 construct, as SPARQL 1.1 CONSTRUCT rules (h r t). Presets add on to it
-# (dcterms:requires <owl.ttl#owl>) or replace it. Another base (e.g. SKOS) is another file like this one.
+# (dcterms:requires <base.ttl#owl>) or replace it. Another base (e.g. SKOS) is another file like this one.
 #  - a plain triple is a link, labelled with its predicate's name;
 #  - a labelled link is an rdf:Statement (rdf:subject / rdf:predicate / rdf:object / rdfs:label);
 #  - "x a T" draws x even when T is not drawn (vocabulary class);

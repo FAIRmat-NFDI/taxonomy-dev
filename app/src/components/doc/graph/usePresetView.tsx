@@ -28,7 +28,7 @@ export interface PresetView {
   preset: GraphPreset | null;
   /** The preset chip row, for the legend (false when there are no presets). */
   presetRow: ReactNode;
-  /** Error alert when a preset's rules fail (null otherwise). */
+  /** Error alert when a preset's rules fail, or a warning when the repository's preset files can't be used. */
   presetError: ReactNode;
 }
 
@@ -37,7 +37,10 @@ export interface PresetView {
  * the legend reset when the drawn graph changes (during render, so the graph is laid out once).
  */
 export function usePresetView({ model, text, version, base, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
-  const presets = usePresets().data ?? [];
+  const loaded = usePresets();
+  const presets = loaded.data?.presets ?? [];
+  const [warningClosed, setWarningClosed] = useState<string | null>(null);
+  const warning = loaded.data?.warning ?? (loaded.error ? `Graph presets could not be loaded: ${loaded.error.message}` : null);
   const [presetId, setPresetId] = useState<string | null>(null);
   const preset = presets.find((p) => p.id === presetId) ?? null;
   const query = usePresetGraph(preset, model, text, version);
@@ -65,6 +68,10 @@ export function usePresetView({ model, text, version, base, showDeprecated, keep
   const presetError = query.error ? (
     <Alert severity="error" onClose={() => choose(null)}>
       Preset “{preset?.title}” failed: {query.error.message}
+    </Alert>
+  ) : warning && warning !== warningClosed ? (
+    <Alert severity="warning" onClose={() => setWarningClosed(warning)}>
+      {warning}
     </Alert>
   ) : null;
   return { graph, preset, presetRow, presetError };

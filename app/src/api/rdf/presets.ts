@@ -7,7 +7,7 @@ import { Parser, type Quad } from 'n3';
  *   <#taxonomy> a sh:NodeShape ;
  *     dcterms:title "Taxonomy" ; dcterms:description "…" ;
  *     sh:deactivated false ;   # true: not in the default view (listed behind "+")
- *     dcterms:requires <base/owl.ttl#owl> ;   # adds to that base preset; without it, replaces the base
+ *     dcterms:requires <base.ttl#owl> ;   # adds to that base preset; without it, replaces the base
  *     sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """CONSTRUCT { … } WHERE { … }""" ] .
  */
 export interface GraphPreset {
@@ -22,6 +22,22 @@ export interface GraphPreset {
   requires: string[];
   /** The base preset it adds to, resolved by the loader (see presets.ts). */
   base?: GraphPreset;
+}
+
+/** Limits for preset files and rules (they can come from any ontology repository). */
+export const MAX_PRESET_FILE = 256 * 1024;
+export const MAX_PRESET_TRIPLES = 100_000;
+export const RULE_TIMEOUT_MS = 20_000;
+
+/**
+ * Why a rule may not run (null = fine). SERVICE (federated query) is refused so a rule never reaches the
+ * network. The word is refused anywhere in the text (also in comments or strings): strict, but it cannot be
+ * hidden. The query kind is checked again on the result (see runPresetRules).
+ */
+export function checkRule(query: string): string | null {
+  if (/\bSERVICE\b/i.test(query)) return 'SERVICE (federated queries) is not allowed, also not in comments or strings.';
+  if (!/\bCONSTRUCT\b/i.test(query)) return 'only CONSTRUCT queries can draw a graph.';
+  return null;
 }
 
 const SH = 'http://www.w3.org/ns/shacl#';
