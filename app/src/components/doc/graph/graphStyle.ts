@@ -1,4 +1,4 @@
-import type { EdgeRelation, GraphNodeKind } from '@/api';
+import type { EdgeRelation, GraphNodeKind, LinkKind, NodeKind } from '@/api';
 import { entityColors, fairmatColors, nomadColors, nomadGuiTints } from '@/theme';
 
 /**
@@ -79,3 +79,22 @@ export const EDGE_STYLES: Record<EdgeRelation, EdgeStyle> = {
   operand: { label: 'Expression operand', color: '#B0BEC5', line: 'dotted', arrow: 'vee' },
   other: { label: 'Other', color: '#E0E0E0', line: 'solid', arrow: 'triangle' },
 };
+
+/** Colours for kinds an organisation's profile defines (in their sh:order); style.json can set its own. */
+const PROFILE_COLORS = [nomadColors.primary, fairmatColors.areaB, fairmatColors.areaE, nomadColors.camels, fairmatColors.areaC, fairmatColors.areaF, fairmatColors.areaD, nomadColors.oasis];
+
+/** The look of a node kind: an OWL 2 one, or a neutral one per profile kind (by its order). */
+export function nodeStyle(kind: NodeKind, order = 0, name?: string): NodeStyle {
+  return (
+    NODE_STYLES[kind as GraphNodeKind] ?? {
+      label: name ?? kind,
+      color: PROFILE_COLORS[(Number.isFinite(order) ? Math.max(0, order - 1) : 0) % PROFILE_COLORS.length]!,
+      shape: 'round-rectangle',
+    }
+  );
+}
+
+/** The look of a link kind: an OWL 2 one, or a neutral one for a profile's link kinds. */
+export function edgeStyle(relation: LinkKind, name?: string): EdgeStyle {
+  return EDGE_STYLES[relation as EdgeRelation] ?? { label: name ?? relation, color: '#616161', line: 'solid', arrow: 'triangle' };
+}

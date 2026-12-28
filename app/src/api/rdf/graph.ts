@@ -1,5 +1,6 @@
 import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
 import { compactIri } from './materialize';
+import type { Profile, ProfileData } from './profile';
 import type { GraphTriple } from './sparqlResult';
 import { BUILTIN_NAMESPACES, OWL, RDF, RDFS } from './vocab';
 
@@ -30,10 +31,16 @@ export type GraphNodeKind =
   /** An IRI a graph preset draws that the ontology model does not classify (e.g. only referenced). */
   | 'resource';
 
+/** A node kind: an OWL 2 one, or one an organisation's profile defines (its shape's id, e.g. "concept"). */
+export type NodeKind = GraphNodeKind | (string & {});
+
 export interface GraphNode {
   id: string;
   label: string;
-  kind: GraphNodeKind;
+  kind: NodeKind;
+  /** Legend name and order of a profile kind (the OWL 2 kinds have their own). */
+  kindName?: string;
+  kindOrder?: number;
   /** Referenced, but not declared in this file. */
   external: boolean;
   /** Its rdf:type IRIs outside the OWL / RDF vocabularies, space-separated (for style sheets: node[types *= '…']). */
@@ -61,12 +68,18 @@ export type EdgeRelation =
   | 'operand'
   | 'other';
 
+/** A link kind: an OWL 2 one, or one an organisation's profile defines (its property shape's id). */
+export type LinkKind = EdgeRelation | (string & {});
+
 export interface GraphEdge {
   id: string;
   source: string;
   target: string;
   label: string;
-  relation: EdgeRelation;
+  relation: LinkKind;
+  /** Legend name and order of a profile link kind. */
+  relationName?: string;
+  relationOrder?: number;
   /** The IRI that names the link: its predicate, or the quantifier of a flattened restriction (owl:someValuesFrom, …). */
   predicate: string;
   line: number;
@@ -240,14 +253,51 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
  * ids of the model); the model gives label and kind. Any other IRI is an "Other resource" node; vocabulary
  * IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes. "x rdf:type T" still draws x when T is not one.
  */
-export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): OntologyGraph {
+/** An organisation's profile with what it says about one file version (see profile.ts). */
+export interface ProfiledView {
+  profile: Profile;
+  data: ProfileData;
+}
+
+/** Nodes and link kinds from a profile instead of the OWL 2 model. */
+function profiled({ profile, data }: ProfiledView, model: OntologyModel) {
+  const kinds = new Map(profile.kinds.map((k) => [k.id, k]));
+  const relations = new Map(profile.relations.map((r) => [r.path, r]));
+  const defined = new Set(data.defined);
+  const shortName = (id: string) => data.labelOf[id] ?? (id.includes(':') ? compactIri(id, model.prefixes).replace(/^[^:]*:/, '') : '[ ]');
+  return {
+    node(id: string): GraphNode | null {
+      const kind = kinds.get(data.kindOf[id] ?? '');
+      if (!kind && (BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) || !id.includes(':'))) return null; // vocabulary, unmatched blank
+      const isIri = id.includes(':');
+      return {
+        id,
+        label: shortName(id),
+        kind: kind?.id ?? 'resource',
+        ...(kind ? { kindName: kind.name, kindOrder: kind.order } : {}),
+        external: isIri && !defined.has(id),
+        types: '',
+      };
+    },
+    link(p: string) {
+      const r = relations.get(p);
+      return r ? { relation: r.id, relationName: r.name, relationOrder: r.order } : { relation: 'other' };
+    },
+    predicateLabel: (p: string) => (p === RDF.type ? 'type' : shortName(p)),
+  };
+}
+
+export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], profile?: ProfiledView): OntologyGraph {
   const entities = entityNodes(model);
   const nodes = new Map<string, GraphNode>();
   const edges = new Map<string, GraphEdge>();
   // An IRI the model does not know (e.g. only referenced) is still a node; vocabulary IRIs (owl:Class, …) are not.
   const resourceNode = (id: string): GraphNode | null =>
     id.includes(':') && !BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) ? { id, label: nameOf(model, id), kind: 'resource', external: true, types: '' } : null;
-  const nodeOf = (id: string) => entities.get(id) ?? expressionNode(model, id) ?? resourceNode(id);
+  const own = profile ? profiled(profile, model) : null;
+  const nodeOf = (id: string) => (own ? own.node(id) : (entities.get(id) ?? expressionNode(model, id) ?? resourceNode(id)));
+  const linkOf = (p: string) => (own ? own.link(p) : { relation: relationOf(model, p) });
+  const labelOf = (p: string) => (own ? own.predicateLabel(p) : predicateLabel(model, p));
 
   const reifiers = new Set(triples.filter((t) => t.predicate === RDF.type && t.object === RDF.Statement).map((t) => t.subject));
   const parts = new Map<string, Partial<Record<'s' | 'p' | 'o' | 'label', string>>>();
@@ -266,7 +316,7 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): 
   }
   for (const { s, p, o, label } of parts.values()) if (s && p && o) links.push({ s, p, o, label });
 
-  for (const { s, p, o, label = predicateLabel(model, p) } of links) {
+  for (const { s, p, o, label = labelOf(p) } of links) {
     const source = nodeOf(s);
     const target = nodeOf(o);
     // "x a T" draws x even when T is not drawn (e.g. owl:Class)
@@ -275,7 +325,7 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): 
     nodes.set(s, source);
     nodes.set(o, target);
     const id = `${s}|${label}|${o}`;
-    if (!edges.has(id)) edges.set(id, { id, source: s, target: o, label, relation: relationOf(model, p), predicate: p, line: 0 });
+    if (!edges.has(id)) edges.set(id, { id, source: s, target: o, label, ...linkOf(p), predicate: p, line: 0 });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
@@ -284,12 +334,16 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): 
  * The graph without deprecated entities and their links (except `keep`, e.g. the node being viewed).
  * Anonymous expressions that only a hidden entity pointed at go too.
  */
-export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null): OntologyGraph {
-  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && model.entities[n.id]?.deprecated).map((n) => n.id));
+export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null, profile?: ProfileData): OntologyGraph {
+  // With a profile, owl:deprecated as it found it; otherwise the OWL model's.
+  const deprecated = profile ? new Set(profile.deprecated) : null;
+  const isDeprecated = (id: string) => (deprecated ? deprecated.has(id) : !!model.entities[id]?.deprecated);
+  const isThing = (id: string) => (profile ? id in profile.kindOf : !!model.entities[id]);
+  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && isDeprecated(n.id)).map((n) => n.id));
   if (!hidden.size) return graph;
   const visible = graph.edges.filter((e) => !hidden.has(e.source) && !hidden.has(e.target));
   const targets = new Set(visible.map((e) => e.target));
-  for (const n of graph.nodes) if (!model.entities[n.id] && !targets.has(n.id)) hidden.add(n.id);
+  for (const n of graph.nodes) if (!isThing(n.id) && !targets.has(n.id)) hidden.add(n.id);
   return { nodes: graph.nodes.filter((n) => !hidden.has(n.id)), edges: visible.filter((e) => !hidden.has(e.source)) };
 }
 

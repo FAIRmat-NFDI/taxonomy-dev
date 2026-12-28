@@ -6,6 +6,7 @@ import { endRuleChain, parseInWorker, runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { EMPTY_STYLE, parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
+import { parseProfile, profileData, type Profile, type ProfileData } from './rdf/profile';
 import { checkRule, MAX_PRESET_FILE, MAX_PRESET_TRIPLES, parsePresets, PRESET_BASE_IRI, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
 import builtInBase from './presets/base.jsonld?raw';
 import builtInPresets from './presets/presets.jsonld?raw';
@@ -20,6 +21,8 @@ export interface PresetSet {
   /** The chips, each with the base it adds to resolved. */
   presets: GraphPreset[];
   origin: { base: PresetOrigin; presets: PresetOrigin };
+  /** What things are (kind shapes in the repository's base file); null = the OWL 2 code decides. */
+  profile: Profile | null;
   /** The organisation's look on top of the default one (graph-presets/style.json); empty when it has none. */
   style: GraphStyle;
   /** A repository file that could not be used (the built-in one is used instead). */
@@ -59,15 +62,16 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
       try {
         const text = await readRepositoryFile(source, read, path);
         if (text !== null) {
-          const presets = parsePresets(await parseRdf(text, formatOf(path) ?? 'jsonld', PRESET_BASE_IRI, engine));
-          if (presets.length) return { presets, origin: 'repository' as const };
+          const triples = await parseRdf(text, formatOf(path) ?? 'jsonld', PRESET_BASE_IRI, engine);
+          const presets = parsePresets(triples);
+          if (presets.length) return { presets, origin: 'repository' as const, profile: parseProfile(triples) };
           warnings[file] = `${path} has no preset (sh:NodeShape with sh:rule).`;
         }
       } catch (e) {
         warnings[file] = `${path}: ${(e as Error).message}`;
       }
     }
-    return { presets: parsePresets(await parseRdf(builtIn, 'jsonld', PRESET_BASE_IRI, engine)), origin: 'built-in' as const };
+    return { presets: parsePresets(await parseRdf(builtIn, 'jsonld', PRESET_BASE_IRI, engine)), origin: 'built-in' as const, profile: null };
   };
   const styleSheet = async (): Promise<GraphStyle> => {
     if (!source || !read) return EMPTY_STYLE;
@@ -92,6 +96,7 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
     base,
     presets: chips.presets.map((p) => ({ ...p, base: p.requires.includes(base.id) ? base : undefined })),
     origin: { base: bases.origin, presets: chips.origin },
+    profile: bases.profile,
     style,
     warning: notices.length ? notices.join(' · ') : null,
   };
@@ -122,4 +127,15 @@ export async function runPresetRules(rules: string[], text: string, version: str
     endRuleChain(chain);
   }
   return perRule;
+}
+
+/**
+ * What a profile says about one file version: each thing's kind (the first kind shape it matches, in
+ * sh:order), name, whether it is deprecated, and what the file defines. Runs as SPARQL in the worker.
+ */
+export function runProfile(profile: Profile, text: string, version: string): Promise<ProfileData> {
+  return profileData(profile, async (query) => {
+    const result = await runSparql(text, version, query, RULE_TIMEOUT_MS);
+    return result.kind === 'construct' ? result.triples : [];
+  });
 }

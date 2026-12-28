@@ -1,6 +1,6 @@
 import type { ElementDefinition } from 'cytoscape';
-import type { GraphNodeKind } from '@/api';
-import { NODE_STYLES, type NodeShape } from './graphStyle';
+import type { NodeKind } from '@/api';
+import { nodeStyle, type NodeShape } from './graphStyle';
 
 /**
  * Fitting a label inside a node shape. Each shape has a usable text box: a share of the node size
@@ -36,7 +36,7 @@ const BASE_SIZE = 38;
 const NARROW_SIZE = 46;
 const EXPRESSION_SIZE = 30;
 const NARROW: ReadonlySet<NodeShape> = new Set(['diamond', 'round-diamond', 'round-triangle', 'vee']);
-const EXPRESSION_KINDS: ReadonlySet<GraphNodeKind> = new Set(['restriction', 'booleanExpression', 'enumeration', 'dataRange', 'inverseProperty', 'expression']);
+const EXPRESSION_KINDS: ReadonlySet<NodeKind> = new Set(['restriction', 'booleanExpression', 'enumeration', 'dataRange', 'inverseProperty', 'expression']);
 
 /** Font sizes (px) and the average width of one bold character, relative to the font size. */
 export const LABEL_FONT = 7;
@@ -44,21 +44,21 @@ export const SELECTED_FONT = 10;
 const CHAR_WIDTH = 0.6;
 const LINE_HEIGHT = 1.15;
 
-const boxOf = (kind: GraphNodeKind) => BOX[NODE_STYLES[kind].shape];
+const boxOf = (kind: NodeKind) => BOX[nodeStyle(kind).shape];
 
-export function nodeSize(kind: GraphNodeKind): number {
+export function nodeSize(kind: NodeKind): number {
   if (EXPRESSION_KINDS.has(kind)) return EXPRESSION_SIZE;
-  return NARROW.has(NODE_STYLES[kind].shape) ? NARROW_SIZE : BASE_SIZE;
+  return NARROW.has(nodeStyle(kind).shape) ? NARROW_SIZE : BASE_SIZE;
 }
 
 /** Text box (width, offset) for a node of this kind at size `size`. */
-export function textBox(kind: GraphNodeKind, size: number) {
+export function textBox(kind: NodeKind, size: number) {
   const box = boxOf(kind);
   return { maxWidth: Math.floor(size * box.width), marginY: Math.round(size * box.dy) };
 }
 
 /** The label as it fits in the small node: whole if it fits, else shortened with "…". */
-export function fittedLabel(kind: GraphNodeKind, label: string): string {
+export function fittedLabel(kind: NodeKind, label: string): string {
   const size = nodeSize(kind);
   const font = EXPRESSION_KINDS.has(kind) ? LABEL_FONT - 1 : LABEL_FONT;
   const perLine = Math.max(3, Math.floor((size * boxOf(kind).width) / (font * CHAR_WIDTH)));
@@ -67,7 +67,7 @@ export function fittedLabel(kind: GraphNodeKind, label: string): string {
 }
 
 /** Size a selected node grows to so its whole label fits (wrapped) inside its shape. */
-export function expandedSize(kind: GraphNodeKind, label: string): number {
+export function expandedSize(kind: NodeKind, label: string): number {
   const box = boxOf(kind);
   const char = SELECTED_FONT * CHAR_WIDTH;
   const line = SELECTED_FONT * LINE_HEIGHT;
@@ -82,5 +82,5 @@ export function expandedSize(kind: GraphNodeKind, label: string): number {
  * every time a node moves (live forces).
  */
 export function withFittedLabels(elements: ElementDefinition[]): ElementDefinition[] {
-  return elements.map((e) => (e.group === 'nodes' ? { ...e, data: { ...e.data, fitted: fittedLabel(e.data.kind as GraphNodeKind, String(e.data.label ?? '')) } } : e));
+  return elements.map((e) => (e.group === 'nodes' ? { ...e, data: { ...e.data, fitted: fittedLabel(e.data.kind as NodeKind, String(e.data.label ?? '')) } } : e));
 }

@@ -1,4 +1,4 @@
-import type { GraphNodeKind, OntologyGraph } from '@/api';
+import type { NodeKind, OntologyGraph } from '@/api';
 import { DEFAULT_KINDS } from './graphFilter';
 
 /** A chip of the preset row (a preset; none selected = the OWL graph). */
@@ -24,7 +24,7 @@ export function visibleChips(chips: PresetChip[], selected: string | null, expan
  * base → every kind it draws; a preset adding to the base → the base's start kinds plus the kinds of its own
  * rules; a preset replacing the base → every kind it draws.
  */
-export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; owlGraph: OntologyGraph; addsToBase: boolean; ownKinds: GraphNodeKind[] }): readonly GraphNodeKind[] {
+export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; owlGraph: OntologyGraph; addsToBase: boolean; ownKinds: NodeKind[] }): readonly NodeKind[] {
   const kinds = (g: OntologyGraph) => g.nodes.map((n) => n.kind);
   const baseKinds = o.base === o.owlGraph ? DEFAULT_KINDS : kinds(o.base);
   if (o.graph === o.base) return baseKinds;

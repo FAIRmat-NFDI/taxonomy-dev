@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Box, Divider, IconButton, Paper, Tooltip, useTheme, type Theme } from '@mui/material';
 import cytoscape, { type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { withExtraStyle, type EdgeRelation, type GraphNodeKind, type GraphStyleRule } from '@/api';
+import { withExtraStyle, type GraphStyleRule, type LinkKind, type NodeKind } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
 import { layoutOptions, pin, rest, restingForces, wake } from './graphLayout';
-import { EDGE_STYLES, NODE_STYLES } from './graphStyle';
+import { edgeStyle as linkStyle, nodeStyle } from './graphStyle';
 import { expandedSize, LABEL_FONT, nodeSize, SELECTED_FONT, textBox, withFittedLabels } from './nodeLabel';
 
 
@@ -57,10 +57,12 @@ function fitView(cy: cytoscape.Core) {
 }
 
 /** Readable text on the node colour (MUI's contrast helper); dark text on light, faded fills. */
-const kindOf = (el: cytoscape.NodeSingular) => el.data('kind') as GraphNodeKind;
+const kindOf = (el: cytoscape.NodeSingular) => el.data('kind') as NodeKind;
+/** The node's look: its OWL 2 kind's, or a profile kind's (by its sh:order). */
+const styleOf = (el: cytoscape.NodeSingular) => nodeStyle(kindOf(el), el.data('kindOrder') as number | undefined);
 
 function textColor(theme: Theme, el: cytoscape.NodeSingular): string {
-  const style = NODE_STYLES[kindOf(el)];
+  const style = styleOf(el);
   if (el.data('external') || (style.opacity ?? 1) < 1) return theme.palette.text.primary;
   return theme.palette.getContrastText(style.color);
 }
@@ -90,9 +92,9 @@ function stylesheet(theme: Theme): StylesheetJson {
         'text-margin-y': (el: cytoscape.NodeSingular) => textBox(kindOf(el), nodeSize(kindOf(el))).marginY,
         width: (el: cytoscape.NodeSingular) => nodeSize(kindOf(el)),
         height: (el: cytoscape.NodeSingular) => nodeSize(kindOf(el)),
-        shape: (el: cytoscape.NodeSingular) => NODE_STYLES[kindOf(el)].shape,
-        'background-color': (el: cytoscape.NodeSingular) => NODE_STYLES[kindOf(el)].color,
-        'background-opacity': (el: cytoscape.NodeSingular) => NODE_STYLES[kindOf(el)].opacity ?? 1,
+        shape: (el: cytoscape.NodeSingular) => styleOf(el).shape,
+        'background-color': (el: cytoscape.NodeSingular) => styleOf(el).color,
+        'background-opacity': (el: cytoscape.NodeSingular) => styleOf(el).opacity ?? 1,
         'border-width': 1,
         'border-color': palette.background.paper,
         // Growing / shrinking on (de)selection is animated.
@@ -154,7 +156,7 @@ const NO_RULES: GraphStyleRule[] = [];
 /** The default look with the organisation's rules (graph-presets/style.json) on top. */
 const sheetFor = (theme: Theme, extra: GraphStyleRule[]) => withExtraStyle(stylesheet(theme) as { selector: string }[], extra) as StylesheetJson;
 
-const edgeStyle = (el: cytoscape.EdgeSingular) => EDGE_STYLES[el.data('relation') as EdgeRelation];
+const edgeStyle = (el: cytoscape.EdgeSingular) => linkStyle(el.data('relation') as LinkKind);
 
 /**
  * Live d3 forces on the canvas: dragging a node (Cytoscape's own drag) pins it under the pointer and wakes
