@@ -1,5 +1,6 @@
 import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
 import { compactIri } from './materialize';
+import type { Triple } from './sparqlResult';
 import { OWL, RDF, RDFS } from './vocab';
 
 /**
@@ -122,31 +123,39 @@ const EXPRESSION_NODE: Record<ExpressionKind, GraphNodeKind> = {
 
 const MAX_LABEL = 40;
 
-export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
+const nameOf = (model: OntologyModel, iri: string) => model.entities[iri]?.label ?? compactIri(iri, model.prefixes);
+
+const predicateLabel = (model: OntologyModel, p: string) =>
+  p === RDF.type ? 'type' : model.entities[p] ? nameOf(model, p) : compactIri(p, model.prefixes).replace(/^[^:]*:/, '');
+
+function relationOf(model: OntologyModel, predicate: string): EdgeRelation {
+  const known = RELATION[predicate];
+  if (known) return known;
+  const kinds = model.entities[predicate]?.kinds ?? [];
+  if (kinds.includes('annotationProperty')) return 'annotation';
+  if (kinds.includes('objectProperty') || kinds.includes('datatypeProperty')) return 'assertion';
+  return 'other';
+}
+
+/** One node per typed entity of the model (label and OWL 2 kind). */
+function entityNodes(model: OntologyModel): Map<string, GraphNode> {
   const nodes = new Map<string, GraphNode>();
-  const edges = new Map<string, GraphEdge>();
-  const isEntity = (iri: string) => !!model.entities[iri];
-  const nameOf = (iri: string) => model.entities[iri]?.label ?? compactIri(iri, model.prefixes);
-  const predicateLabel = (p: string) => (p === RDF.type ? 'type' : isEntity(p) ? nameOf(p) : compactIri(p, model.prefixes).replace(/^[^:]*:/, ''));
-
-  const relationOf = (predicate: string): EdgeRelation => {
-    const known = RELATION[predicate];
-    if (known) return known;
-    const kinds = model.entities[predicate]?.kinds ?? [];
-    if (kinds.includes('annotationProperty')) return 'annotation';
-    if (kinds.includes('objectProperty') || kinds.includes('datatypeProperty')) return 'assertion';
-    return 'other';
-  };
-
-  const addEdge = (source: string, target: string, label: string, predicate: string, line: number, relation = relationOf(predicate)) => {
-    const id = `${source}|${label}|${target}`;
-    if (!edges.has(id)) edges.set(id, { id, source, target, label, relation, line });
-  };
-
   for (const e of Object.values(model.entities)) {
     if (!e.kinds.length) continue;
     nodes.set(e.iri, { id: e.iri, label: e.label, kind: e.kinds[0]!, external: !e.declared });
   }
+  return nodes;
+}
+
+export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
+  const nodes = entityNodes(model);
+  const edges = new Map<string, GraphEdge>();
+  const isEntity = (iri: string) => !!model.entities[iri];
+
+  const addEdge = (source: string, target: string, label: string, predicate: string, line: number, relation = relationOf(model, predicate)) => {
+    const id = `${source}|${label}|${target}`;
+    if (!edges.has(id)) edges.set(id, { id, source, target, label, relation, line });
+  };
 
   /** "p some C" for a restriction with a named property and a named filler; null otherwise. */
   const flatRestriction = (statements: NodeStatement[]): { label: string; target: string; relation: EdgeRelation } | null => {
@@ -159,7 +168,7 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
       const onClass = statements.find((s) => s.predicate === OWL.onClass)?.value;
       const target = filler.type === 'iri' ? filler.iri : filler.type === 'literal' && onClass?.type === 'iri' ? onClass.iri : null;
       const count = filler.type === 'literal' ? ` ${filler.value}` : '';
-      return target && isEntity(target) ? { label: `${nameOf(property.iri)} ${word}${count}`, target, relation } : null;
+      return target && isEntity(target) ? { label: `${nameOf(model, property.iri)} ${word}${count}`, target, relation } : null;
     }
     return null;
   };
@@ -178,9 +187,9 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
     if (!nodes.has(e.iri)) continue;
     for (const s of e.statements) {
       const v = s.value;
-      if (v.type === 'iri' && isEntity(v.iri) && v.iri !== e.iri) addEdge(e.iri, v.iri, predicateLabel(s.predicate), s.predicate, s.line);
+      if (v.type === 'iri' && isEntity(v.iri) && v.iri !== e.iri) addEdge(e.iri, v.iri, predicateLabel(model, s.predicate), s.predicate, s.line);
       else if (v.type === 'list') {
-        for (const item of v.items) if (item.type === 'iri' && isEntity(item.iri)) addEdge(e.iri, item.iri, predicateLabel(s.predicate), s.predicate, s.line);
+        for (const item of v.items) if (item.type === 'iri' && isEntity(item.iri)) addEdge(e.iri, item.iri, predicateLabel(model, s.predicate), s.predicate, s.line);
       } else if (v.type === 'expression') {
         const statements = model.blankNodes[v.id] ?? [];
         const flat = flatRestriction(statements);
@@ -196,14 +205,35 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
           kind: EXPRESSION_NODE[expression?.kind ?? 'other'],
           external: false,
         });
-        addEdge(e.iri, v.id, predicateLabel(s.predicate), s.predicate, s.line);
+        addEdge(e.iri, v.id, predicateLabel(model, s.predicate), s.predicate, s.line);
         const found: Array<{ iri: string; predicate: string }> = [];
         mentions(v, s.predicate, found, new Set());
-        for (const m of found) if (m.iri !== e.iri) addEdge(v.id, m.iri, predicateLabel(m.predicate), m.predicate, s.line);
+        for (const m of found) if (m.iri !== e.iri) addEdge(v.id, m.iri, predicateLabel(model, m.predicate), m.predicate, s.line);
       }
     }
   }
 
+  return { nodes: [...nodes.values()], edges: [...edges.values()] };
+}
+
+/**
+ * The graph a preset's CONSTRUCT triples describe (h r t): each triple becomes a link between two typed
+ * entities of the model, which give label and kind. Other IRIs (vocabulary, unknown) are not nodes.
+ */
+export function graphFromTriples(model: OntologyModel, triples: Triple[]): OntologyGraph {
+  const entities = entityNodes(model);
+  const nodes = new Map<string, GraphNode>();
+  const edges = new Map<string, GraphEdge>();
+  for (const { subject, predicate, object } of triples) {
+    const source = entities.get(subject);
+    const target = entities.get(object);
+    if (!source || !target || subject === object) continue;
+    nodes.set(subject, source);
+    nodes.set(object, target);
+    const label = predicateLabel(model, predicate);
+    const id = `${subject}|${label}|${object}`;
+    if (!edges.has(id)) edges.set(id, { id, source: subject, target: object, label, relation: relationOf(model, predicate), line: 0 });
+  }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 

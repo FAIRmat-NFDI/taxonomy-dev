@@ -1,8 +1,15 @@
 /** What a SPARQL query returned, reduced to what the graph needs. Plain data (crosses the worker boundary). */
 export type SparqlResult =
   | { kind: 'select'; rows: number; variables: string[]; iris: string[] }
-  | { kind: 'construct'; rows: number; iris: string[] }
+  | { kind: 'construct'; rows: number; iris: string[]; triples: Triple[] }
   | { kind: 'ask'; value: boolean };
+
+/** A CONSTRUCT triple between two IRIs (h r t), e.g. for a graph preset. */
+export interface Triple {
+  subject: string;
+  predicate: string;
+  object: string;
+}
 
 /** Minimal RDF/JS term shape (Oxigraph terms implement it). */
 interface Term {
@@ -17,7 +24,8 @@ interface QuadLike {
 
 /**
  * Oxigraph's `query()` output → SparqlResult. SELECT rows are Maps (variable → term), CONSTRUCT /
- * DESCRIBE return quads, ASK a boolean. Only IRIs are collected: blank-node labels are local to the store.
+ * DESCRIBE return quads, ASK a boolean. Only IRIs are collected: blank-node labels are local to the store,
+ * so a CONSTRUCT keeps only the triples whose subject and object are both IRIs.
  */
 export function toSparqlResult(output: unknown): SparqlResult {
   if (typeof output === 'boolean') return { kind: 'ask', value: output };
@@ -27,11 +35,14 @@ export function toSparqlResult(output: unknown): SparqlResult {
     if (t?.termType === 'NamedNode') iris.add(t.value);
   };
   if (output.length && !(output[0] instanceof Map)) {
+    const triples: Triple[] = [];
     for (const q of output as QuadLike[]) {
       add(q.subject);
       add(q.object);
+      if (q.subject.termType === 'NamedNode' && q.object.termType === 'NamedNode')
+        triples.push({ subject: q.subject.value, predicate: q.predicate.value, object: q.object.value });
     }
-    return { kind: 'construct', rows: output.length, iris: [...iris] };
+    return { kind: 'construct', rows: output.length, iris: [...iris], triples };
   }
   const variables = new Set<string>();
   for (const row of output as Map<string, Term>[]) {

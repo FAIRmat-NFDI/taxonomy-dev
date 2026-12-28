@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, Chip, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, queryErrorMessage, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
+import { buildOntologyGraph, graphRootFor, type OntologyGraph, queryErrorMessage, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
 import { GraphCanvas } from '@/components/doc/graph/GraphCanvas';
 import { GraphControls } from '@/components/doc/graph/GraphControls';
 import { GraphLegend } from '@/components/doc/graph/GraphLegend';
-import { filterElements, useGraphFilter } from '@/components/doc/graph/graphFilter';
+import { DEFAULT_KINDS, filterElements, useGraphFilter } from '@/components/doc/graph/graphFilter';
 import { createGraphIndex, fullGraph, MAX_NODES, neighbourhood, subgraphOf, type Direction } from '@/components/doc/graph/neighbourhood';
 import { CloseIcon, FullscreenIcon } from '@/assets';
 import { useSelectedNode } from '@/hooks/useOntology';
+import { usePresetGraph, usePresets } from '@/hooks/usePresets';
 import { monoFontFamily } from '@/theme';
 import { SparqlBar } from './SparqlBar';
 
 /** Neighbourhood depth when a node is double-clicked. */
 export const SUBGRAPH_DEPTH = 2;
+
+/** Chip id of the built-in OWL 2 graph (drawn by code, not by a preset). */
+const OWL_PRESET = 'owl';
 
 interface GraphExplorerProps {
   model: OntologyModel;
@@ -25,11 +29,18 @@ interface GraphExplorerProps {
  * /graph main view: the whole ontology graph (same canvas, styles and legend as /doc).
  *  - chip / node selected (?node=) → camera centres and zooms on it, no new layout;
  *  - double-click a node → its neighbourhood (degree 2 by default, adjustable, like /doc);
- *  - SPARQL → only the nodes the query returns (and the links between them).
+ *  - SPARQL → only the nodes the query returns (and the links between them);
+ *  - preset chip → the graph its CONSTRUCT rules draw, instead of the built-in OWL 2 graph.
  * A neighbourhood is shown on top of a SPARQL result; closing it returns to the result.
  */
 export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
-  const graph = useMemo(() => buildOntologyGraph(model), [model]);
+  const owlGraph = useMemo(() => buildOntologyGraph(model), [model]);
+  const version = `${source.branch}@${source.commit ?? ''}`;
+  const presets = usePresets().data ?? [];
+  const [presetId, setPresetId] = useState(OWL_PRESET);
+  const preset = presets.find((p) => p.id === presetId) ?? null;
+  const presetGraph = usePresetGraph(preset, model, text, version);
+  const graph = (preset && presetGraph.data) || owlGraph;
   const index = useMemo(() => createGraphIndex(graph), [graph]);
   const [selected, select] = useSelectedNode();
   const focusId = selected ? graphRootFor(model, graph, selected) : null;
@@ -61,6 +72,19 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const view = subView ?? sparqlView ?? full;
   // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
   const legendFilter = useGraphFilter();
+  // A preset shows all its node kinds: reset the legend once per drawn graph (during render, so the
+  // graph is laid out once, with the new filter).
+  const legendKey: OntologyGraph | typeof OWL_PRESET = graph === owlGraph ? OWL_PRESET : graph;
+  const [legendFor, setLegendFor] = useState(legendKey);
+  if (legendKey !== legendFor) {
+    setLegendFor(legendKey);
+    legendFilter.showKinds(legendKey === OWL_PRESET ? DEFAULT_KINDS : legendKey.nodes.map((n) => n.kind));
+  }
+  const choosePreset = (id: string) => {
+    setPresetId(id);
+    setSubRoot(null);
+    setResult(null);
+  };
   // The selected node is forced in only when the legend would hide it — otherwise selecting a node must
   // not change the elements (that would lay the graph out again and swallow a double-click).
   const kindOf = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n.kind])), [graph]);
@@ -75,7 +99,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
     setRunning(true);
     setQueryError(null);
     try {
-      const next = await runSparql(text, `${source.branch}@${source.commit ?? ''}`, withPrefixes(query, model.prefixes));
+      const next = await runSparql(text, version, withPrefixes(query, model.prefixes));
       setSubRoot(null);
       setResult(next);
     } catch (e) {
@@ -89,6 +113,32 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const summary =
     edge ??
     `${nodeCount} nodes · ${elements.length - nodeCount} links${hidden ? ` · ${hidden} hidden by the legend` : ''}${subView?.truncated ? ` · limited to ${MAX_NODES} nodes` : ''}`;
+
+  const presetChips = presets.length > 0 && (
+    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }} role="group" aria-label="Graph preset">
+      <Typography variant="caption" color="text.secondary">
+        Preset
+      </Typography>
+      {[{ id: OWL_PRESET, title: 'OWL', description: 'Every OWL 2 construct of the ontology (built in).' }, ...presets].map((p) => (
+        <Tooltip key={p.id} title={p.description} describeChild>
+          <Chip
+            size="small"
+            label={p.title}
+            color={p.id === presetId ? 'primary' : 'default'}
+            variant={p.id === presetId ? 'filled' : 'outlined'}
+            aria-pressed={p.id === presetId}
+            disabled={p.id !== OWL_PRESET && !text}
+            onClick={() => choosePreset(p.id)}
+          />
+        </Tooltip>
+      ))}
+      {preset && presetGraph.isFetching && (
+        <Typography variant="caption" color="text.secondary" role="status">
+          Applying preset…
+        </Typography>
+      )}
+    </Stack>
+  );
 
   const status = (
     <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
@@ -152,6 +202,12 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
 
   return (
     <Stack spacing={1} sx={{ height: isDesktop ? '100%' : 'auto', minHeight: 0, px: 2, pb: 2 }}>
+      {presetChips}
+      {presetGraph.error && (
+        <Alert severity="error" onClose={() => choosePreset(OWL_PRESET)}>
+          Preset “{preset?.title}” failed: {presetGraph.error.message}
+        </Alert>
+      )}
       {status}
       {/* The graph card: canvas (+ full-screen button) and legend */}
       <Paper variant="outlined" sx={{ flexGrow: 1, minHeight: isDesktop ? 0 : 480, display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden' }}>

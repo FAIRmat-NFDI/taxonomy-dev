@@ -79,9 +79,16 @@ export function useGraphFilter() {
     });
   }, []);
 
+  /** Starts over with these node kinds shown (at least one) and all links shown, e.g. for a new preset. */
+  const showKinds = useCallback((shown: Iterable<GraphNodeKind>) => {
+    const next = new Set(shown);
+    setKinds(next.size ? next : new Set(DEFAULT_KINDS));
+    setHiddenRelations(new Set());
+  }, []);
+
   // Stable object: a new one on every render would rebuild (and re-lay out) the graph each time.
   const filter = useMemo<GraphFilter>(() => ({ kinds, hiddenRelations }), [kinds, hiddenRelations]);
-  return useMemo(() => ({ filter, toggleKind, toggleRelation }), [filter, toggleKind, toggleRelation]);
+  return useMemo(() => ({ filter, toggleKind, toggleRelation, showKinds }), [filter, toggleKind, toggleRelation, showKinds]);
 }
 
 export type GraphFilterControls = ReturnType<typeof useGraphFilter>;
