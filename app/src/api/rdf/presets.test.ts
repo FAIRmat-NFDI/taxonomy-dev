@@ -1,4 +1,4 @@
-import { blankNode, literal, namedNode, parse, quad, Store } from 'oxigraph';
+import { blankNode, defaultGraph, literal, namedNode, parse, quad, Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
@@ -8,7 +8,7 @@ import { parseTurtle } from './parser';
 import { parseRdf, toTriples } from './adaptor';
 import { parsePresets, PRESET_BASE_IRI, type GraphPreset } from './presets';
 import { toSparqlResult, type GraphTriple } from './sparqlResult';
-import { storeQuads } from './sparqlStore';
+import { endChain, queryInChain, storeQuads } from './sparqlStore';
 
 // The taxonomy's pattern: a property class with a representation restriction (intersection of a
 // representation class and a signal restriction pointing at a quantity kind).
@@ -48,11 +48,18 @@ beforeAll(async () => {
   presets = (await loadPresets(null, null, async (text, format, base_iri) => toTriples(parse(text, { format, base_iri })))).presets;
 });
 
-const triplesOf = (preset: GraphPreset): GraphTriple[] =>
-  preset.rules.flatMap((rule) => {
-    const r = toSparqlResult(store.query(rule));
+/** Rules as the app runs them: one chain (each rule also sees the triples of the rules before it). */
+let chainRuns = 0;
+const runChain = (rules: string[]): GraphTriple[] => {
+  const chain = `test-${chainRuns++}`;
+  const triples = rules.flatMap((rule) => {
+    const r = toSparqlResult(queryInChain(store, rule, chain, { namedNode, defaultGraph, quad }) as ReturnType<Store['query']>);
     return r.kind === 'construct' ? r.triples : [];
   });
+  endChain(store, chain, { namedNode });
+  return triples;
+};
+const triplesOf = (preset: GraphPreset): GraphTriple[] => runChain(preset.rules);
 const linksOf = (preset: GraphPreset) =>
   graphFromTriples(model, triplesOf(preset)).edges.map((e) => `${e.source.replace(/^.*[#/]/, '')} ${e.label} ${e.target.replace(/^.*[#/]/, '')}`);
 
@@ -98,10 +105,7 @@ describe('default presets', () => {
   it('NOMAD adds to the OWL base; Taxonomy replaces it', () => {
     expect(presets[1]!.base?.id).toBe('owl');
     expect(presets[0]!.base).toBeUndefined();
-    const withBase = graphFromTriples(model, [...presets[1]!.base!.rules, ...presets[1]!.rules].flatMap((rule) => {
-      const r = toSparqlResult(store.query(rule));
-      return r.kind === 'construct' ? r.triples : [];
-    }));
+    const withBase = graphFromTriples(model, runChain([...presets[1]!.base!.rules, ...presets[1]!.rules]));
     const links = withBase.edges.map((e) => e.label);
     expect(links).toContain('subClassOf'); // from the base
     expect(links).toContain('HasSignal'); // its own shortcut
@@ -166,3 +170,21 @@ describe('CONSTRUCT result', () => {
   });
 });
 
+
+describe('rule chaining (SHACL-AF)', () => {
+  it('a later rule sees what an earlier rule produced; the file itself is not changed', () => {
+    const before = store.size;
+    const triples = runChain([
+      'PREFIX ex: <https://example.org/> CONSTRUCT { ?c ex:mark ex:Marked } WHERE { ?c a <http://www.w3.org/2002/07/owl#Class> }',
+      'PREFIX ex: <https://example.org/> CONSTRUCT { ?c ex:shown ex:Yes } WHERE { ?c ex:mark ex:Marked }',
+    ]);
+    expect(triples.filter((t) => t.predicate === 'https://example.org/shown').length).toBeGreaterThan(0);
+    expect(store.size).toBe(before); // the chain's triples are dropped afterwards
+    expect(store.query('ASK { ?c <https://example.org/mark> ?m }')).toBe(false);
+  });
+
+  it('chains are separate: one run does not see another run', () => {
+    runChain(['PREFIX ex: <https://example.org/> CONSTRUCT { ?c ex:mark ex:Marked } WHERE { ?c a <http://www.w3.org/2002/07/owl#Class> }']);
+    expect(runChain(['PREFIX ex: <https://example.org/> CONSTRUCT { ?c ex:shown ex:Yes } WHERE { ?c ex:mark ex:Marked }'])).toEqual([]);
+  });
+});

@@ -1,11 +1,11 @@
 /// <reference lib="webworker" />
-import init, { blankNode, literal, namedNode, parse, quad, Store } from 'oxigraph/web.js';
+import init, { blankNode, defaultGraph, literal, namedNode, parse, quad, Store } from 'oxigraph/web.js';
 import wasmUrl from 'oxigraph/web_bg.wasm?url';
 import type { SparqlRequest, SparqlResponse } from './sparql';
 import { toTriples } from './adaptor';
 import { parseTurtle } from './parser';
 import { toSparqlResult } from './sparqlResult';
-import { storeQuads } from './sparqlStore';
+import { endChain, queryInChain, storeQuads } from './sparqlStore';
 
 /**
  * SPARQL 1.1 over the loaded Turtle, with Oxigraph (Rust → WebAssembly), off the main thread.
@@ -22,6 +22,10 @@ scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
   try {
     ready ??= init({ module_or_path: wasmUrl });
     await ready;
+    if ('endChain' in data) {
+      if (store) endChain(store, data.endChain, { namedNode });
+      return;
+    }
     if ('parse' in data) {
       const { text, mediaType, baseIRI } = data.parse;
       scope.postMessage({ id: data.id, triples: toTriples(parse(text, { format: mediaType, base_iri: baseIRI })) } satisfies SparqlResponse);
@@ -33,7 +37,8 @@ scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
       store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad }));
       loadedVersion = data.version;
     }
-    response = { id: data.id, result: toSparqlResult(store.query(data.query)) };
+    const raw = data.chain ? queryInChain(store, data.query, data.chain, { namedNode, defaultGraph, quad }) : store.query(data.query);
+    response = { id: data.id, result: toSparqlResult(raw as ReturnType<Store['query']>) };
   } catch (e) {
     response = { id: data.id, error: e instanceof Error ? e.message : String(e) };
   }

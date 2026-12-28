@@ -30,8 +30,11 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
-      const own = await presetsApi.runPresetRules(preset!.rules, text!, version, model.prefixes);
-      const base = preset!.base ? await presetsApi.runPresetRules(preset!.base.rules, text!, version, model.prefixes) : [];
+      // One chain: the base's rules first, so the preset's own rules also see what the base produced.
+      const baseRules = preset!.base?.rules ?? [];
+      const perRule = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, model.prefixes);
+      const base = perRule.slice(0, baseRules.length).flat();
+      const own = perRule.slice(baseRules.length).flat();
       const ownKinds = [...new Set(graphFromTriples(model, own).nodes.map((n) => n.kind))];
       return { graph: graphFromTriples(model, [...base, ...own]), ownKinds };
     },

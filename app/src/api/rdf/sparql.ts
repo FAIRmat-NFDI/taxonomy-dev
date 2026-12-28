@@ -11,7 +11,11 @@ export type SparqlRequest =
       /** Sent only when the worker does not have this version yet. */
       text?: string;
       query: string;
+      /** Rule chain id: the query also sees, and a CONSTRUCT result is added to, what this chain produced so far. */
+      chain?: string;
     }
+  /** The chain is done: drop what it added. */
+  | { id: number; endChain: string }
   /** Parse a file into triples (the adaptor's non-Turtle syntaxes); the store is not touched. */
   | { id: number; parse: { text: string; mediaType: string; baseIRI: string } };
 export type SparqlResponse = { id: number; result: SparqlResult } | { id: number; triples: Triple[] } | { id: number; error: string };
@@ -39,7 +43,7 @@ function getWorker(): Worker {
  * Runs a SPARQL 1.1 query (SELECT / ASK / CONSTRUCT / DESCRIBE) over the ontology text in a Web Worker
  * (Oxigraph, WebAssembly — loaded on first use). Rejects with the engine's message on syntax errors.
  */
-export function runSparql(text: string, version: string, query: string, timeoutMs?: number): Promise<SparqlResult> {
+export function runSparql(text: string, version: string, query: string, timeoutMs?: number, chain?: string): Promise<SparqlResult> {
   if (typeof Worker === 'undefined') return Promise.reject(new AppError('NOT_IMPLEMENTED', 'SPARQL needs a browser with Web Workers.'));
   const w = getWorker();
   const id = nextId++;
@@ -54,8 +58,13 @@ export function runSparql(text: string, version: string, query: string, timeoutM
       f(v);
     };
     pending.set(id, { resolve: done(resolve), reject: done(reject) });
-    w.postMessage({ id, version, query, ...(sendText ? { text } : {}) } satisfies SparqlRequest);
+    w.postMessage({ id, version, query, ...(sendText ? { text } : {}), ...(chain ? { chain } : {}) } satisfies SparqlRequest);
   });
+}
+
+/** Drops what a rule chain added to the worker's store (nothing to do if the worker was stopped). */
+export function endRuleChain(chain: string): void {
+  worker?.postMessage({ id: nextId++, endChain: chain } satisfies SparqlRequest);
 }
 
 /** The adaptor's engine in the browser: Oxigraph parses the file in the worker (e.g. JSON-LD). */

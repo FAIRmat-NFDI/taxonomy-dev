@@ -2,7 +2,7 @@ import { AppError, isAppError } from './errors';
 import { getFile, getPublicFile } from './github/repository';
 import type { LoadedSource } from './ontology';
 import { formatOf, parseRdf, type RdfEngine } from './rdf/adaptor';
-import { parseInWorker, runSparql } from './rdf/sparql';
+import { endRuleChain, parseInWorker, runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { EMPTY_STYLE, parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
@@ -97,19 +97,29 @@ export async function loadPresets(source: LoadedSource | null, read: ReadMode | 
   };
 }
 
+let chains = 0;
+
 /**
- * Runs preset rules in order over a file version (SPARQL worker) and returns their triples. Rules can come from
+ * Runs preset rules in order over a file version (SPARQL worker), as one chain: each rule also sees the triples
+ * of the rules before it (SHACL-AF). Returns each rule's triples. Rules can come from
  * any repository, so: CONSTRUCT only, no SERVICE (no network calls), a time limit per rule and a triple cap.
  */
-export async function runPresetRules(rules: string[], text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[]> {
-  const triples: GraphTriple[] = [];
-  for (const [i, rule] of rules.entries()) {
-    const problem = checkRule(rule);
-    if (problem) throw new AppError('PARSE_ERROR', `Rule ${i + 1}: ${problem}`);
-    const result = await runSparql(text, version, withPrefixes(rule, prefixes), RULE_TIMEOUT_MS);
-    if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', `Rule ${i + 1}: only CONSTRUCT queries can draw a graph.`);
-    triples.push(...result.triples);
-    if (triples.length > MAX_PRESET_TRIPLES) throw new AppError('PARSE_ERROR', `More than ${MAX_PRESET_TRIPLES.toLocaleString('en')} triples: too many to draw.`);
+export async function runPresetRules(rules: string[], text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[][]> {
+  const perRule: GraphTriple[][] = [];
+  let total = 0;
+  const chain = `run-${chains++}`;
+  try {
+    for (const [i, rule] of rules.entries()) {
+      const problem = checkRule(rule);
+      if (problem) throw new AppError('PARSE_ERROR', `Rule ${i + 1}: ${problem}`);
+      const result = await runSparql(text, version, withPrefixes(rule, prefixes), RULE_TIMEOUT_MS, chain);
+      if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', `Rule ${i + 1}: only CONSTRUCT queries can draw a graph.`);
+      perRule.push(result.triples);
+      total += result.triples.length;
+      if (total > MAX_PRESET_TRIPLES) throw new AppError('PARSE_ERROR', `More than ${MAX_PRESET_TRIPLES.toLocaleString('en')} triples: too many to draw.`);
+    }
+  } finally {
+    endRuleChain(chain);
   }
-  return triples;
+  return perRule;
 }

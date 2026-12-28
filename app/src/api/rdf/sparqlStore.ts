@@ -21,3 +21,37 @@ export function storeQuads<Q>(triples: LocatedTriple[], f: TermFactory<Q>): Q[] 
         : f.literal(t.value, t.language ?? (t.datatype ? f.namedNode(t.datatype) : undefined));
   return triples.map((t) => f.quad(term(t.subject), f.namedNode(t.predicate.value), term(t.object)));
 }
+
+/** The parts of an Oxigraph store a rule chain needs (web and node builds both fit). */
+export interface ChainStore<Q> {
+  query(query: string, options?: { default_graph?: unknown }): unknown;
+  add(quad: Q): void;
+  match(subject: null, predicate: null, object: null, graph: unknown): Q[];
+  delete(quad: Q): void;
+}
+
+/** Graph that holds what earlier rules of one chain produced. */
+export const chainGraph = (chain: string) => `urn:fairtaxonomy:chain:${encodeURIComponent(chain)}`;
+
+/**
+ * One rule of a chain (SHACL-AF: rules run in sh:order and each one's triples are added to the data the next
+ * one sees). The query runs over the file plus the chain's graph; a CONSTRUCT result is added to that graph.
+ */
+export function queryInChain<Q extends { subject: unknown; predicate: unknown; object: unknown }>(
+  store: ChainStore<Q>,
+  query: string,
+  chain: string,
+  f: Pick<TermFactory<Q>, 'namedNode'> & { defaultGraph(): unknown; quad(s: unknown, p: unknown, o: unknown, g: unknown): Q },
+): unknown {
+  const graph = f.namedNode(chainGraph(chain));
+  const result = store.query(query, { default_graph: [f.defaultGraph(), graph] });
+  if (Array.isArray(result) && (result.length === 0 || (typeof result[0] === 'object' && 'subject' in result[0]))) {
+    for (const q of result as Q[]) store.add(f.quad(q.subject, q.predicate, q.object, graph));
+  }
+  return result;
+}
+
+/** Removes what a chain added (after its last rule, or when it fails). */
+export function endChain<Q>(store: ChainStore<Q>, chain: string, f: Pick<TermFactory<Q>, 'namedNode'>) {
+  for (const q of store.match(null, null, null, f.namedNode(chainGraph(chain)))) store.delete(q);
+}
