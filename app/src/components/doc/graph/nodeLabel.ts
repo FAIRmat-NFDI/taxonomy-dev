@@ -1,3 +1,4 @@
+import type { ElementDefinition } from 'cytoscape';
 import type { GraphNodeKind } from '@/api';
 import { NODE_STYLES, type NodeShape } from './graphStyle';
 
@@ -73,4 +74,13 @@ export function expandedSize(kind: GraphNodeKind, label: string): number {
   // Text area ≈ (width·s) × (usable height ≈ width·s): solve for s, with a little slack.
   const s = Math.sqrt((label.length * char * line) / (box.width * box.width)) * 1.2;
   return Math.round(Math.min(170, Math.max(nodeSize(kind) + 12, s)));
+}
+
+/**
+ * The nodes' shortened labels as node data (`fitted`), read by the stylesheet as `data(fitted)`.
+ * Cytoscape caches data labels but re-runs style functions, so a function label would be re-measured
+ * every time a node moves (live forces).
+ */
+export function withFittedLabels(elements: ElementDefinition[]): ElementDefinition[] {
+  return elements.map((e) => (e.group === 'nodes' ? { ...e, data: { ...e.data, fitted: fittedLabel(e.data.kind as GraphNodeKind, String(e.data.label ?? '')) } } : e));
 }

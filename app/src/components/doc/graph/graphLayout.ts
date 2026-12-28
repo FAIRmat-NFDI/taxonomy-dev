@@ -1,10 +1,21 @@
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
+import {
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type Simulation,
+  type SimulationLinkDatum,
+  type SimulationNodeDatum,
+} from 'd3-force';
 import type { ElementDefinition, LayoutOptions } from 'cytoscape';
 import type { EdgeRelation } from '@/api';
 
 /**
- * WebVOWL-style layout: the same d3-force model WebVOWL uses, run to rest once (static, no floating),
- * then handed to Cytoscape as fixed positions.
+ * WebVOWL-style layout: the same d3-force model WebVOWL uses, run to rest before the graph is shown,
+ * then handed to Cytoscape as positions. The model stays alive: dragging a node pins it to the pointer
+ * and wakes the forces, so its neighbours follow; on release it is let go and everything comes to rest.
  *  - every class is the hub of its sub-classes; leaves sit on a short, stiff link, so they form a ring
  *    around their parent;
  *  - links between hubs are longer, growing with both hubs' size, so the rings don't overlap;
@@ -31,8 +42,17 @@ interface Link extends SimulationLinkDatum<Node> {
   distance: number;
 }
 
-/** Positions for the nodes of `elements` (deterministic: d3 places nodes on a phyllotaxis spiral, no randomness). */
-export function forcePositions(elements: ElementDefinition[]): Record<string, { x: number; y: number }> {
+/** How warm the forces are kept while a node is dragged (d3's alphaTarget; 0 = at rest). */
+const DRAG_HEAT = 0.3;
+
+/** The force model of a graph, at rest. `simulation` is stopped; `wake` / `rest` drive it (see below). */
+export interface Forces {
+  simulation: Simulation<Node, Link>;
+  nodes: ReadonlyMap<string, Node>;
+}
+
+/** The force model of `elements`, run to rest (deterministic: d3 places nodes on a phyllotaxis spiral, no randomness). */
+export function restingForces(elements: ElementDefinition[]): Forces {
   const nodes: Node[] = elements.filter((e) => e.group === 'nodes').map((e) => ({ id: e.data.id as string }));
   const ids = new Set(nodes.map((n) => n.id));
   const edges = elements.filter((e) => e.group === 'edges' && ids.has(e.data.source as string) && ids.has(e.data.target as string) && e.data.source !== e.data.target);
@@ -64,11 +84,41 @@ export function forcePositions(elements: ElementDefinition[]): Record<string, { 
   const steps = Math.ceil(Math.log(simulation.alphaMin()) / Math.log(1 - simulation.alphaDecay()));
   simulation.tick(steps);
 
-  return Object.fromEntries(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]));
+  return { simulation, nodes: new Map(nodes.map((n) => [n.id, n])) };
 }
 
-/** Cytoscape layout: the precomputed positions (fitting is done by the canvas). */
-export function layoutOptions(elements: ElementDefinition[]): LayoutOptions {
-  const positions = forcePositions(elements);
+/** Positions for the nodes of `elements`, at rest. */
+export function forcePositions(elements: ElementDefinition[]): Record<string, { x: number; y: number }> {
+  return positionsOf(restingForces(elements));
+}
+
+export function positionsOf(forces: Forces): Record<string, { x: number; y: number }> {
+  return Object.fromEntries([...forces.nodes].map(([id, n]) => [id, { x: n.x ?? 0, y: n.y ?? 0 }]));
+}
+
+/** Pins `id` at (x, y), e.g. under the pointer while it is dragged. */
+export function pin(forces: Forces, id: string, x: number, y: number) {
+  const node = forces.nodes.get(id);
+  if (!node) return;
+  node.fx = x;
+  node.fy = y;
+}
+
+/** A drag started: keep the forces warm so the other nodes follow. `restart` is false in tests (they tick by hand). */
+export function wake(forces: Forces, restart = true) {
+  forces.simulation.alphaTarget(DRAG_HEAT);
+  if (restart) forces.simulation.restart();
+}
+
+/** The drag ended: let `id` go and let the forces cool down; d3 stops the simulation once it is at rest. */
+export function rest(forces: Forces, id: string) {
+  const node = forces.nodes.get(id);
+  if (node) node.fx = node.fy = null;
+  forces.simulation.alphaTarget(0);
+}
+
+/** Cytoscape layout: the positions at rest (fitting is done by the canvas). */
+export function layoutOptions(forces: Forces): LayoutOptions {
+  const positions = positionsOf(forces);
   return { name: 'preset', positions: (node: cytoscape.NodeSingular) => positions[node.id()], fit: false, animate: false } as LayoutOptions;
 }
