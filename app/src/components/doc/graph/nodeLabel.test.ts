@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandedSize, fittedLabel, nodeSize, textBox } from './nodeLabel';
+import { expandedSize, fittedLabel, nodeSize, textBox, withFittedLabels } from './nodeLabel';
 
 describe('labels inside nodes', () => {
   it('shortens long labels more in narrow shapes', () => {
@@ -22,5 +22,17 @@ describe('labels inside nodes', () => {
   it('grows a selected node more for long labels and narrow shapes', () => {
     expect(expandedSize('class', 'ThermalExpansionCoefficient')).toBeGreaterThan(expandedSize('class', 'Time'));
     expect(expandedSize('individual', 'ThermalExpansionCoefficient')).toBeGreaterThan(expandedSize('class', 'ThermalExpansionCoefficient'));
+  });
+
+  // The canvas labels read `data(fitted)` (a function label is re-measured on every move of the live forces).
+  it('stores each node’s shortened label as data, leaves edges and the full label alone', () => {
+    const long = 'hasComponentQuantityKind';
+    const [node, edge] = withFittedLabels([
+      { group: 'nodes', data: { id: 'n', kind: 'objectProperty', label: long } },
+      { group: 'edges', data: { id: 'e', source: 'n', target: 'n', label: 'x' } },
+    ]);
+    expect(node!.data.fitted).toBe(fittedLabel('objectProperty', long));
+    expect(node!.data.label).toBe(long);
+    expect(edge!.data.fitted).toBeUndefined();
   });
 });
