@@ -1,14 +1,18 @@
 /** What a SPARQL query returned, reduced to what the graph needs. Plain data (crosses the worker boundary). */
 export type SparqlResult =
   | { kind: 'select'; rows: number; variables: string[]; iris: string[] }
-  | { kind: 'construct'; rows: number; iris: string[]; triples: Triple[] }
+  | { kind: 'construct'; rows: number; iris: string[]; triples: GraphTriple[] }
   | { kind: 'ask'; value: boolean };
 
-/** A CONSTRUCT triple between two IRIs (h r t), e.g. for a graph preset. */
-export interface Triple {
+/**
+ * A CONSTRUCT triple (h r t), e.g. from a graph preset. Terms are IRIs or blank-node ids (the model's ids,
+ * see sparqlStore.ts); a literal object is flagged.
+ */
+export interface GraphTriple {
   subject: string;
   predicate: string;
   object: string;
+  literal?: true;
 }
 
 /** Minimal RDF/JS term shape (Oxigraph terms implement it). */
@@ -24,8 +28,8 @@ interface QuadLike {
 
 /**
  * Oxigraph's `query()` output → SparqlResult. SELECT rows are Maps (variable → term), CONSTRUCT /
- * DESCRIBE return quads, ASK a boolean. Only IRIs are collected: blank-node labels are local to the store,
- * so a CONSTRUCT keeps only the triples whose subject and object are both IRIs.
+ * DESCRIBE return quads, ASK a boolean. `iris` holds IRIs only; CONSTRUCT `triples` keep every triple (blank
+ * nodes by id, literals flagged).
  */
 export function toSparqlResult(output: unknown): SparqlResult {
   if (typeof output === 'boolean') return { kind: 'ask', value: output };
@@ -35,12 +39,13 @@ export function toSparqlResult(output: unknown): SparqlResult {
     if (t?.termType === 'NamedNode') iris.add(t.value);
   };
   if (output.length && !(output[0] instanceof Map)) {
-    const triples: Triple[] = [];
+    const triples: GraphTriple[] = [];
     for (const q of output as QuadLike[]) {
       add(q.subject);
       add(q.object);
-      if (q.subject.termType === 'NamedNode' && q.object.termType === 'NamedNode')
-        triples.push({ subject: q.subject.value, predicate: q.predicate.value, object: q.object.value });
+      const t: GraphTriple = { subject: q.subject.value, predicate: q.predicate.value, object: q.object.value };
+      if (q.object.termType === 'Literal') t.literal = true;
+      triples.push(t);
     }
     return { kind: 'construct', rows: output.length, iris: [...iris], triples };
   }

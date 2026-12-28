@@ -16,7 +16,7 @@ export { parseTurtle } from './rdf/parser';
 export { materialize, compactIri } from './rdf/materialize';
 export { materializeTurtle } from './rdf/engine';
 export { runSparql } from './rdf/sparql';
-export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, type Triple } from './rdf/sparqlResult';
+export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, type GraphTriple } from './rdf/sparqlResult';
 export { parsePresets, type GraphPreset } from './rdf/presets';
 export { buildOntologyGraph, graphFromTriples, graphRootFor, withoutDeprecated, type EdgeRelation, type GraphEdge, type GraphNode, type GraphNodeKind, type OntologyGraph } from './rdf/graph';
 export { annotationsOf, type AnnotationGroup } from './rdf/annotations';

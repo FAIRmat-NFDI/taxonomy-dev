@@ -1,12 +1,15 @@
 /// <reference lib="webworker" />
-import init, { Store } from 'oxigraph/web.js';
+import init, { blankNode, literal, namedNode, quad, Store } from 'oxigraph/web.js';
 import wasmUrl from 'oxigraph/web_bg.wasm?url';
 import type { SparqlRequest, SparqlResponse } from './sparql';
+import { parseTurtle } from './parser';
 import { toSparqlResult } from './sparqlResult';
+import { storeQuads } from './sparqlStore';
 
 /**
  * SPARQL 1.1 over the loaded Turtle, with Oxigraph (Rust → WebAssembly), off the main thread.
- * The store is built once per file version and reused for every query.
+ * The store is built once per file version from the app's own parse (same blank-node ids as the model)
+ * and reused for every query.
  */
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let ready: Promise<unknown> | null = null;
@@ -20,8 +23,8 @@ scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
     await ready;
     if (data.text !== undefined || !store || loadedVersion !== data.version) {
       if (data.text === undefined) throw new Error('NEEDS_TEXT');
-      store = new Store();
-      store.load(data.text, { format: 'text/turtle', lenient: true });
+      const parsed = await parseTurtle(data.text);
+      store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad }));
       loadedVersion = data.version;
     }
     response = { id: data.id, result: toSparqlResult(store.query(data.query)) };

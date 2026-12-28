@@ -43,7 +43,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const preset = presets.find((p) => p.id === presetId) ?? null;
   const presetGraph = usePresetGraph(preset, model, text, version);
   const drawn = useMemo(
-    () => (preset && presetGraph.data ? (showDeprecated ? presetGraph.data : withoutDeprecated(model, presetGraph.data)) : null),
+    () => (preset && presetGraph.data ? (showDeprecated ? presetGraph.data.graph : withoutDeprecated(model, presetGraph.data.graph)) : null),
     [model, preset, presetGraph.data, showDeprecated],
   );
   const graph = drawn ?? owlGraph;
@@ -84,7 +84,9 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const [legendFor, setLegendFor] = useState(legendKey);
   if (legendKey !== legendFor) {
     setLegendFor(legendKey);
-    legendFilter.showKinds(legendKey === 'owl' ? DEFAULT_KINDS : legendKey.nodes.map((n) => n.kind));
+    // A preset that adds to the base starts like the base (classes) plus what it adds; one that replaces it shows all.
+    const added = preset?.base ? [...DEFAULT_KINDS, ...(presetGraph.data?.ownKinds ?? [])] : null;
+    legendFilter.showKinds(legendKey === 'owl' ? DEFAULT_KINDS : (added ?? legendKey.nodes.map((n) => n.kind)));
   }
   const choosePreset = (id: string | null) => {
     setPresetId(id);

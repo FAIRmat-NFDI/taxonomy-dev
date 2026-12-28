@@ -1,4 +1,4 @@
-import { Store } from 'oxigraph';
+import { blankNode, literal, namedNode, quad, Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
@@ -6,7 +6,8 @@ import { graphFromTriples, withoutDeprecated } from './graph';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
 import { parsePresets, type GraphPreset } from './presets';
-import { toSparqlResult, type Triple } from './sparqlResult';
+import { toSparqlResult, type GraphTriple } from './sparqlResult';
+import { storeQuads } from './sparqlStore';
 
 // The taxonomy's pattern: a property class with a representation restriction (intersection of a
 // representation class and a signal restriction pointing at a quantity kind).
@@ -40,13 +41,13 @@ let store: Store;
 let presets: GraphPreset[];
 
 beforeAll(async () => {
-  model = materialize(await parseTurtle(FIXTURE));
-  store = new Store();
-  store.load(FIXTURE, { format: 'text/turtle' });
+  const parsed = await parseTurtle(FIXTURE);
+  model = materialize(parsed);
+  store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad })); // as the SPARQL worker does
   presets = await loadPresets();
 });
 
-const triplesOf = (preset: GraphPreset): Triple[] =>
+const triplesOf = (preset: GraphPreset): GraphTriple[] =>
   preset.rules.flatMap((rule) => {
     const r = toSparqlResult(store.query(rule));
     return r.kind === 'construct' ? r.triples : [];
@@ -60,10 +61,14 @@ describe('parsePresets (SHACL-AF)', () => {
       @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix dcterms: <http://purl.org/dc/terms/> .
       <#p> a sh:NodeShape ; dcterms:title "P" ; dcterms:description "D" ;
         sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct "B" ] , [ a sh:SPARQLRule ; sh:order 1 ; sh:construct "A" ] .
+      <#plus> a sh:NodeShape ; dcterms:requires <base/owl.ttl#owl> ; sh:rule [ a sh:SPARQLRule ; sh:construct "D" ] .
       <#empty> a sh:NodeShape ; dcterms:title "No rules" .
       <#off> a sh:NodeShape ; sh:deactivated true ; sh:rule [ a sh:SPARQLRule ; sh:construct "C" ] .`);
-    expect(rest.map((p) => [p.id, p.title, p.shown])).toEqual([['off', 'off', false]]);
-    expect(preset).toEqual({ id: 'p', title: 'P', description: 'D', shown: true, rules: ['A', 'B'] });
+    expect(rest.map((p) => [p.id, p.shown, p.requires])).toEqual([
+      ['plus', true, ['owl']],
+      ['off', false, []],
+    ]);
+    expect(preset).toEqual({ id: 'p', title: 'P', description: 'D', shown: true, rules: ['A', 'B'], requires: [] });
   });
 
   it('throws on invalid Turtle', () => {
@@ -84,7 +89,20 @@ describe('default presets', () => {
   });
 
   it('NOMAD: the representation and signal quantity kind through the intersection', () => {
-    expect(linksOf(presets[1]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property', 'Current HasRepresentation Scalar', 'Current HasSignal ElectricCurrent']);
+    expect(linksOf(presets[1]!)).toEqual(['Current HasRepresentation Scalar', 'Current HasSignal ElectricCurrent']);
+  });
+
+  it('NOMAD adds to the OWL base; Taxonomy replaces it', () => {
+    expect(presets[1]!.base?.id).toBe('owl');
+    expect(presets[0]!.base).toBeUndefined();
+    const withBase = graphFromTriples(model, [...presets[1]!.base!.rules, ...presets[1]!.rules].flatMap((rule) => {
+      const r = toSparqlResult(store.query(rule));
+      return r.kind === 'construct' ? r.triples : [];
+    }));
+    const links = withBase.edges.map((e) => e.label);
+    expect(links).toContain('subClassOf'); // from the base
+    expect(links).toContain('HasSignal'); // its own shortcut
+    expect(withBase.nodes.some((n) => n.kind === 'restriction')).toBe(true); // the base's expression nodes
   });
 
   it('hide deprecated entities like the OWL graph does', () => {
@@ -112,13 +130,21 @@ describe('graphFromTriples', () => {
 });
 
 describe('CONSTRUCT result', () => {
-  it('keeps IRI-to-IRI triples only (blank-node labels are store-local)', () => {
+  it('keeps every triple: blank nodes by the model\'s ids, literals flagged', () => {
     const r = toSparqlResult(store.query('CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }'));
     expect(r.kind).toBe('construct');
     if (r.kind !== 'construct') return;
-    expect(r.triples.length).toBeGreaterThan(0);
-    expect(r.triples.length).toBeLessThan(r.rows);
-    expect(r.triples.every((t) => !t.subject.startsWith('_:') && !t.object.startsWith('_:'))).toBe(true);
+    expect(r.triples).toHaveLength(r.rows);
+    const list = /#(first|rest)$/;
+    const blanks = r.triples.filter((t) => !t.subject.includes(':') && !list.test(t.predicate)).map((t) => t.subject); // list nodes are list values
+    expect(blanks.length).toBeGreaterThan(0);
+    expect(blanks.every((id) => !!model.blankNodes[id])).toBe(true);
+    expect(r.triples.find((t) => t.predicate.endsWith('#deprecated'))).toMatchObject({ object: 'true', literal: true });
+  });
+
+  it('blank nodes stay blank in queries (isBlank / isIRI unchanged)', () => {
+    expect(store.query('ASK { ?s ?p ?o FILTER(isBlank(?o)) }')).toBe(true);
+    expect(store.query('ASK { ?s ?p ?o FILTER(isIRI(?o) && STRSTARTS(STR(?o), "b")) }')).toBe(false);
   });
 });
 

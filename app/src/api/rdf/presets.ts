@@ -7,6 +7,7 @@ import { Parser, type Quad } from 'n3';
  *   <#taxonomy> a sh:NodeShape ;
  *     dcterms:title "Taxonomy" ; dcterms:description "…" ;
  *     sh:deactivated false ;   # true: not in the default view (listed behind "+")
+ *     dcterms:requires <base/owl.ttl#owl> ;   # adds to that base preset; without it, replaces the base
  *     sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """CONSTRUCT { … } WHERE { … }""" ] .
  */
 export interface GraphPreset {
@@ -17,11 +18,17 @@ export interface GraphPreset {
   shown: boolean;
   /** CONSTRUCT queries, in sh:order. */
   rules: string[];
+  /** Ids of the presets it adds to (dcterms:requires); empty = it replaces the base. */
+  requires: string[];
+  /** The base preset it adds to, resolved by the loader (see presets.ts). */
+  base?: GraphPreset;
 }
 
 const SH = 'http://www.w3.org/ns/shacl#';
 const DCT = 'http://purl.org/dc/terms/';
 const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
+
+const localId = (iri: string) => iri.replace(/^.*[#/:]/, '');
 
 /** The presets in one Turtle document (one per sh:NodeShape that has rules). Throws on invalid Turtle. */
 export function parsePresets(turtle: string, baseIRI = 'preset:'): GraphPreset[] {
@@ -35,7 +42,7 @@ export function parsePresets(turtle: string, baseIRI = 'preset:'): GraphPreset[]
       .sort((a, b) => a.order - b.order)
       .map((r) => r.query);
     if (!rules.length) return [];
-    const id = shape.replace(/^.*[#/:]/, '');
+    const id = localId(shape);
     return [
       {
         id,
@@ -43,6 +50,7 @@ export function parsePresets(turtle: string, baseIRI = 'preset:'): GraphPreset[]
         description: objects(shape, `${DCT}description`)[0]?.value ?? '',
         shown: objects(shape, `${SH}deactivated`)[0]?.value !== 'true',
         rules,
+        requires: objects(shape, `${DCT}requires`).map((o) => localId(o.value)),
       },
     ];
   });

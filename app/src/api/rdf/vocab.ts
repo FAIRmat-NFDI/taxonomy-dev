@@ -13,6 +13,11 @@ export const RDF = {
   first: `${NS.rdf}first`,
   rest: `${NS.rdf}rest`,
   nil: `${NS.rdf}nil`,
+  // RDF reification: a graph preset describes a labelled link as an rdf:Statement
+  Statement: `${NS.rdf}Statement`,
+  subject: `${NS.rdf}subject`,
+  predicate: `${NS.rdf}predicate`,
+  object: `${NS.rdf}object`,
 } as const;
 
 export const RDFS = {

@@ -1,7 +1,7 @@
 # Default graph presets (admin-configured). Each preset is a SHACL-AF node shape whose SPARQL 1.1 CONSTRUCT
-# rules produce the triples (h r t) the graph draws. Output IRIs only: blank nodes are not drawn.
-# Presets add on to the OWL graph (no preset selected). sh:deactivated true = not in the default view:
-# the preset is listed behind the "+" chip.
+# rules produce the triples (h r t) the graph draws (see base/owl.ttl for how triples become nodes and links).
+# dcterms:requires <base/owl.ttl#owl> = adds to the OWL base graph; without it, the preset replaces it.
+# sh:deactivated true = not in the default view: the preset is listed behind the "+" chip.
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 
@@ -16,13 +16,9 @@ WHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?c) && isIRI(?p)) }
 
 <#nomad> a sh:NodeShape ;
   dcterms:title "NOMAD" ;
-  dcterms:description "Each property linked to its representation (HasRepresentation) and signal quantity kind (HasSignal), with the class hierarchy." ;
+  dcterms:requires <base/owl.ttl#owl> ;
+  dcterms:description "The OWL graph plus each property's representation (HasRepresentation) and signal quantity kind (HasSignal)." ;
   sh:rule [ a sh:SPARQLRule ; sh:order 1 ; sh:construct """
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-CONSTRUCT { ?c rdfs:subClassOf ?p }
-WHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?c) && isIRI(?p)) }
-""" ] ;
-  sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct """
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -34,7 +30,7 @@ WHERE {
   FILTER(isIRI(?c) && isIRI(?r))
 }
 """ ] ;
-  sh:rule [ a sh:SPARQLRule ; sh:order 3 ; sh:construct """
+  sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct """
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>

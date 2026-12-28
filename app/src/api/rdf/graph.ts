@@ -1,6 +1,6 @@
 import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
 import { compactIri } from './materialize';
-import type { Triple } from './sparqlResult';
+import type { GraphTriple } from './sparqlResult';
 import { OWL, RDF, RDFS } from './vocab';
 
 /**
@@ -107,6 +107,10 @@ const RELATION: Record<string, EdgeRelation> = {
   [OWL.datatypeComplementOf]: 'operand',
   [OWL.oneOf]: 'operand',
   [OWL.onDatatype]: 'operand',
+  // Quantifiers named by a preset's labelled link (see graphFromTriples)
+  [OWL.qualifiedCardinality]: 'cardinality',
+  [OWL.minQualifiedCardinality]: 'cardinality',
+  [OWL.maxQualifiedCardinality]: 'cardinality',
 };
 
 const EXPRESSION_NODE: Record<ExpressionKind, GraphNodeKind> = {
@@ -145,6 +149,19 @@ function entityNodes(model: OntologyModel): Map<string, GraphNode> {
     nodes.set(e.iri, { id: e.iri, label: e.label, kind: e.kinds[0]!, external: !e.declared });
   }
   return nodes;
+}
+
+/** The node of an anonymous expression (blank-node id), labelled with its Manchester text; null if unknown. */
+function expressionNode(model: OntologyModel, id: string): GraphNode | null {
+  const expression = model.expressions[id];
+  if (!expression && !model.blankNodes[id]) return null;
+  const text = expression?.text ?? '[ ]';
+  return {
+    id,
+    label: text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text,
+    kind: EXPRESSION_NODE[expression?.kind ?? 'other'],
+    external: false,
+  };
 }
 
 export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
@@ -197,14 +214,7 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
           addEdge(e.iri, flat.target, flat.label, s.predicate, s.line, flat.relation);
           continue;
         }
-        const expression = model.expressions[v.id];
-        const text = expression?.text ?? '[ ]';
-        nodes.set(v.id, {
-          id: v.id,
-          label: text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text,
-          kind: EXPRESSION_NODE[expression?.kind ?? 'other'],
-          external: false,
-        });
+        nodes.set(v.id, expressionNode(model, v.id) ?? { id: v.id, label: '[ ]', kind: 'expression', external: false });
         addEdge(e.iri, v.id, predicateLabel(model, s.predicate), s.predicate, s.line);
         const found: Array<{ iri: string; predicate: string }> = [];
         mentions(v, s.predicate, found, new Set());
@@ -217,22 +227,45 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
 }
 
 /**
- * The graph a preset's CONSTRUCT triples describe (h r t): each triple becomes a link between two typed
- * entities of the model, which give label and kind. Other IRIs (vocabulary, unknown) are not nodes.
+ * The graph a preset's CONSTRUCT triples describe (h r t). A triple is a link labelled with its predicate's
+ * name. A labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
+ * its predicate gives the link kind. Ends are typed entities (IRIs) or anonymous expressions (blank-node
+ * ids of the model); the model gives label and kind. Other terms (vocabulary IRIs, literals) are not nodes;
+ * "x rdf:type T" still draws x when T is not one.
  */
-export function graphFromTriples(model: OntologyModel, triples: Triple[]): OntologyGraph {
+export function graphFromTriples(model: OntologyModel, triples: GraphTriple[]): OntologyGraph {
   const entities = entityNodes(model);
   const nodes = new Map<string, GraphNode>();
   const edges = new Map<string, GraphEdge>();
-  for (const { subject, predicate, object } of triples) {
-    const source = entities.get(subject);
-    const target = entities.get(object);
-    if (!source || !target || subject === object) continue;
-    nodes.set(subject, source);
-    nodes.set(object, target);
-    const label = predicateLabel(model, predicate);
-    const id = `${subject}|${label}|${object}`;
-    if (!edges.has(id)) edges.set(id, { id, source: subject, target: object, label, relation: relationOf(model, predicate), line: 0 });
+  const nodeOf = (id: string) => entities.get(id) ?? expressionNode(model, id);
+
+  const reifiers = new Set(triples.filter((t) => t.predicate === RDF.type && t.object === RDF.Statement).map((t) => t.subject));
+  const parts = new Map<string, Partial<Record<'s' | 'p' | 'o' | 'label', string>>>();
+  const links: Array<{ s: string; p: string; o: string; label?: string }> = [];
+  for (const t of triples) {
+    if (!reifiers.has(t.subject)) {
+      if (!t.literal) links.push({ s: t.subject, p: t.predicate, o: t.object });
+      continue;
+    }
+    const part = parts.get(t.subject) ?? {};
+    if (t.predicate === RDF.subject) part.s = t.object;
+    else if (t.predicate === RDF.predicate) part.p = t.object;
+    else if (t.predicate === RDF.object) part.o = t.object;
+    else if (t.predicate === RDFS.label && t.literal) part.label = t.object;
+    parts.set(t.subject, part);
+  }
+  for (const { s, p, o, label } of parts.values()) if (s && p && o) links.push({ s, p, o, label });
+
+  for (const { s, p, o, label = predicateLabel(model, p) } of links) {
+    const source = nodeOf(s);
+    const target = nodeOf(o);
+    // "x a T" draws x even when T is not drawn (e.g. owl:Class)
+    if (source && p === RDF.type) nodes.set(s, source);
+    if (!source || !target || s === o) continue;
+    nodes.set(s, source);
+    nodes.set(o, target);
+    const id = `${s}|${label}|${o}`;
+    if (!edges.has(id)) edges.set(id, { id, source: s, target: o, label, relation: relationOf(model, p), line: 0 });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
