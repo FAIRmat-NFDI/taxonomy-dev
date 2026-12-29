@@ -70,6 +70,8 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
     details: (iri: string) => forThing(preset.details, iri),
     /** A panel's rows (by title; "Relations" = the first rows panel's) for one thing. */
     panel: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.query, iri),
+    /** A graph panel's scope rows for a thing (its ?item: what the panel draws). */
+    scope: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.scope, iri),
     relations: (iri: string) => forThing(preset.panels.find((p) => p.as === 'rows')?.query, iri),
   };
 }

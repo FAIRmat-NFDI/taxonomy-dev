@@ -211,6 +211,11 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
   right from the thing: each node one column further than the one that reached it; `curve-style: taxi` in the style
   gives right-angled lines).
 - **`hint`** (optional): how to read it, shown above it; **`badge`** (optional): a mark after the title (`experimental`).
+- **`scope`** (optional, `graph` panels): a SELECT `?item` with `$this` over the file: the panel draws only those things
+  and the links between them, as given by its draw query (no degree control). The Graphol panel's scope,
+  `base/owl/own-axioms.rq`, is the entry's own axioms; without a scope a graph panel draws the neighbourhood.
+- A base without its own `panels` has the default base's. Taxonomy has only its Graph; RDF its Triples (rows) and
+  Graph, so neither shows the OWL axioms.
 
 Double-clicking a node of a drawn panel centres that panel on it ("Back to …" returns); the page's thing stays.
 
@@ -231,7 +236,7 @@ Graphol kinds (`?kind`), and whose look, `style/graphol.css`, gives each kind it
 
 | Kind | Drawn as |
 |---|---|
-| `graphol:Concept`, `Role`, `Attribute`, `Individual`, `ValueDomain` | rectangle, diamond, circle, octagon, rounded rectangle |
+| `graphol:Concept`, `Role`, `Attribute`, `Individual`, `ValueDomain` | rectangle, diamond, circle, octagon, rounded rectangle; a literal value (hasValue, oneOf) is an octagon, `urn:graphol:value:…` |
 | `graphol:Exists`, `Forall`, `Cardinality` | a small box ("exists", "forall", "(n,m)") per restriction |
 | `graphol:Union`, `Intersection`, `Complement`, `Enumeration`, `DatatypeRestriction` | a hexagon ("or", "and", "not", "oneOf", "data") |
 | `graphol:Domain`, `Range` | a box per property's domain / range (white / black), `urn:graphol:domain:…` |

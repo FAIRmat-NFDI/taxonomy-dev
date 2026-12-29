@@ -1,0 +1,21 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The things of the selected entry's ($this) own axioms, for a diagram that draws only those (the Graphol panel's
+# "scope"): what it is a sub class of, equivalent to or disjoint with, a domain or range of it (a property), and
+# everything inside those expressions (restrictions, their properties and fillers, operators and their operands,
+# value lists; a literal value as the Graphol panel names it, urn:graphol:value:…). Axioms of other entries that point
+# at it are not its own (they are on their pages).
+SELECT DISTINCT ?item
+WHERE {
+  { BIND($this AS ?item) }
+  UNION
+  {
+    $this rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|rdfs:subPropertyOf|owl:inverseOf|rdfs:domain|rdfs:range|rdf:type ?top .
+    ?top (owl:someValuesFrom|owl:allValuesFrom|owl:onClass|owl:onDataRange|owl:onProperty|owl:hasValue|owl:complementOf
+      |owl:intersectionOf/rdf:rest*/rdf:first|owl:unionOf/rdf:rest*/rdf:first|owl:oneOf/rdf:rest*/rdf:first
+      |owl:onDatatype|owl:withRestrictions/rdf:rest*/rdf:first)* ?in .
+    BIND(IF(isLiteral(?in), IRI(CONCAT("urn:graphol:value:", ENCODE_FOR_URI(STR(?in)))), ?in) AS ?item)
+  }
+}

@@ -5,7 +5,7 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 # The Graphol panel: the ontology in the Graphol notation, as draw rows (h r t; presets/README.md). Runs at the end
 # of the view's chain: the OWL 2 types (base/owl/kinds.rq) and names (base/owl/labels.rq) are the view's, the axioms
 # the file's. Shapes and colours: style/graphol.css, by ?kind.
-#  nodes  concepts, roles, attributes, individuals, value domains; restriction boxes (exists, forall, (n,m));
+#  nodes  concepts, roles, attributes, individuals and values (a literal in hasValue or oneOf), value domains; restriction boxes (exists, forall, (n,m));
 #         operators (or, and, not, oneOf, data: a datatype restriction); a domain and a range box per property (urn:graphol:domain:… / range:…)
 #  links  inclusion (?up), equivalence, disjointness, membership; inputs (dashed) into restrictions, operators and
 #         the domain / range boxes. A link the file does not write as such names where it comes from (?from).
@@ -38,6 +38,17 @@ WHERE {
     BIND(IF(?data, "Value domain", "Concept") AS ?kindName)
     BIND(IF(?data, 4, 0) AS ?order)
     BIND(REPLACE(STR(?h), "^.*[/#]", "") AS ?label)
+  }
+  UNION
+  {
+    # A value the file writes as a literal (hasValue, oneOf): an octagon, like an individual, urn:graphol:value:…
+    { ?x owl:hasValue ?v } UNION { ?x owl:oneOf/rdf:rest*/rdf:first ?v }
+    FILTER(isLiteral(?v))
+    BIND(IRI(CONCAT("urn:graphol:value:", ENCODE_FOR_URI(STR(?v)))) AS ?h)
+    BIND("graphol:Individual" AS ?kind)
+    BIND("Individual" AS ?kindName)
+    BIND(3 AS ?order)
+    BIND(STR(?v) AS ?label)
   }
   UNION
   {
@@ -106,16 +117,17 @@ WHERE {
     # Inputs: a restriction's property and filler, an operator's operands (they flow into the box).
     VALUES (?kind ?kindName ?order) { ("graphol:Input" "Input" 24) }
     {
-      ?t ?r ?h .
+      ?t ?r ?in .
       FILTER(?r IN (owl:onProperty, owl:someValuesFrom, owl:allValuesFrom, owl:onClass, owl:onDataRange, owl:hasValue, owl:complementOf, owl:onDatatype))
     }
     UNION
     {
       ?t ?r ?list .
       FILTER(?r IN (owl:unionOf, owl:intersectionOf, owl:oneOf))
-      ?list rdf:rest*/rdf:first ?h .
+      ?list rdf:rest*/rdf:first ?in .
     }
-    FILTER(isBlank(?t) && !isLiteral(?h))
+    FILTER(isBlank(?t))
+    BIND(IF(isLiteral(?in), IRI(CONCAT("urn:graphol:value:", ENCODE_FOR_URI(STR(?in)))), ?in) AS ?h)
     BIND(?t AS ?from)
     BIND("" AS ?label)
   }

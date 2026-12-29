@@ -6,7 +6,8 @@ import { GraphCanvas } from './GraphCanvas';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
-import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, type Direction } from './neighbourhood';
+import { useViewPanel } from '@/hooks/usePresets';
+import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, subgraphOf, type Direction } from './neighbourhood';
 import { BackTo, PanelBadge, PanelHint } from '../panels/PanelHead';
 import { useCentre, type PanelProps } from '../panels/panelProps';
 import { usePresetView } from './usePresetView';
@@ -46,10 +47,18 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
 
-  const view = useMemo(() => (rootId ? neighbourhood(index, rootId, direction, depth) : null), [index, rootId, direction, depth]);
+  // With a scope: only the things its query gives for the centre (e.g. its own axioms) and the links between them.
+  const scope = useViewPanel(panel.scope, text, `${source.branch}@${source.commit ?? ''}`, centre);
+  const view = useMemo(() => {
+    if (!rootId) return null;
+    if (!panel.scope) return neighbourhood(index, rootId, direction, depth);
+    if (!scope.data) return null;
+    const items = scope.data.flatMap((r) => (r.item ? [r.item] : []));
+    return { ...subgraphOf(index, [rootId, ...items]), maxDepth: 0, truncated: false };
+  }, [index, rootId, direction, depth, panel.scope, scope.data]);
   const elements = useMemo(() => (view ? filterElements(view.elements, legendFilter.filter, [rootId]) : []), [view, legendFilter.filter, rootId]);
   // Not in the default graph: no block. Not in a chosen view's graph: say so, keep the Filters link to switch back.
-  if (loading)
+  if (loading || (panel.scope && rootId && !view && !scope.error))
     return (
       <Paper sx={{ borderRadius: 2, p: 3 }}>
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }} role="status">
@@ -73,7 +82,7 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
   const edgeCount = elements.length - nodeCount;
 
   const title = graph.nodes.find((n) => n.id === rootId)?.label ?? rootId;
-  const controls = <GraphControls direction={direction} onDirection={setDirection} degree={degree} maxDepth={view.maxDepth} onDegree={setDegree} />;
+  const controls = !panel.scope && <GraphControls direction={direction} onDirection={setDirection} degree={degree} maxDepth={view.maxDepth} onDegree={setDegree} />;
   const hidden = view.nodeCount - nodeCount;
   const summary =
     edge ?? `${nodeCount} nodes · ${edgeCount} links${hidden ? ` · ${hidden} hidden by the legend` : ''}${view.truncated ? ` · limited to ${MAX_NODES} nodes` : ''}`;

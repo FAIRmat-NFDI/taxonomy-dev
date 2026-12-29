@@ -11,7 +11,9 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
   :p a owl:ObjectProperty ; rdfs:domain :A ; rdfs:range :C .
   :n a owl:DatatypeProperty ; rdfs:domain :A ; rdfs:range xsd:string .
   :E a owl:Class ; rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :p ; owl:minQualifiedCardinality "2"^^xsd:nonNegativeInteger ; owl:onClass :C ] .
-  :x a owl:NamedIndividual , :A .`;
+  :x a owl:NamedIndividual , :A .
+  :F a owl:Class ; rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :n ; owl:hasValue "1"^^xsd:nonNegativeInteger ] .
+  :Old a owl:Class ; owl:deprecated true .`;
 
 const graphol = async (text: string) => {
   const set = await presetsApi.loadPresets();
@@ -32,7 +34,11 @@ describe('the Graphol panel (owl/graphol.rq: a graph panel with its own draw que
     const kinds = Object.fromEntries(graph.nodes.filter((n) => !n.blank).map((n) => [short(n.id), n.kind]));
     expect(kinds).toMatchObject({ A: 'graphol:Concept', p: 'graphol:Role', n: 'graphol:Attribute', x: 'graphol:Individual', 'urn:graphol:domain:p': 'graphol:Domain', 'urn:graphol:range:p': 'graphol:Range' });
     expect(graph.nodes.find((n) => n.id.endsWith('XMLSchema#string'))?.kind).toBe('graphol:ValueDomain');
-    expect(graph.nodes.filter((n) => n.blank).map((n) => [n.kind, n.label]).sort()).toEqual([['graphol:Cardinality', '(2,-)'], ['graphol:Exists', 'exists'], ['graphol:Union', 'or']]);
+    expect(graph.nodes.filter((n) => n.blank).map((n) => [n.kind, n.label]).sort()).toEqual([['graphol:Cardinality', '(2,-)'], ['graphol:Exists', 'exists'], ['graphol:Exists', 'value'], ['graphol:Union', 'or']]);
+    // A literal value is an octagon with its text, an input of its restriction.
+    // (urn:graphol:value:…: kept like any named node, also when filters hide other things)
+    expect(graph.nodes.find((n) => n.id === 'urn:graphol:value:1')).toMatchObject({ kind: 'graphol:Individual', label: '1' });
+    expect(graph.edges.some((e) => e.source === 'urn:graphol:value:1' && e.relation === 'graphol:Input')).toBe(true);
     const links = graph.edges.map((e) => `${short(e.source)} ${e.relation.replace('graphol:', '')} ${short(e.target)}${e.up ? ' ↑' : ''}`);
     expect(links).toEqual(expect.arrayContaining([
       'A Inclusion B ↑',
@@ -46,6 +52,17 @@ describe('the Graphol panel (owl/graphol.rq: a graph panel with its own draw que
       'urn:graphol:domain:p Inclusion A ↑',
       'urn:graphol:range:p Inclusion C ↑',
     ]));
+  });
+
+  it('"scope": only the entry\'s own axioms (its super class, the restriction, its property and filler), not those pointing at it', async () => {
+    const { run, graph } = await graphol(TTL);
+    const items = new Set(run.scope('Graphol style', `${NS}A`).map((r) => r.item!));
+    const own = (id: string) => items.has(id);
+    expect([...items].filter((id) => id.startsWith(NS)).map(short).sort()).toEqual(['A', 'B', 'C', 'p']);
+    const drawn = graph.edges.filter((e) => own(e.source) && own(e.target)).map((e) => `${short(e.source)} ${e.relation.replace('graphol:', '')} ${short(e.target)}`);
+    expect(drawn).toEqual(expect.arrayContaining(['A Inclusion B', 'A Inclusion _', 'p Input _', 'C Input _']));
+    // x is an instance of A and E restricts p: axioms of other entries, not drawn on A's diagram.
+    expect(drawn.some((d) => d.startsWith('x ') || d.includes('Membership'))).toBe(false);
   });
 
   it('every link of the sample ontology resolves to file lines (its triple, or the node it came from)', async () => {

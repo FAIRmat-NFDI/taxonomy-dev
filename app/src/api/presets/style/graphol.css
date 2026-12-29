@@ -4,7 +4,7 @@
 node[kind = "graphol:Concept"]      { background-color: #FCF4A3; shape: rectangle; border-width: 1; border-color: #000000; color: #000000; }
 node[kind = "graphol:Role"]         { background-color: #AACDE1; shape: diamond; border-width: 1; border-color: #000000; color: #000000; }
 node[kind = "graphol:Attribute"]    { background-color: #C7DAAD; shape: ellipse; border-width: 1; border-color: #000000; color: #000000; }
-node[kind = "graphol:Individual"]   { background-color: #E1C6E7; shape: octagon; border-width: 1; border-color: #000000; color: #000000; }
+node[kind = "graphol:Individual"]   { background-color: #E1C6E7; shape: octagon; border-width: 1; border-color: #000000; color: #000000; background-opacity: 1; border-style: solid; }
 node[kind = "graphol:ValueDomain"]  { background-color: #FCFCFC; shape: round-rectangle; border-width: 1; border-color: #000000; color: #000000; }
 
 /* Constructors: small boxes and hexagons (the domain / range boxes are the panel's own, so not drawn as "external") */

@@ -189,6 +189,10 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(one({ title: 'X', as: 'uml', query: 'r.rq', layout: 'circle' })).toThrow(/panel 1: "layout" must be "force", "tree"/);
     expect(one({ title: 'X', as: 'uml', query: 'r.rq', group: '' })).toThrow(/panel 1: "group" must be a text/);
     expect(one({ title: 'X', as: 'uml', query: 'r.rq', hint: 3 })).toThrow(/panel 1: "hint" must be a text/);
+    // scope: a graph panel's things to draw (a SELECT with $this)
+    expect(parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [{ title: 'G', as: 'graph', query: 'r.rq', scope: 'r.rq' }] }], queries, [], style)).base.panels[0]).toMatchObject({ scope: R });
+    expect(one({ title: 'X', as: 'uml', query: 'r.rq', scope: 'r.rq' })).toThrow(/panel 1: "scope" \(graph panels\) must name one query file/);
+    expect(one({ title: 'X', as: 'graph', scope: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
   });
 
   it('a filter adds queries ("graph") or hides things ("hides": a SELECT ?item); a hides filter switched on changes no query', () => {

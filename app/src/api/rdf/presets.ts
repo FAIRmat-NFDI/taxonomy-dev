@@ -64,6 +64,9 @@ export interface ViewPanel {
   /** A small mark after the title (e.g. "experimental"). */
   badge?: string;
   layout: PanelLayout;
+  /** A graph panel's things to draw: a SELECT ?item with $this over the file (e.g. its own axioms); none = the
+   * neighbourhood. */
+  scope?: string;
 }
 
 /**
