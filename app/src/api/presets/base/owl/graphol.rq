@@ -8,8 +8,9 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 # the file's. Shapes and colours: style/graphol.css, by ?kind.
 #  nodes  concepts, roles, attributes, individuals and values (a literal in hasValue or oneOf), value domains; restriction boxes (exists, forall, (n,m));
 #         operators (or, and, not, oneOf, data: a datatype restriction); a domain and a range box per property (urn:graphol:domain:… / range:…)
-#  links  inclusion (?up), equivalence, disjointness, membership; inputs (dashed) into restrictions, operators and
-#         the domain / range boxes. A link the file does not write as such names where it comes from (?from).
+#  links  inclusion (?up), equivalence, membership; inputs (dashed) into restrictions, operators and the domain /
+#         range boxes. A link the file does not write as such names where it comes from (?from).
+#  Disjointness as Graphol draws it: A disjointWith B is A included in "not B" (urn:graphol:not:…, B its input).
 # Restriction forms and inputs skip the chain's flattened copies: base/owl/expressions.rq also puts a nested
 # node's links on the outer node, each with an rdf:Statement derived from where the file writes it (another node).
 SELECT DISTINCT ?h ?r ?t ?label ?lang ?kind ?kindName ?order ?up ?from
@@ -112,7 +113,6 @@ WHERE {
       (rdfs:subPropertyOf "graphol:Inclusion" "Inclusion" 20 true)
       (owl:equivalentClass "graphol:Equivalence" "Equivalence" 21 UNDEF)
       (owl:equivalentProperty "graphol:Equivalence" "Equivalence" 21 UNDEF)
-      (owl:disjointWith "graphol:Disjoint" "Disjointness" 22 UNDEF)
       (rdf:type "graphol:Membership" "Membership" 23 UNDEF)
     }
     ?h ?r ?t .
@@ -120,6 +120,24 @@ WHERE {
     FILTER(isBlank(?t) || !REGEX(STR(?t), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl)#"))
     FILTER(?r != rdf:type || EXISTS { GRAPH ?out { ?t a owl:Class } })
     BIND(?kindName AS ?label)
+  }
+  UNION
+  {
+    # A disjointWith B: a "not" hexagon with B as its input, and A included in it (Graphol has no disjointness link).
+    ?a owl:disjointWith ?b .
+    FILTER(isIRI(?a) && isIRI(?b) && ?a != ?b)
+    BIND(IRI(CONCAT("urn:graphol:not:", STR(?b))) AS ?not)
+    VALUES (?part ?kind ?kindName ?order) {
+      ("node" "graphol:Complement" "Complement" 10)
+      ("input" "graphol:Input" "Input" 24)
+      ("inclusion" "graphol:Inclusion" "Inclusion" 20)
+    }
+    BIND(IF(?part = "node", ?not, IF(?part = "input", ?b, ?a)) AS ?h)
+    BIND(IF(?part = "node", ?none, IF(?part = "input", owl:complementOf, rdfs:subClassOf)) AS ?r)
+    BIND(IF(?part = "node", ?none, ?not) AS ?t)
+    BIND(IF(?part = "inclusion", true, ?none) AS ?up)
+    BIND(IF(?part = "node", ?none, ?a) AS ?from)
+    BIND(IF(?part = "node", "not", IF(?part = "inclusion", "Inclusion", "")) AS ?label)
   }
   UNION
   {

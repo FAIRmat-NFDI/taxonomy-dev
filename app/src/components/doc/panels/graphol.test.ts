@@ -65,6 +65,18 @@ describe('the Graphol panel (owl/graphol.rq: a graph panel with its own draw que
     expect(drawn.some((d) => d.startsWith('x ') || d.includes('Membership'))).toBe(false);
   });
 
+  it('disjointness as Graphol draws it: A disjointWith B is A included in "not B" (no disjointness link); in A\'s scope', async () => {
+    const text = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+      :A a owl:Class ; owl:disjointWith :B . :B a owl:Class .`;
+    const { run, graph } = await graphol(text);
+    const not = `urn:graphol:not:${NS}B`;
+    expect(graph.nodes.find((n) => n.id === not)).toMatchObject({ kind: 'graphol:Complement', label: 'not' });
+    const links = graph.edges.map((e) => `${short(e.source)} ${e.relation.replace('graphol:', '')} ${short(e.target)}${e.up ? ' up' : ''}`);
+    expect(links.sort()).toEqual([`A Inclusion ${short(not)} up`, `B Input ${short(not)}`]);
+    expect(graph.edges.every((e) => e.from === `${NS}A`)).toBe(true);
+    expect(run.scope('Graphol style', `${NS}A`).map((r) => r.item)).toContain(not);
+  });
+
   it('a nested restriction: each box has its own inputs only (not the chain\'s flattened copies on the outer node)', async () => {
     const nested = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
       :B a owl:Class . :C a owl:Class . :p a owl:ObjectProperty . :q a owl:ObjectProperty .

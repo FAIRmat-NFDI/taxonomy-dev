@@ -60,6 +60,7 @@ export const STYLE_PROPERTIES = new Set([
   'line-dash-pattern',
   'line-opacity',
   'text-wrap',
+  'text-valign',
   'curve-style',
   'taxi-direction',
   'taxi-turn',

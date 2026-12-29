@@ -5,7 +5,8 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 # The things of the selected entry's ($this) own axioms, for a diagram that draws only those (the Graphol panel's
 # "scope"): what it is a sub class of, equivalent to or disjoint with, a domain or range of it (a property), and
 # everything inside those expressions (restrictions, their properties and fillers, operators and their operands,
-# value lists; a literal value as the Graphol panel names it, urn:graphol:value:…). Axioms of other entries that point
+# value lists; a literal value as the Graphol panel names it, urn:graphol:value:…; the "not" of a class it is disjoint
+# with, urn:graphol:not:…). Axioms of other entries that point
 # at it are not its own (they are on their pages).
 SELECT DISTINCT ?item
 WHERE {
@@ -17,5 +18,12 @@ WHERE {
       |owl:intersectionOf/rdf:rest*/rdf:first|owl:unionOf/rdf:rest*/rdf:first|owl:oneOf/rdf:rest*/rdf:first
       |owl:onDatatype|owl:withRestrictions/rdf:rest*/rdf:first)* ?in .
     BIND(IF(isLiteral(?in), IRI(CONCAT("urn:graphol:value:", ENCODE_FOR_URI(STR(?in)))), ?in) AS ?item)
+  }
+  UNION
+  {
+    # Disjoint with B: the "not B" the Graphol panel includes it in (urn:graphol:not:…).
+    $this owl:disjointWith ?b .
+    FILTER(isIRI(?b))
+    BIND(IRI(CONCAT("urn:graphol:not:", STR(?b))) AS ?item)
   }
 }

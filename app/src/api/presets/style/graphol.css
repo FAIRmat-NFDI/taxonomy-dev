@@ -4,6 +4,8 @@
 node[kind = "graphol:Concept"]      { background-color: #FCF4A3; shape: rectangle; border-width: 1; border-color: #000000; color: #000000; }
 node[kind = "graphol:Role"]         { background-color: #AACDE1; shape: diamond; border-width: 1; border-color: #000000; color: #000000; }
 node[kind = "graphol:Attribute"]    { background-color: #C7DAAD; shape: ellipse; border-width: 1; border-color: #000000; color: #000000; }
+/* Graphol: an attribute is a small circle, its name above it (also selected, and as the page's thing). */
+node[kind = "graphol:Attribute"], node[kind = "graphol:Attribute"]:selected, node[kind = "graphol:Attribute"].root { width: 18; height: 18; text-valign: top; }
 node[kind = "graphol:Individual"]   { background-color: #E1C6E7; shape: octagon; border-width: 1; border-color: #000000; color: #000000; background-opacity: 1; border-style: solid; }
 node[kind = "graphol:ValueDomain"]  { background-color: #FCFCFC; shape: round-rectangle; border-width: 1; border-color: #000000; color: #000000; }
 
@@ -17,7 +19,7 @@ node[kind = "graphol:Forall"]       { background-color: #FFFFFF; shape: rectangl
 node[kind = "graphol:Cardinality"]  { background-color: #FFFFFF; shape: rectangle; width: 30; height: 26; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Union"]        { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Intersection"] { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
-node[kind = "graphol:Complement"]   { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
+node[kind = "graphol:Complement"]   { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; background-opacity: 1; border-style: solid; }
 node[kind = "graphol:DatatypeRestriction"] { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Enumeration"]  { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 
@@ -25,6 +27,5 @@ node[kind = "graphol:Enumeration"]  { background-color: #FFFFFF; shape: hexagon;
 edge                                   { curve-style: taxi; taxi-direction: horizontal; }
 edge[relation = "graphol:Inclusion"]   { line-color: #000000; target-arrow-color: #000000; target-arrow-shape: triangle; target-arrow-fill: filled; width: 1.4; }
 edge[relation = "graphol:Equivalence"] { line-color: #000000; target-arrow-color: #000000; target-arrow-shape: triangle; source-arrow-shape: triangle; source-arrow-color: #000000; width: 1.4; }
-edge[relation = "graphol:Disjoint"]    { line-color: #000000; line-style: dashed; target-arrow-shape: tee; target-arrow-color: #000000; source-arrow-shape: tee; source-arrow-color: #000000; }
 edge[relation = "graphol:Membership"]  { line-color: #000000; target-arrow-color: #000000; target-arrow-shape: triangle; target-arrow-fill: hollow; line-style: dashed; }
 edge[relation = "graphol:Input"]       { line-color: #000000; line-style: dashed; target-arrow-shape: diamond; target-arrow-color: #000000; target-arrow-fill: hollow; }

@@ -245,11 +245,11 @@ Graphol kinds (`?kind`), and whose look, `style/graphol.css`, gives each kind it
 
 | Kind | Drawn as |
 |---|---|
-| `graphol:Concept`, `Role`, `Attribute`, `Individual`, `ValueDomain` | rectangle, diamond, circle, octagon, rounded rectangle; a literal value (hasValue, oneOf) is an octagon, `urn:graphol:value:…` |
+| `graphol:Concept`, `Role`, `Attribute`, `Individual`, `ValueDomain` | rectangle, diamond, small circle (name above it), octagon, rounded rectangle; a literal value (hasValue, oneOf) is an octagon, `urn:graphol:value:…` |
 | `graphol:Exists`, `Forall`, `Cardinality` | a small box ("exists", "forall", "(n,m)") per restriction |
-| `graphol:Union`, `Intersection`, `Complement`, `Enumeration`, `DatatypeRestriction` | a hexagon ("or", "and", "not", "oneOf", "data") |
+| `graphol:Union`, `Intersection`, `Complement`, `Enumeration`, `DatatypeRestriction` | a blank hexagon ("or", "and", "not", "oneOf", "data"); Graphol keeps a solid one for a disjoint union |
 | `graphol:Domain`, `Range` | a box per property's domain / range (white / black), `urn:graphol:domain:…` |
-| `graphol:Inclusion` (`?up`), `Equivalence`, `Disjoint`, `Membership` | the axioms as the file writes them |
+| `graphol:Inclusion` (`?up`), `Equivalence`, `Membership` | the axioms as the file writes them; `A disjointWith B` as Graphol draws it, A included in a "not" with B as its input (`urn:graphol:not:…`; Graphol has no disjointness link) |
 | `graphol:Input` | dashed: a restriction's property and filler, an operator's operands, a property into its domain / range box |
 
 A restriction's and an operator's inputs are the ones the file writes on that node: the copies `expressions.rq` makes
