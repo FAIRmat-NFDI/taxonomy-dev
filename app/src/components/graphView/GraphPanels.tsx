@@ -117,7 +117,7 @@ export function GraphCanvasPanel() {
  */
 export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const { status, model, source, text, access } = useOntology();
-  const [selected, select] = useSelectedNode();
+  const [selected] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
   const location = useLocation();
 
@@ -175,7 +175,7 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
             />
             {/* The same panels as /doc, but the graph (drawn beside them already) */}
             {selected && ontology?.id !== selected && (
-              <ViewPanels model={model} text={text} source={source} nodeId={selected} nameOf={nameOf} onSelect={select} only={['rows', 'uml']} />
+              <ViewPanels model={model} text={text} source={source} nodeId={selected} nameOf={nameOf} only={['rows', 'uml']} />
             )}
           </Stack>
         )}

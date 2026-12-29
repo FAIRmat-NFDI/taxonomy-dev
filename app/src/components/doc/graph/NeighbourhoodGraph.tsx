@@ -7,7 +7,8 @@ import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, type Direction } from './neighbourhood';
-import type { PanelProps } from '../panels/panelProps';
+import { BackTo, PanelBadge, PanelHint } from '../panels/PanelHead';
+import { useCentre, type PanelProps } from '../panels/panelProps';
 import { usePresetView } from './usePresetView';
 
 /**
@@ -16,7 +17,9 @@ import { usePresetView } from './usePresetView';
  * Click a node to see its full name; double-click it to open that node (and its neighbourhood).
  * A "graph" panel: the neighbourhood in the selected view's graph.
  */
-export default function NeighbourhoodGraph({ panel, model, text, source, nodeId, onSelect }: PanelProps) {
+export default function NeighbourhoodGraph({ panel, model, text, source, nodeId, nameOf, heading }: PanelProps) {
+  // Double-click centres this panel on a node; the page's own node stays.
+  const [centre, setCentre] = useCentre(nodeId);
   // The node opened always stays (also when a filter hides it).
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
@@ -24,14 +27,14 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
     model,
     text,
     version: `${source.branch}@${source.commit ?? ''}`,
-    keep: nodeId,
+    keep: centre,
     legendFilter,
     draw: panel.query,
   });
   // A panel with its own drawing has its own look (else the view's).
   const look = panel.query ? panel.style : style;
   const index = useMemo(() => createGraphIndex(graph), [graph]);
-  const rootId = graphRootFor(model, graph, nodeId);
+  const rootId = graphRootFor(model, graph, centre);
 
   const [direction, setDirection] = useState<Direction>('all');
   const [degree, setDegree] = useState(DEFAULT_DEPTH);
@@ -81,11 +84,16 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
       {presetError}
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
         <Box sx={{ flexGrow: 1, minWidth: 120 }}>
-          <Typography variant="subtitle2">{panel.title}</Typography>
+          <Typography variant="subtitle2" component="h3">
+            {heading?.title ?? panel.title}
+            <PanelBadge panel={panel} />
+          </Typography>
           <Typography variant="caption" color="text.secondary">
             {summary}
           </Typography>
         </Box>
+        <BackTo nodeId={nodeId} centre={centre} nameOf={nameOf} onBack={setCentre} />
+        {heading?.menu}
         {controls}
         <Tooltip title="Full screen">
           <IconButton aria-label="Open graph full screen" onClick={() => setFullScreen(true)}>
@@ -94,6 +102,7 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </Tooltip>
       </Stack>
 
+      <PanelHint panel={panel} inset />
       {empty ? (
         <>
           <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
@@ -103,7 +112,7 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </>
       ) : (
         <>
-          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={look.rules} height={360} />}
+          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={setCentre} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} height={360} />}
           <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />
         </>
       )}
@@ -135,7 +144,7 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>
-            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={look.rules} height="100%" />}
+            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={setCentre} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} height="100%" />}
           </Box>
           {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />}
         </DialogContent>

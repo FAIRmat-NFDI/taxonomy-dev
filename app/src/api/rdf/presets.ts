@@ -43,6 +43,9 @@ export interface GraphPreset {
 /** How a panel shows its rows: as nested rows, as the view's graph around the thing, or as a UML class diagram. */
 export const PANEL_RENDERERS = ['rows', 'graph', 'uml'] as const;
 export type PanelRenderer = (typeof PANEL_RENDERERS)[number];
+/** How a drawn panel places its nodes: live forces, or a fixed left-to-right tree from the thing. */
+export const PANEL_LAYOUTS = ['force', 'tree'] as const;
+export type PanelLayout = (typeof PANEL_LAYOUTS)[number];
 
 /**
  * A node page section: its title, its renderer and its query: for rows and uml a SELECT h r t with $this over the
@@ -54,6 +57,13 @@ export interface ViewPanel {
   query?: string;
   /** Its own style files (style/*.css it names): the look of a drawn panel (graph with its own query, uml). */
   style: GraphStyle;
+  /** Panels with the same group are one section, with a menu to choose among them (in config order). */
+  group?: string;
+  /** How to read it, shown above it. */
+  hint?: string;
+  /** A small mark after the title (e.g. "experimental"). */
+  badge?: string;
+  layout: PanelLayout;
 }
 
 /**

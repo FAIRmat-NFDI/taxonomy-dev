@@ -22,10 +22,18 @@
       "chips": "base/owl/chips.rq",
       "details": "base/owl/annotations.rq",
       "panels": [
-        { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq" },
-        { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
-        { "title": "Graph", "as": "graph" },
-        { "title": "Graphol", "as": "graph", "query": "base/owl/graphol.rq", "style": ["graphol.css"] }
+        { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq", "group": "Axioms & relations" },
+        {
+          "title": "UML style", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"], "layout": "tree",
+          "group": "Axioms & relations", "badge": "experimental",
+          "hint": "Box = class, with its data properties (+ name: type). Hollow triangle = sub class of; arrow = an object property to or from another class."
+        },
+        {
+          "title": "Graphol style", "as": "graph", "query": "base/owl/graphol.rq", "style": ["graphol.css"], "layout": "tree",
+          "group": "Axioms & relations", "badge": "experimental",
+          "hint": "Rectangle = class, diamond = object property, ellipse = data property, octagon = individual, rounded box = datatype. Small boxes are restrictions, hexagons operators (and, or, not). Dashed lines are the inputs of a restriction or an operator."
+        },
+        { "title": "Graph", "as": "graph" }
       ],
       "ontology": "base/owl/ontology.rq",
       "summary": "base/owl/summary.rq",

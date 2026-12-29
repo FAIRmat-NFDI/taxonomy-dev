@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Box, Divider, IconButton, Paper, Tooltip, useTheme, type Theme } from '@mui/material';
 import cytoscape, { type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { legendOverrides, withExtraStyle, type GraphStyleRule } from '@/api';
+import { legendOverrides, withExtraStyle, type GraphStyleRule, type PanelLayout } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
-import { layoutOptions, pin, rest, restingForces, wake } from './graphLayout';
+import { layoutOptions, pin, rest, restingForces, treePositions, wake } from './graphLayout';
 import { expandedSize, LABEL_FONT, nodeSize, SELECTED_FONT, textBox, withFittedLabels } from './nodeLabel';
 
 
@@ -219,6 +219,8 @@ interface GraphCanvasProps {
   onEdge?: (description: string | null) => void;
   /** The rules from presets/style/*.css, on top of the default look. */
   extraStyle?: GraphStyleRule[];
+  /** "tree": fixed left-to-right from the root (see treePositions), no live forces. */
+  layout?: PanelLayout;
   height: number | string;
 }
 
@@ -239,6 +241,7 @@ export function GraphCanvas({
   height,
   label = 'Neighbourhood graph',
   extraStyle = NO_RULES,
+  layout: placement = 'force',
 }: GraphCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   /** Current Cytoscape instance, for the zoom buttons. */
@@ -297,9 +300,16 @@ export function GraphCanvas({
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         cy.resize();
-        const forces = restingForces(elements);
-        stopForces = liveForces(cy, forces);
-        const layout = cy.layout(layoutOptions(forces));
+        let options;
+        if (placement === 'tree') {
+          const positions = treePositions(elements, rootId);
+          options = { name: 'preset', positions: (node: cytoscape.NodeSingular) => positions[node.id()], fit: false, animate: false } as cytoscape.LayoutOptions;
+        } else {
+          const forces = restingForces(elements);
+          stopForces = liveForces(cy, forces);
+          options = layoutOptions(forces);
+        }
+        const layout = cy.layout(options);
         layout.one('layoutstop', () => {
           laidOut.current = true;
           fitView(cy);
@@ -332,7 +342,7 @@ export function GraphCanvas({
       instance.current = null;
       cy.destroy();
     };
-  }, [elements, rootId, theme]);
+  }, [elements, rootId, theme, placement]);
 
   useEffect(() => {
     instance.current?.style(sheetFor(theme, extraStyle));

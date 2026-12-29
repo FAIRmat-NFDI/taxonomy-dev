@@ -57,6 +57,8 @@ export const STYLE_PROPERTIES = new Set([
   'line-dash-pattern',
   'line-opacity',
   'curve-style',
+  'taxi-direction',
+  'taxi-turn',
   'target-arrow-shape',
   'target-arrow-color',
   'target-arrow-fill',

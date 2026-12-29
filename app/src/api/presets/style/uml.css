@@ -1,4 +1,4 @@
 /* The UML panel: class boxes (the panel draws their size and text) and links (?up: generalization). */
 node                { shape: rectangle; background-color: #FFF8D6; border-color: #424242; color: #212121; }
-edge                { line-color: #424242; target-arrow-color: #424242; target-arrow-shape: vee; label: data(label); font-size: 7; }
+edge                { curve-style: taxi; taxi-direction: horizontal; line-color: #424242; target-arrow-color: #424242; target-arrow-shape: vee; label: data(label); font-size: 7; }
 edge[?up]           { target-arrow-shape: triangle; target-arrow-fill: hollow; label: ""; }

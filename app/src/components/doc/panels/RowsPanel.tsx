@@ -7,6 +7,7 @@ import { PropertySection, type PropertyRow } from '../PropertySection';
 import { relationRows, type RelationRow, type RelationValue } from '../relations';
 import { SectionCard } from '../SectionCard';
 import { ValueView } from '../ValueView';
+import { PanelBadge, PanelHint } from './PanelHead';
 import type { PanelProps } from './panelProps';
 
 /** Values shown per row at first (a class can have many instances). */
@@ -59,7 +60,7 @@ function Rows({ model, source, rows }: { model: OntologyModel; source: LoadedSou
  * A "rows" panel: the selected thing's links as its query returns them (h r t), both ways (e.g. Relations).
  * Anonymous values (restrictions, …) open inline with their own rows.
  */
-export function RowsPanel({ panel, model, text, source, nodeId }: PanelProps) {
+export function RowsPanel({ panel, model, text, source, nodeId, heading }: PanelProps) {
   const run = useViewPanel(panel.query, text, `${source.branch}@${source.commit ?? ''}`, nodeId);
   const rows: PropertyRow[] = useMemo(
     () =>
@@ -84,7 +85,8 @@ export function RowsPanel({ panel, model, text, source, nodeId }: PanelProps) {
   );
   return (
     <Box data-tour="relations">
-      <SectionCard title={panel.title}>
+      <SectionCard title={heading?.title ?? panel.title} badge={<PanelBadge panel={panel} />} actions={heading?.menu}>
+        <PanelHint panel={panel} />
         {run.error ? (
           <Typography variant="body2" color="error">
             The {panel.title} query failed: {run.error.message}

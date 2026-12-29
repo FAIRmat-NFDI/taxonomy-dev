@@ -7,7 +7,7 @@ import { endRuleChain, runSparql } from './rdf/sparql';
 import { DEFAULT_MAP, type ColumnMap } from './rdf/graph';
 import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { bindThis, checkRule, MAX_PRESET_TRIPLES, PANEL_RENDERERS, RULE_TIMEOUT_MS, type GraphPreset, type PresetFilter, type ViewPanel } from './rdf/presets';
+import { bindThis, checkRule, MAX_PRESET_TRIPLES, PANEL_LAYOUTS, PANEL_RENDERERS, RULE_TIMEOUT_MS, type GraphPreset, type PresetFilter, type ViewPanel } from './rdf/presets';
 
 export interface PresetSet {
   /** The default base: shown when none is selected. */
@@ -49,7 +49,7 @@ const FILTER_KEYS = new Set(['id', 'title', 'description', 'default', 'graph', '
 /** Widget query files and the query form each must have. */
 const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['bases', 'filters']);
-const PANEL_KEYS = new Set(['title', 'as', 'query', 'style']);
+const PANEL_KEYS = new Set(['title', 'as', 'query', 'style', 'group', 'hint', 'badge', 'layout']);
 /** A base's panels as written (only the lists of objects: parseViews checks the rest). */
 const panelsOf = (view: Record<string, unknown>) => (Array.isArray(view.panels) ? (view.panels as unknown[]).filter((p): p is Record<string, unknown> => !!p && typeof p === 'object') : []);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -179,7 +179,12 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
       if (as === 'graph' ? p.query !== undefined && typeof p.query !== 'string' : typeof p.query !== 'string') fail(`${at}: "query" must name one query file.`);
       if (p.style !== undefined && !isTextList(p.style)) fail(`${at}: "style" must list style files.`);
       for (const s of (p.style as string[] | undefined) ?? []) if (!looks.has(s)) fail(`${at}: no style file style/${s}.`);
-      return { title: p.title as string, as, ...(typeof p.query === 'string' ? { query: read(p.query, 'SELECT') } : {}), style: lookOf((p.style as string[] | undefined) ?? []) };
+      const texts = (['group', 'hint', 'badge'] as const).filter((k) => p[k] !== undefined);
+      for (const k of texts) if (typeof p[k] !== 'string' || !p[k]) fail(`${at}: "${k}" must be a text.`);
+      const layout = (p.layout ?? 'force') as ViewPanel['layout'];
+      if (!PANEL_LAYOUTS.includes(layout)) fail(`${at}: "layout" must be ${PANEL_LAYOUTS.map((l) => `"${l}"`).join(', ')}.`);
+      const query = typeof p.query === 'string' ? { query: read(p.query, 'SELECT') } : {};
+      return { title: p.title as string, as, ...query, style: lookOf((p.style as string[] | undefined) ?? []), ...Object.fromEntries(texts.map((k) => [k, p[k]])), layout };
     });
     const columns: ColumnMap = { ...DEFAULT_MAP, ...(map as Partial<ColumnMap>) };
     const preset: GraphPreset = {

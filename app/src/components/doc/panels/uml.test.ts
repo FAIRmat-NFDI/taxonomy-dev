@@ -18,7 +18,7 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
 const diagram = async (iri: string, lang = 'en') => {
   const run = await runView(TTL);
   // As useViewPanel: one language per name.
-  const rows = narrowRows(run.panel('UML', iri), new Set(), lang);
+  const rows = narrowRows(run.panel('UML style', iri), new Set(), lang);
   return { rows, elements: umlElements(run.model, iri, rows, (id) => id.replace(NS, '')) };
 };
 

@@ -180,6 +180,14 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(one({ as: 'rows', query: 'r.rq' })).toThrow(/panel 1: "title" is missing/);
     expect(one({ title: 'X', as: 'uml', query: 'r.rq', style: ['none.css'] })).toThrow(/no style file style\/none\.css/);
     expect(one({ title: 'X', as: 'rows', query: 'r.rq', look: 1 })).toThrow(/unknown key "look"/);
+    // group, hint, badge, layout (default force)
+    expect(base.panels[0]).toMatchObject({ layout: 'force' });
+    expect(base.panels[0]).not.toHaveProperty('group');
+    const grouped = parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [{ title: 'U', as: 'uml', query: 'r.rq', group: 'Axioms', hint: 'Box = class.', badge: 'experimental', layout: 'tree' }] }], queries, [], style));
+    expect(grouped.base.panels[0]).toMatchObject({ group: 'Axioms', hint: 'Box = class.', badge: 'experimental', layout: 'tree' });
+    expect(one({ title: 'X', as: 'uml', query: 'r.rq', layout: 'circle' })).toThrow(/panel 1: "layout" must be "force", "tree"/);
+    expect(one({ title: 'X', as: 'uml', query: 'r.rq', group: '' })).toThrow(/panel 1: "group" must be a text/);
+    expect(one({ title: 'X', as: 'uml', query: 'r.rq', hint: 3 })).toThrow(/panel 1: "hint" must be a text/);
   });
 
   it('a filter adds queries ("graph") or hides things ("hides": a SELECT ?item); a hides filter switched on changes no query', () => {

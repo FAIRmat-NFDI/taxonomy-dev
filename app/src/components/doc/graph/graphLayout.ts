@@ -124,3 +124,89 @@ export function layoutOptions(forces: Forces): LayoutOptions {
   const positions = positionsOf(forces);
   return { name: 'preset', positions: (node: cytoscape.NodeSingular) => positions[node.id()], fit: false, animate: false } as LayoutOptions;
 }
+
+/** Tree layout: room between columns (plus the longest link label) and between rows. */
+const TREE_COLUMN_GAP = 48;
+const TREE_ROW_GAP = 14;
+const TREE_LABEL_CHAR = 5;
+const TREE_MAX_LABEL = 24;
+
+/**
+ * A fixed left-to-right tree from `rootId` (no forces): each node's column is its link distance from the root,
+ * links followed both ways in their order; each subtree keeps its own band, centred on its children, so nothing
+ * overlaps. Nodes the root does not reach start trees of their own below. Boxes (data boxWidth / boxHeight) keep
+ * their size; other nodes take their `radius`.
+ */
+export function treePositions(elements: ElementDefinition[], rootId: string | null): Record<string, { x: number; y: number }> {
+  const nodes = elements.filter((e) => e.group === 'nodes');
+  const size = new Map(
+    nodes.map((e) => {
+      const r = Number(e.data.radius) || NODE_RADIUS;
+      return [e.data.id as string, { w: Number(e.data.boxWidth) || 2 * r, h: Number(e.data.boxHeight) || 2 * r }];
+    }),
+  );
+  const next = new Map<string, Array<{ id: string; label: number }>>([...size.keys()].map((id) => [id, []]));
+  for (const e of elements) {
+    const [s, t] = [e.data.source as string, e.data.target as string];
+    if (e.group !== 'edges' || s === t || !size.has(s) || !size.has(t)) continue;
+    const label = Math.min(String(e.data.label ?? '').length, TREE_MAX_LABEL);
+    next.get(s)!.push({ id: t, label });
+    next.get(t)!.push({ id: s, label });
+  }
+  // Breadth first: the children and column of every node.
+  const children = new Map<string, string[]>();
+  const column = new Map<string, number>();
+  const labels: number[] = [];
+  const roots: string[] = [];
+  for (const start of [...(rootId && size.has(rootId) ? [rootId] : []), ...size.keys()]) {
+    if (column.has(start)) continue;
+    roots.push(start);
+    column.set(start, 0);
+    for (const queue = [start]; queue.length; ) {
+      const id = queue.shift()!;
+      const d = column.get(id)!;
+      children.set(id, []);
+      for (const n of next.get(id)!) {
+        if (column.has(n.id)) continue;
+        column.set(n.id, d + 1);
+        children.get(id)!.push(n.id);
+        labels[d] = Math.max(labels[d] ?? 0, n.label);
+        queue.push(n.id);
+      }
+    }
+  }
+  const widths: number[] = [];
+  for (const [id, d] of column) widths[d] = Math.max(widths[d] ?? 0, size.get(id)!.w);
+  const left: number[] = [0];
+  for (let d = 1; d < widths.length; d++) left[d] = left[d - 1]! + widths[d - 1]! + TREE_COLUMN_GAP + (labels[d - 1] ?? 0) * TREE_LABEL_CHAR;
+
+  const band = new Map<string, number>();
+  const bandOf = (id: string): number => {
+    const kids = children.get(id)!;
+    const below = kids.reduce((sum, k) => sum + bandOf(k), 0) + TREE_ROW_GAP * Math.max(0, kids.length - 1);
+    const h = Math.max(size.get(id)!.h, below);
+    band.set(id, h);
+    return h;
+  };
+  const positions: Record<string, { x: number; y: number }> = {};
+  const place = (id: string, top: number): number => {
+    const kids = children.get(id)!;
+    const below = kids.reduce((sum, k) => sum + band.get(k)!, 0) + TREE_ROW_GAP * Math.max(0, kids.length - 1);
+    let y = top + (band.get(id)! - below) / 2;
+    const centres = kids.map((k) => {
+      const c = place(k, y);
+      y += band.get(k)! + TREE_ROW_GAP;
+      return c;
+    });
+    const centre = centres.length ? (centres[0]! + centres.at(-1)!) / 2 : top + band.get(id)! / 2;
+    positions[id] = { x: left[column.get(id)!]! + size.get(id)!.w / 2, y: centre };
+    return centre;
+  };
+  let top = 0;
+  for (const root of roots) {
+    const height = bandOf(root);
+    place(root, top);
+    top += height + TREE_ROW_GAP * 2;
+  }
+  return positions;
+}

@@ -23,7 +23,7 @@ const SKELETON_SECTIONS: Array<{ title?: string; rows: PropertyRow[] }> = [
  */
 export function EntityPanel() {
   const { status, model, text, source, access, error } = useOntology();
-  const [selected, select] = useSelectedNode();
+  const [selected] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
   const { facts, ontology, summary } = useNodeFacts();
 
@@ -63,7 +63,7 @@ export function EntityPanel() {
             />
           )}
           {ready && view && selected && (
-            <ViewPanels model={model} text={text} source={source} nodeId={selected} nameOf={nameOf} onSelect={select} drawnOnly={isHeader} />
+            <ViewPanels model={model} text={text} source={source} nodeId={selected} nameOf={nameOf} drawnOnly={isHeader} />
           )}
 
           {(status === 'loading' || status === 'idle') &&

@@ -204,6 +204,15 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
   are narrowed like every widget's.
 - **`style`** (optional): style files for a drawn panel (`uml`, `graph` with a `query`); a file a panel names is that
   panel's look only.
+- **`group`** (optional): panels with the same group are one section titled by the group, with a menu (Σ) that
+  chooses among them, at the place of the first; the first is shown at first, the choice stays while the page changes.
+  The OWL base groups Relations, UML style and Graphol style as "Axioms & relations".
+- **`layout`** (optional, drawn panels): `force` (default: live forces, nodes can be dragged) or `tree` (fixed, left to
+  right from the thing: each node one column further than the one that reached it; `curve-style: taxi` in the style
+  gives right-angled lines).
+- **`hint`** (optional): how to read it, shown above it; **`badge`** (optional): a mark after the title (`experimental`).
+
+Double-clicking a node of a drawn panel centres that panel on it ("Back to …" returns); the page's thing stays.
 
 **`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?lang ?up`):
 

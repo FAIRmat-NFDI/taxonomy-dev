@@ -15,7 +15,7 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
 
 const graphol = async (text: string) => {
   const set = await presetsApi.loadPresets();
-  const panel = set.base.panels.find((p) => p.title === 'Graphol')!;
+  const panel = set.base.panels.find((p) => p.title === 'Graphol style')!;
   const run = await runView(text);
   return { panel, run, graph: run.narrowed.panels[panel.query!]!.graph };
 };
