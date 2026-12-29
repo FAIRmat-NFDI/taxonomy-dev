@@ -33,6 +33,8 @@ const NODE_RADIUS = 24;
 
 interface Node extends SimulationNodeDatum {
   id: string;
+  /** Its room: the node's `radius` data (e.g. a UML box), else NODE_RADIUS. */
+  radius: number;
 }
 interface Link extends SimulationLinkDatum<Node> {
   taxonomy: boolean;
@@ -50,7 +52,8 @@ export interface Forces {
 
 /** The force model of `elements`, run to rest (deterministic: d3 places nodes on a phyllotaxis spiral, no randomness). */
 export function restingForces(elements: ElementDefinition[]): Forces {
-  const nodes: Node[] = elements.filter((e) => e.group === 'nodes').map((e) => ({ id: e.data.id as string }));
+  const nodes: Node[] = elements.filter((e) => e.group === 'nodes').map((e) => ({ id: e.data.id as string, radius: Number(e.data.radius) || NODE_RADIUS }));
+  const radius = new Map(nodes.map((n) => [n.id, n.radius]));
   const ids = new Set(nodes.map((n) => n.id));
   const edges = elements.filter((e) => e.group === 'edges' && ids.has(e.data.source as string) && ids.has(e.data.target as string) && e.data.source !== e.data.target);
 
@@ -60,7 +63,9 @@ export function restingForces(elements: ElementDefinition[]): Forces {
     const a = degree.get(e.data.source as string) ?? 1;
     const b = degree.get(e.data.target as string) ?? 1;
     const taxonomy = !!e.data.up; // the draw query's ?up
-    const distance = Math.min(a, b) <= 1 ? LEAF_DISTANCE : (HUB_DISTANCE + PER_SQRT_DEGREE * (Math.sqrt(a) + Math.sqrt(b))) * (taxonomy ? 1 : 1.4);
+    // Larger nodes (e.g. UML boxes) sit further apart by their extra size.
+    const extra = radius.get(e.data.source as string)! + radius.get(e.data.target as string)! - 2 * NODE_RADIUS;
+    const distance = (Math.min(a, b) <= 1 ? LEAF_DISTANCE : (HUB_DISTANCE + PER_SQRT_DEGREE * (Math.sqrt(a) + Math.sqrt(b))) * (taxonomy ? 1 : 1.4)) + extra;
     return { source: e.data.source as string, target: e.data.target as string, taxonomy, distance };
   });
 
@@ -73,7 +78,7 @@ export function restingForces(elements: ElementDefinition[]): Forces {
         .strength((l) => (l.taxonomy ? 0.9 : 0.25)),
     )
     .force('charge', forceManyBody<Node>().strength(CHARGE).distanceMax(600))
-    .force('collide', forceCollide<Node>(NODE_RADIUS))
+    .force('collide', forceCollide<Node>((n) => n.radius))
     .force('x', forceX<Node>(0).strength(CENTRE_PULL))
     .force('y', forceY<Node>(0).strength(CENTRE_PULL))
     .stop();

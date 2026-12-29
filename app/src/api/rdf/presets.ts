@@ -39,8 +39,21 @@ export interface GraphPreset {
   /** Over the file alone (SELECT): the ontology itself (?item ?label), and the summary's rows (?label ?count). */
   ontology?: string;
   summary?: string;
-  /** The Relations section of the selected thing (SELECT h r t with $this; rows of its anonymous values too). */
-  relations?: string;
+  /** The node page's sections under the Overview, in order ("panels"; inherited like a widget). */
+  panels: ViewPanel[];
+}
+
+/** How a panel shows its rows: as nested rows, as the view's graph around the thing, or as a UML class diagram. */
+export const PANEL_RENDERERS = ['rows', 'graph', 'uml'] as const;
+export type PanelRenderer = (typeof PANEL_RENDERERS)[number];
+
+/** A node page section: its title, its renderer and its query (SELECT h r t with $this; none for "graph"). */
+export interface ViewPanel {
+  title: string;
+  as: PanelRenderer;
+  query?: string;
+  /** Its own style files (style/*.css it names): the look of a drawn panel (uml). */
+  style: GraphStyle;
 }
 
 /** A filter: CONSTRUCT queries that add to the base (after its queries, in the same chain), each on or off. */

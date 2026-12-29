@@ -1,31 +1,22 @@
 import { useMemo, useState } from 'react';
 import { Box, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { graphRootFor, type LoadedSource, type OntologyModel } from '@/api';
+import { graphRootFor } from '@/api';
 import { CloseIcon, FullscreenIcon } from '@/assets';
 import { GraphCanvas } from './GraphCanvas';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, type Direction } from './neighbourhood';
+import type { PanelProps } from '../panels/panelProps';
 import { usePresetView } from './usePresetView';
-
-interface NeighbourhoodGraphProps {
-  model: OntologyModel;
-  /** File text and source, for the graph presets (their rules query the file). */
-  text: string | null;
-  source: LoadedSource;
-  /** Selected node (entity IRI or expression id). */
-  nodeId: string;
-  onSelect: (id: string) => void;
-}
 
 /**
  * Graph block under the details / code view: the selected node and its neighbours up to N steps,
  * following inward, outward, or all edges. Opens in a large dialog for exploring.
  * Click a node to see its full name; double-click it to open that node (and its neighbourhood).
- * A view chip draws the neighbourhood in that view's graph instead of the default view's.
+ * A "graph" panel: the neighbourhood in the selected view's graph.
  */
-export default function NeighbourhoodGraph({ model, text, source, nodeId, onSelect }: NeighbourhoodGraphProps) {
+export default function NeighbourhoodGraph({ panel, model, text, source, nodeId, onSelect }: PanelProps) {
   // The node opened always stays (also when a facet hides it).
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
@@ -87,7 +78,7 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
       {presetError}
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
         <Box sx={{ flexGrow: 1, minWidth: 120 }}>
-          <Typography variant="subtitle2">Graph</Typography>
+          <Typography variant="subtitle2">{panel.title}</Typography>
           <Typography variant="caption" color="text.secondary">
             {summary}
           </Typography>

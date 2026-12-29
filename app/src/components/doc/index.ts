@@ -8,4 +8,4 @@ export { PropertySection, type PropertyRow } from './PropertySection';
 export { SearchPanelHeader } from './SearchPanelHeader';
 export { OverviewSection } from './OverviewSection';
 export { describeNode, describeOntology } from './nodeView';
-export { RelationsSection } from './RelationsSection';
+export { ViewPanels } from './panels/ViewPanels';

@@ -1,0 +1,37 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The UML panel of the selected class ($this) as h r t rows: its named super and sub classes (?up: generalization),
+# the classes its object properties lead to or come from (domain / range, or a restriction: an association named by
+# the property), and its attributes (data properties by domain or restriction: ?value is the type's name).
+# ?label: the property's name, one row per language (?lang), else the end of its IRI. Attributes in ?label order.
+SELECT DISTINCT ?h ?r ?t ?value ?label ?lang ?up
+WHERE {
+  {
+    { $this rdfs:subClassOf ?t BIND($this AS ?h) } UNION { ?h rdfs:subClassOf $this BIND($this AS ?t) }
+    FILTER(isIRI(?h) && isIRI(?t) && ?h != ?t)
+    BIND(rdfs:subClassOf AS ?r)
+    BIND(true AS ?up)
+  }
+  UNION
+  {
+    ?r a owl:ObjectProperty .
+    { ?r rdfs:domain $this ; rdfs:range ?t BIND($this AS ?h) }
+    UNION { ?r rdfs:domain ?h ; rdfs:range $this BIND($this AS ?t) }
+    UNION { $this rdfs:subClassOf [ owl:onProperty ?r ; owl:someValuesFrom|owl:allValuesFrom|owl:onClass ?t ] BIND($this AS ?h) }
+    FILTER(isIRI(?h) && isIRI(?t))
+  }
+  UNION
+  {
+    ?r a owl:DatatypeProperty .
+    { ?r rdfs:domain $this OPTIONAL { ?r rdfs:range ?type } }
+    UNION { $this rdfs:subClassOf [ owl:onProperty ?r ; owl:someValuesFrom|owl:allValuesFrom|owl:onDataRange ?type ] }
+    BIND($this AS ?h)
+    BIND(COALESCE(IF(isIRI(?type), REPLACE(STR(?type), "^.*[/#]", ""), ?none), "") AS ?value)
+  }
+  OPTIONAL { ?r rdfs:label ?l FILTER(?r != rdfs:subClassOf) }
+  BIND(LANG(?l) AS ?lang)
+  BIND(COALESCE(STR(?l), IF(?r = rdfs:subClassOf, ?none, REPLACE(STR(?r), "^.*[/#]", ""))) AS ?label)
+}
+ORDER BY ?label

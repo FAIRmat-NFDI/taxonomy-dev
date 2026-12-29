@@ -8,7 +8,7 @@ import { DEFAULT_MAP, type ColumnMap } from './rdf/graph';
 import type { FacetConfig } from './rdf/facets';
 import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { bindThis, checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset, type PresetFilter } from './rdf/presets';
+import { bindThis, checkRule, MAX_PRESET_TRIPLES, PANEL_RENDERERS, RULE_TIMEOUT_MS, type GraphPreset, type PresetFilter, type ViewPanel } from './rdf/presets';
 
 export interface PresetSet {
   /** The default base: shown when none is selected. */
@@ -45,11 +45,14 @@ export const APP_PRESET_FILES: PresetFiles = {
 /** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
 const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
-const BASE_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'style', 'draw', 'labels', 'tree', 'chips', 'details', 'relations', 'facets', 'facetsOff', 'facetColumns', 'ontology', 'summary']);
+const BASE_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'style', 'draw', 'labels', 'tree', 'chips', 'details', 'panels', 'facets', 'facetsOff', 'facetColumns', 'ontology', 'summary']);
 const FILTER_KEYS = new Set(['id', 'title', 'description', 'default', 'graph', 'requires', 'style']);
 /** Widget query files and the query form each must have. */
-const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', relations: 'SELECT', facets: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
+const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', facets: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['bases', 'filters']);
+const PANEL_KEYS = new Set(['title', 'as', 'query', 'style']);
+/** A base's panels as written (only the lists of objects: parseViews checks the rest). */
+const panelsOf = (view: Record<string, unknown>) => (Array.isArray(view.panels) ? (view.panels as unknown[]).filter((p): p is Record<string, unknown> => !!p && typeof p === 'object') : []);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 type Kind = 'bases' | 'filters';
@@ -68,7 +71,7 @@ export function joinStyles(styles: GraphStyle[]): GraphStyle {
 /**
  * The bases and filters of views/*.json, combined in file-name order and checked. A later file's entry with the
  * same id replaces the earlier one. Known keys only, exactly one default base, every query file present and allowed
- * (checkRule), every style file present. A base without its own widget query (tree, chips, details, …), map, facet
+ * (checkRule), every style file present. A base without its own widget query (tree, chips, details, …), panels, map, facet
  * config or style uses the default base's. A filter's `requires` names the bases it adds to (none = any).
  * Errors name the file and the entry.
  */
@@ -114,7 +117,9 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
   if (repo) warnings.push(...addLoneQueries(repo, lists));
 
   // Style files: checked once each (warnings name them); a file no entry names is the look of every view.
-  const named = new Set([...lists.bases, ...lists.filters].flatMap(({ view }) => (isTextList(view.style) ? view.style : [])));
+  const named = new Set(
+    [...lists.bases, ...lists.filters].flatMap(({ view }) => [view.style, ...panelsOf(view).map((p) => p.style)].flatMap((s) => (isTextList(s) ? s : []))),
+  );
   const looks = new Map<string, GraphStyle>();
   for (const [name, text] of inOrder(styles)) {
     const own = parseGraphStyle(text);
@@ -143,12 +148,13 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
     };
     if (view.style !== undefined && !isTextList(view.style)) fail('"style" must list style files.');
     for (const s of (view.style as string[] | undefined) ?? []) if (!looks.has(s)) fail(`no style file style/${s}.`);
-    const look = view.style ? joinStyles((view.style as string[]).map((s) => looks.get(s)!)) : null;
-    return { name, fail, read, rules: (graph as string[]).map((f) => read(f)), look };
+    const lookOf = (style: string[]) => joinStyles(style.map((s) => looks.get(s)!));
+    const look = view.style ? lookOf(view.style as string[]) : null;
+    return { name, fail, read, rules: (graph as string[]).map((f) => read(f)), look, lookOf };
   };
 
   const parsed = lists.bases.map(({ view, file }) => {
-    const { name, fail, read, rules, look } = common(view, file, BASE_KEYS);
+    const { name, fail, read, rules, look, lookOf } = common(view, file, BASE_KEYS);
     if (view.show !== undefined && !isTextList(view.show)) fail('"show" must list node kinds.');
     const map = (view.map ?? {}) as Record<string, unknown>;
     if (typeof map !== 'object' || Array.isArray(map) || Object.entries(map).some(([k, v]) => !Object.hasOwn(DEFAULT_MAP, k) || typeof v !== 'string' || !/^\w+$/.test(v)))
@@ -167,6 +173,22 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
       if (typeof view[key] !== 'string') fail(`"${key}" must name one query file.`);
       widgets[key] = read(view[key] as string, form);
     }
+    if (view.panels !== undefined && !Array.isArray(view.panels)) fail('"panels" must be a list.');
+    const panels = ((view.panels as unknown[] | undefined) ?? []).map((v, i): ViewPanel => {
+      const at = `panel ${i + 1}`;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`${at} is not an object.`);
+      const p = v as Record<string, unknown>;
+      const unknown = Object.keys(p).filter((k) => !PANEL_KEYS.has(k));
+      if (unknown.length) fail(`${at}: unknown key ${unknown.map((k) => `"${k}"`).join(', ')}.`);
+      if (typeof p.title !== 'string' || !p.title) fail(`${at}: "title" is missing.`);
+      const as = p.as as ViewPanel['as'];
+      if (!PANEL_RENDERERS.includes(as)) fail(`${at}: "as" must be ${PANEL_RENDERERS.map((r) => `"${r}"`).join(', ')}.`);
+      if (as === 'graph' && p.query !== undefined) fail(`${at}: a "graph" panel draws the view's graph, it takes no "query".`);
+      if (as !== 'graph' && typeof p.query !== 'string') fail(`${at}: "query" must name one query file.`);
+      if (p.style !== undefined && !isTextList(p.style)) fail(`${at}: "style" must list style files.`);
+      for (const s of (p.style as string[] | undefined) ?? []) if (!looks.has(s)) fail(`${at}: no style file style/${s}.`);
+      return { title: p.title as string, as, ...(typeof p.query === 'string' ? { query: read(p.query, 'SELECT') } : {}), style: lookOf((p.style as string[] | undefined) ?? []) };
+    });
     const columns: ColumnMap = { ...DEFAULT_MAP, ...(map as Partial<ColumnMap>) };
     const preset: GraphPreset = {
       id: name,
@@ -177,10 +199,11 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
       rules,
       ...(view.map ? { map: columns } : {}),
       ...widgets,
+      panels,
       facetConfig: { off: (view.facetsOff as string[] | undefined) ?? [], columns: facetColumns as FacetConfig['columns'] },
       style: look ?? { rules: [], legend: { nodes: {}, edges: {} } },
     };
-    return { preset, look, own: { off: view.facetsOff !== undefined, columns: view.facetColumns !== undefined }, isDefault: view.default === true, file };
+    return { preset, look, own: { off: view.facetsOff !== undefined, columns: view.facetColumns !== undefined, panels: view.panels !== undefined }, isDefault: view.default === true, file };
   });
   const defaults = parsed.filter((p) => p.isDefault);
   if (defaults.length !== 1) failIn('views')(`exactly one base needs "default": true (found ${defaults.length}).`);
@@ -191,6 +214,7 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
     // The map goes with the draw query: a base that draws with the default base's query reads its columns the same way.
     if (!p.preset.draw && !p.preset.map && base.preset.map) p.preset.map = base.preset.map;
     for (const key of Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>) p.preset[key] ??= base.preset[key];
+    if (!p.own.panels) p.preset.panels = base.preset.panels;
     p.preset.facetConfig = { off: p.own.off ? p.preset.facetConfig.off : base.preset.facetConfig.off, columns: p.own.columns ? p.preset.facetConfig.columns : base.preset.facetConfig.columns };
     p.preset.style = joinStyles([...everyView, ...(p.look ? [p.look] : base.look ? [base.look] : [])]);
   }
@@ -213,7 +237,7 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
 function addLoneQueries(repo: PresetFiles, lists: Record<Kind, Entry[]>): string[] {
   const warnings: string[] = [];
   const all = [...lists.bases, ...lists.filters];
-  const named = new Set(all.flatMap(({ view }) => [view.graph, ...Object.keys(WIDGETS).map((k) => view[k])].flat()));
+  const named = new Set(all.flatMap(({ view }) => [view.graph, ...Object.keys(WIDGETS).map((k) => view[k]), ...panelsOf(view).map((p) => p.query)].flat()));
   const base = lists.bases.find(({ view }) => view.default === true)?.view;
   for (const [path, text] of inOrder(repo.queries)) {
     if (named.has(path)) continue;

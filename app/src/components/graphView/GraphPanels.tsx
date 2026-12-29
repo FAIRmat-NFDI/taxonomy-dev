@@ -1,8 +1,8 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Box, IconButton, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation } from 'react-router';
 import { OpenInViewIcon, PaneCollapseIcon } from '@/assets';
-import { CommentsPanel, RelationsSection, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
+import { CommentsPanel, ViewPanels, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
 import { paths } from '@/routes/paths';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
@@ -117,13 +117,13 @@ export function GraphCanvasPanel() {
  */
 export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const { status, model, source, text, access } = useOntology();
-  const [selected] = useSelectedNode();
+  const [selected, select] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
   const location = useLocation();
 
   const { facts, ontology, summary } = useNodeFacts();
   const ready = status === 'ready' && model && source;
-  const nameOf = (id: string) => facts(id)?.label ?? id;
+  const nameOf = useCallback((id: string) => facts(id)?.label ?? id, [facts]);
   const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, undefined, ontology, summary)) : null;
   const selectedFacts = selected ? facts(selected) : null;
   const iri = selected ? (selectedFacts && !selectedFacts.blank ? selected : undefined) : ontology?.id;
@@ -173,8 +173,10 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}
             />
-            {/* Same section as /doc: the view's relations query, both ways */}
-            {selected && ontology?.id !== selected && <RelationsSection model={model} text={text} source={source} nodeId={selected} />}
+            {/* The same panels as /doc, but the graph (drawn beside them already) */}
+            {selected && ontology?.id !== selected && (
+              <ViewPanels model={model} text={text} source={source} nodeId={selected} nameOf={nameOf} onSelect={select} only={['rows', 'uml']} />
+            )}
           </Stack>
         )}
       </PanelBody>

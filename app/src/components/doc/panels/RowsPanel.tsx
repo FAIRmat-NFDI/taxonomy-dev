@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import { Box, Skeleton, Stack, Typography } from '@mui/material';
 import type { LoadedSource, OntologyModel } from '@/api';
-import { useViewRelations } from '@/hooks/usePresets';
-import { LineLink } from './LineLink';
-import { PropertySection, type PropertyRow } from './PropertySection';
-import { relationRows, type RelationRow, type RelationValue } from './relations';
-import { SectionCard } from './SectionCard';
-import { ValueView } from './ValueView';
+import { useViewPanel } from '@/hooks/usePresets';
+import { LineLink } from '../LineLink';
+import { PropertySection, type PropertyRow } from '../PropertySection';
+import { relationRows, type RelationRow, type RelationValue } from '../relations';
+import { SectionCard } from '../SectionCard';
+import { ValueView } from '../ValueView';
+import type { PanelProps } from './panelProps';
 
 /** Values shown per row at first (a class can have many instances). */
 const MAX_VALUES = 50;
@@ -54,19 +55,12 @@ function Rows({ model, source, rows }: { model: OntologyModel; source: LoadedSou
   );
 }
 
-interface RelationsSectionProps {
-  model: OntologyModel;
-  text: string | null;
-  source: LoadedSource;
-  nodeId: string;
-}
-
 /**
- * Section 2 — the selected thing's links, as the view's relations query returns them (h r t), both ways.
+ * A "rows" panel: the selected thing's links as its query returns them (h r t), both ways (e.g. Relations).
  * Anonymous values (restrictions, …) open inline with their own rows.
  */
-export function RelationsSection({ model, text, source, nodeId }: RelationsSectionProps) {
-  const run = useViewRelations(text, `${source.branch}@${source.commit ?? ''}`, nodeId);
+export function RowsPanel({ panel, model, text, source, nodeId }: PanelProps) {
+  const run = useViewPanel(panel.query, text, `${source.branch}@${source.commit ?? ''}`, nodeId);
   const rows: PropertyRow[] = useMemo(
     () =>
       run.data
@@ -88,14 +82,12 @@ export function RelationsSection({ model, text, source, nodeId }: RelationsSecti
         : [],
     [run.data, model, nodeId, source],
   );
-  if (run.none) return null;
-
   return (
     <Box data-tour="relations">
-      <SectionCard title="Relations">
+      <SectionCard title={panel.title}>
         {run.error ? (
           <Typography variant="body2" color="error">
-            The view’s relations query failed: {run.error.message}
+            The {panel.title} query failed: {run.error.message}
           </Typography>
         ) : !run.data && run.isPending && run.fetchStatus !== 'idle' ? (
           <Skeleton variant="rounded" height={64} />
@@ -103,7 +95,7 @@ export function RelationsSection({ model, text, source, nodeId }: RelationsSecti
           <PropertySection rows={rows} />
         ) : (
           <Typography variant="body2" color="text.secondary">
-            No relations for this node.
+            Nothing for this node.
           </Typography>
         )}
       </SectionCard>

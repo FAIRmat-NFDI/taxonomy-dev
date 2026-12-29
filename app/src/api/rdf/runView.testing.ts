@@ -63,6 +63,8 @@ export async function runView(text: string, view?: GraphPreset, choice: { off: s
     facets,
     faceted,
     details: (iri: string) => forThing(preset.details, iri),
-    relations: (iri: string) => forThing(preset.relations, iri),
+    /** A panel's rows (by title; "Relations" = the first rows panel's) for one thing. */
+    panel: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.query, iri),
+    relations: (iri: string) => forThing(preset.panels.find((p) => p.as === 'rows')?.query, iri),
   };
 }

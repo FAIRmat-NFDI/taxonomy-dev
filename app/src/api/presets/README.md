@@ -11,7 +11,7 @@ base (HasRepresentation, HasSignal; any number, each naming the bases it fits). 
 the node pages all show the one view they make.
 
 ```
-base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations
+base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml
 base/taxonomy/*.rq      the Taxonomy base (the class tree only)
 filters/fairmat/*.rq    FAIRmat's own filters (NOMAD representation and signal): the only files with FAIRmat terms
 views/*.json            the bases and filters; 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json
@@ -36,7 +36,10 @@ style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) an
     { "id": "owl", "title": "OWL", "description": "…", "default": true, "style": ["owl.css"],
       "graph": ["base/owl/labels.rq", "base/owl/entities.rq", "base/owl/kinds.rq"],
       "draw": "base/owl/draw.rq", "labels": "base/owl/names.rq", "tree": "base/owl/tree.rq",
-      "chips": "base/owl/chips.rq", "details": "base/owl/annotations.rq", "relations": "base/owl/relations.rq" },
+      "chips": "base/owl/chips.rq", "details": "base/owl/annotations.rq",
+      "panels": [ { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq" },
+                  { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
+                  { "title": "Graph", "as": "graph" } ] },
     { "id": "taxonomy", "title": "Taxonomy", "graph": ["base/owl/labels.rq", "base/taxonomy/taxonomy.rq"] } ],
   "filters": [
     { "id": "signal", "title": "HasSignal", "description": "…",
@@ -59,9 +62,11 @@ A file may hold either list or both. **Bases:**
 - **`map`** (optional): which of the draw query's columns gives which part of the picture, e.g.
   `{ "label": "name", "legend": "kindName" }`. Keys: `label`, `kind`, `legend`, `order`, `stack`, `flags`, `from`;
   each defaults to the column of the table below. A base that draws with the default base's query uses its map.
-- **`labels`**, **`tree`**, **`chips`**, **`details`**, **`relations`**, **`facets`**, **`ontology`**, **`summary`**:
+- **`labels`**, **`tree`**, **`chips`**, **`details`**, **`facets`**, **`ontology`**, **`summary`**:
   one query file each for names and kinds, the side panels, the facets, the ontology itself and the summary
   (see below). A base without its own uses the default base's.
+- **`panels`**: the node page's sections under the Overview, in order (see [Node page panels](#node-page-panels)).
+  A base without its own uses the default base's; `[]` = none.
 - **`facetsOff`** (optional): the facet chips that are off at first, e.g. `["Deprecated"]`.
 - **`facetColumns`** (optional): row columns whose value varies per row, each a chip group of its own, e.g.
   `{ "lang": { "title": "Language", "varies": ["label", "value", "line"], "default": "en" } }`. `varies`: the
@@ -142,7 +147,7 @@ The choice is kept in a cookie (`tp_facets`), the view in the URL (`?view=`, `?w
 
 - **Item facets**: the `facets` query's rows. `base/owl/facets.rq` gives deprecated things the chip "Status:
   Deprecated", off at first (`facetsOff`); a thing hidden at first is struck through in the tree when shown.
-- **Column facets** (`facetColumns`): e.g. `?lang`. The OWL base's labels, names, draw, details and relations queries
+- **Column facets** (`facetColumns`): e.g. `?lang`. The OWL base's labels, names, draw, details, relations and uml queries
   give a name or value in every language, one row each; the dialog lists the languages found when there are two or
   more. Names the queries compose (e.g. "has part some Atom") use English or no language.
 
@@ -159,17 +164,42 @@ Each panel is one query, and its result variables are the contract:
 | Facets (`facets`) | `SELECT ?item ?group ?label` | One chip group per `?group` in the Filters dialog, one chip per `?label`. A chip switched off hides its things from the graphs, the tree, the chips and the node pages' rows; the chip is a node flag in the style (`node[?Deprecated]`) and a row on the thing's node page (`Status: Deprecated`). |
 | The ontology itself (`ontology`) | `SELECT ?item ?label` | The summary's title, and what an issue is about when nothing is selected. Over the file alone. |
 | Summary (`summary`) | `SELECT ?label ?count` | The "Contents" rows of the summary, in row order. Over the file alone (so it counts what the file says, not what the view infers). |
-| Relations (`relations`) | `SELECT ?h ?r ?t ?value ?lang ?label ?order ?line` | Rows with `?h = $this`: its own links, by `?r` in row order, each at its `?line`; a literal is `?value`. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `base/owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
+| A `rows` panel (Relations) | `SELECT ?h ?r ?t ?value ?lang ?label ?order ?line` | Rows with `?h = $this`: its own links, by `?r` in row order, each at its `?line`; a literal is `?value`. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `base/owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
 - The draw, labels, tree, chips and facets queries run after the graph queries, in the same chain, so they also
-  see what the view made (e.g. the types from `base/owl/kinds.rq`). The details and relations queries run over the file alone.
+  see what the view made (e.g. the types from `base/owl/kinds.rq`). The details and panel queries run over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
 - Every tree group is a row of `base/owl/tree.rq` (Metadata with the ontology and its imports, Axioms, Expressions); an
   item without a `?label` is named by the view's labels query.
 - **Node pages** (the Overview's IRI, kind and lines), value links, issues and `/vocab` read the view and the file:
   a thing's name and kind come from the view (the draw query, else the labels query), else it shows its IRI; its
   lines and what points at it come from the file.
+
+## Node page panels
+
+Each panel of a base's `panels` list is one section of the node page, under the Overview, in list order: on `/doc`
+all of them, beside the `/graph` graph all but `graph`; the ontology's own page shows only `graph`.
+
+- **`title`**: the section's heading.
+- **`as`**: the renderer:
+  - `rows`: nested rows (the Relations table above);
+  - `graph`: the base's graph around the thing (no `query`: it is the view's own graph);
+  - `uml`: a class diagram (below).
+- **`query`**: a SELECT with `$this`, over the file alone; its rows get the facets like every widget.
+- **`style`** (optional): style files for a drawn panel (`uml`); a file a panel names is that panel's look only.
+
+**`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?lang ?up`):
+
+| Row | Drawn as |
+|---|---|
+| `?h ?r ?t` with `?up` | a generalization (hollow triangle in `style/uml.css`) from `?h` to `?t` |
+| `?h ?r ?t` | an association named `?label` |
+| `?h ?r ?value` (no `?t`) | an attribute line of `?h`'s box: "+ `?label`: `?value`" (just `?label` when `?value` is empty) |
+
+Each box is named like everywhere else (the view's names) and sized to its text; at most 40 boxes, the thing first.
+`base/owl/uml.rq` gives a class's named super and sub classes, the classes its object properties (domain / range,
+or a restriction) lead to or come from, and its data properties with their type.
 
 ## Look: `style/*.css`
 

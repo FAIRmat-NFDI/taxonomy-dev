@@ -32,7 +32,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     expect(set.base.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
     expect(set.base.style.legend.edges['owl:allValuesFrom']).toEqual({ color: '#FF0066', line: 'dashed' });
     expect(set.bases[1]!.style).toEqual(set.base.style);
-    expect([set.base.draw, set.base.labels, set.base.tree, set.base.chips, set.base.details, set.base.relations].every((q) => typeof q === 'string')).toBe(true);
+    expect([set.base.draw, set.base.labels, set.base.tree, set.base.chips, set.base.details, ...set.base.panels.map((p) => p.query ?? '')].every((q) => typeof q === 'string')).toBe(true);
     // A base without its own draw and labels queries uses the default base's.
     expect(set.bases[1]!.draw).toBe(set.base.draw);
     expect(set.warning).toBeNull();
@@ -52,7 +52,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
   });
 
   it('style/*.css: kept rules, what was dropped as a warning; a file no entry names is every view\'s look', async () => {
-    const set = await loadPresets({ style: { 'owl.css': APP_PRESET_FILES.style['owl.css']!, 'x.css': "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) } @import url(x.css);" } });
+    const set = await loadPresets({ style: { 'owl.css': APP_PRESET_FILES.style['owl.css']!, 'uml.css': APP_PRESET_FILES.style['uml.css']!, 'x.css': "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) } @import url(x.css);" } });
     for (const b of set.bases) expect(b.style.rules[0]).toEqual({ selector: "node[kind = 'class']", style: { 'background-color': '#123456' } });
     expect(set.warning).toMatch(/^style\/x\.css: .*background-image/);
   });
@@ -67,7 +67,7 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
         { id: 'flat', title: 'Flat', hidden: true, graph: ['b.rq', 'a.rq'] },
       ]),
     );
-    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D, facetConfig: { off: [], columns: {} }, style: NONE });
+    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D, panels: [], facetConfig: { off: [], columns: {} }, style: NONE });
     expect(bases.map((p) => [p.id, p.base, p.rules.length, p.shown, p.description])).toEqual([
       ['skos', undefined, 1, true, ''],
       ['hu', undefined, 2, true, 'D'],
@@ -143,6 +143,38 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(one({ details: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
     expect(one({ chips: ['c.rq'] })).toThrow(/"chips" must name one query file/);
     expect(one({ tree: 'none.rq' })).toThrow(/no query file none\.rq/);
+  });
+
+  it('"panels": the node page sections in order, each a renderer with its query (none for "graph") and style; inherited', () => {
+    const R = 'SELECT ?h ?r ?t WHERE { $this ?r ?t BIND($this AS ?h) }';
+    const queries = { 'a.rq': Q, 'r.rq': R };
+    const style = { 'uml.css': 'node { background-color: #FFF8D6; }', 'owl.css': 'edge { width: 2; }' };
+    const panels = [{ title: 'Relations', as: 'rows', query: 'r.rq' }, { title: 'UML', as: 'uml', query: 'r.rq', style: ['uml.css'] }, { title: 'Graph', as: 'graph' }];
+    const { base, bases } = parseViews(
+      views(
+        [
+          { id: 'a', title: 'A', default: true, graph: ['a.rq'], panels },
+          { id: 'b', title: 'B', graph: ['a.rq'] },
+          { id: 'c', title: 'C', graph: ['a.rq'], panels: [] },
+        ],
+        queries,
+        [],
+        style,
+      ),
+    );
+    expect(base.panels.map((p) => [p.title, p.as, p.query, p.style.rules.length])).toEqual([['Relations', 'rows', R, 0], ['UML', 'uml', R, 1], ['Graph', 'graph', undefined, 0]]);
+    expect(bases[1]!.panels).toBe(base.panels);
+    expect(bases[2]!.panels).toEqual([]);
+    // A style file a panel names is that panel's look only: not every view's.
+    expect(base.style.rules.map((r) => r.selector)).toEqual(['edge']);
+    const one = (p: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [p] }], queries, [], style));
+    expect(one({ title: 'X', as: 'table', query: 'r.rq' })).toThrow(/a: panel 1: "as" must be "rows", "graph", "uml"/);
+    expect(one({ title: 'X', as: 'graph', query: 'r.rq' })).toThrow(/takes no "query"/);
+    expect(one({ title: 'X', as: 'rows' })).toThrow(/"query" must name one query file/);
+    expect(one({ title: 'X', as: 'rows', query: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
+    expect(one({ as: 'rows', query: 'r.rq' })).toThrow(/panel 1: "title" is missing/);
+    expect(one({ title: 'X', as: 'uml', query: 'r.rq', style: ['none.css'] })).toThrow(/no style file style\/none\.css/);
+    expect(one({ title: 'X', as: 'rows', query: 'r.rq', look: 1 })).toThrow(/unknown key "look"/);
   });
 
   it('"facets", "facetsOff", "facetColumns": inherited from the default base unless a base has its own; data only, checked', () => {

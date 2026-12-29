@@ -21,7 +21,11 @@
       "tree": "base/owl/tree.rq",
       "chips": "base/owl/chips.rq",
       "details": "base/owl/annotations.rq",
-      "relations": "base/owl/relations.rq",
+      "panels": [
+        { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq" },
+        { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
+        { "title": "Graph", "as": "graph" }
+      ],
       "facets": "base/owl/facets.rq",
       "facetsOff": [
         "Deprecated"

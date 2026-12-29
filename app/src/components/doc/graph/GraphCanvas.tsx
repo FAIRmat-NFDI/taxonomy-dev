@@ -114,6 +114,21 @@ function stylesheet(theme: Theme): StylesheetJson {
         'z-index': 30,
       },
     },
+    // A node that brings its own box (data boxWidth, boxHeight, boxFont, boxText; e.g. a UML class): its text whole,
+    // left-aligned, also selected (the states keep it after style/*.css too, see withExtraStyle).
+    {
+      selector: 'node[boxWidth], node[boxWidth]:selected, node[boxWidth].root',
+      style: {
+        label: 'data(boxText)',
+        width: 'data(boxWidth)',
+        height: 'data(boxHeight)',
+        'font-size': 'data(boxFont)',
+        'font-weight': 400,
+        'text-max-width': (el: cytoscape.NodeSingular) => `${el.data('boxWidth')}px`,
+        'text-margin-y': 0,
+        'text-justification': 'left',
+      },
+    },
     { selector: 'node.root', style: { 'border-width': 3, 'border-color': palette.text.primary } },
     // Focused node (selected elsewhere, e.g. a chip): primary ring.
     { selector: 'node.focus', style: { 'border-width': 4, 'border-color': palette.primary.main, 'z-index': 31 } },

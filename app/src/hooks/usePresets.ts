@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { applyFacets, effectiveChoice, EMPTY_STYLE, facetedView, isIri, nodeFacts, presetsApi, type FacetChoice, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
+import { applyFacets, effectiveChoice, EMPTY_STYLE, facetedView, isIri, nodeFacts, presetsApi, type FacetChoice, type GraphPreset, type ViewPanel, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
 import { useAppSelector } from '@/store';
 import { useOntology } from './useOntology';
 
@@ -105,6 +105,12 @@ function useView() {
   return { loaded, view: selection?.view ?? null };
 }
 
+/** The selected view's node page panels (none until the view files are read). */
+export function useViewPanels() {
+  return useView().view?.panels ?? NO_PANELS;
+}
+const NO_PANELS: ViewPanel[] = [];
+
 /**
  * The selected view's run for the side panels (the /doc tree, the /graph chips): the same query as its graph, so
  * it runs once. `error`: the view files or its queries failed.
@@ -170,12 +176,11 @@ export function useNodeFacts() {
   return { facts, ontology: file.data?.ontology ?? null, summary: file.data?.summary ?? null, tree: data?.tree ?? null };
 }
 
-/** The selected view's relations query (SELECT h r t with $this) for one thing: its rows, and those of its anonymous values. */
-export function useViewRelations(text: string | null, version: string, iri: string | null) {
-  const { loaded, view } = useView();
-  const query = view?.relations;
+/** A panel's query of the selected view (SELECT h r t with $this) for one thing: its rows, and those of its anonymous values. */
+export function useViewPanel(query: string | undefined, text: string | null, version: string, iri: string | null) {
+  const { view } = useView();
   const run = useQuery({
-    queryKey: ['view-relations', query, version, iri],
+    queryKey: ['view-panel', query, version, iri],
     enabled: !!query && !!text && !!iri && isIri(iri),
     staleTime: Infinity,
     retry: false,
@@ -190,5 +195,5 @@ export function useViewRelations(text: string | null, version: string, iri: stri
     const hidden = new Set([...(rows?.hidden ?? [])].filter((id) => id !== iri));
     return applyFacets(run.data, hidden, columns, view?.facetConfig.columns);
   }, [run.data, rows?.hidden, iri, columns, view]);
-  return { ...run, data, none: !!loaded.data && !query };
+  return { ...run, data };
 }
