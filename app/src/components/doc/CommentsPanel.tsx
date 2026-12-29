@@ -5,6 +5,7 @@ import { IssueAddIcon, PaneCollapseIcon } from '@/assets';
 import { CreateIssueDialog, IssueCard, IssueCardSkeleton, issueReference, type IssueDraft } from '@/components/issues';
 import { useCloseIssue, useCreateIssue, useIssueIndex, useIssuePermission } from '@/hooks/useIssues';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { useNodeFacts } from '@/hooks/usePresets';
 import { PanelBody } from './PanelBody';
 import { PanelHeader } from './PanelHeader';
 
@@ -24,13 +25,15 @@ interface CommentsPanelProps {
  * screens; it opens the issue form with the node's reference (file lines) filled in.
  */
 export function CommentsPanel({ onCollapse, showAllWhenNoSelection = false }: CommentsPanelProps) {
-  const { status, model, source, text, access } = useOntology();
+  const { status, source, text, access } = useOntology();
   const [selected, select] = useSelectedNode();
   const [dialogOpen, setDialogOpen] = useState(false);
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
 
-  const reference = useMemo(() => (model && source ? issueReference(model, source, selected) : null), [model, source, selected]);
+  const { facts, ontology } = useNodeFacts();
+  const target = selected ?? ontology?.id ?? null;
+  const reference = useMemo(() => (source && target ? issueReference(source, facts(target), ontology) : null), [source, target, facts, ontology]);
   const ready = status === 'ready' && !!reference && !!source;
   // Repository access allows commenting, and the sign-in can post (GitHub sign-ins for now).
   const permission = useIssuePermission();
@@ -58,7 +61,7 @@ export function CommentsPanel({ onCollapse, showAllWhenNoSelection = false }: Co
   }, [issues.index]);
   const aboutOf = (issue: CommentThread) => {
     const nodeId = nodeOf.get(issue.id);
-    const ref = nodeId && model && source ? issueReference(model, source, nodeId) : null;
+    const ref = nodeId && source ? issueReference(source, facts(nodeId), ontology) : null;
     return ref ? { label: ref.label, onSelect: () => select(ref.nodeId) } : undefined;
   };
 

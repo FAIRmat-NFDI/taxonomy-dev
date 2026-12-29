@@ -14,10 +14,11 @@ import type {
   OntologyHeader,
   OntologyModel,
   ParsedOntology,
-  PrefixMap,
 } from '../types';
 import { BUILTIN_NAMESPACES, NS, OWL, RDF, RDFS, SKOS, XSD } from './vocab';
-import { rdfDocument } from './document';
+import { compactIri, rdfDocument } from './document';
+
+export { compactIri };
 
 /**
  * Parsed triples → node model (OntologyModel).
@@ -89,18 +90,6 @@ function localName(iri: string): string {
   return cut >= 0 && cut < iri.length - 1 ? iri.slice(cut + 1) : iri;
 }
 
-/** Shortest "prefix:local" form for an IRI, or the IRI itself. */
-export function compactIri(iri: string, prefixes: PrefixMap): string {
-  let best: string | null = null;
-  let bestLength = 0;
-  for (const [prefix, ns] of Object.entries(prefixes)) {
-    if (ns && iri.startsWith(ns) && ns.length > bestLength && /^[\w.-]*$/.test(iri.slice(ns.length))) {
-      best = `${prefix}:${iri.slice(ns.length)}`;
-      bestLength = ns.length;
-    }
-  }
-  return best ?? iri;
-}
 
 const spanOf = (lines: number[]): LineSpan => ({ start: Math.min(...lines), end: Math.max(...lines) });
 const sortByLabel = (ids: string[], label: (id: string) => string) =>

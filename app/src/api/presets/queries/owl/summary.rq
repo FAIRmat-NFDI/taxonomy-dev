@@ -1,0 +1,44 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The summary's "Contents": what the file declares, one row per kind, in this order.
+SELECT ?label ?count
+WHERE {
+  {
+    SELECT ?order ?label (COUNT(DISTINCT ?x) AS ?count)
+    WHERE {
+      VALUES (?order ?type ?label) {
+        (1 owl:Class "Classes") (2 owl:ObjectProperty "Object properties") (3 owl:DatatypeProperty "Data properties")
+        (4 owl:AnnotationProperty "Annotation properties") (5 owl:NamedIndividual "Individuals") (6 rdfs:Datatype "Datatypes")
+      }
+      OPTIONAL { ?x a ?type FILTER(isIRI(?x)) }
+    }
+    GROUP BY ?order ?label
+  }
+  UNION
+  {
+    # Anonymous class expressions written inside a named thing (not nested in another one).
+    SELECT (7 AS ?order) ("Class expressions" AS ?label) (COUNT(DISTINCT ?x) AS ?count)
+    WHERE {
+      OPTIONAL {
+        ?s ?p ?x .
+        FILTER(isIRI(?s) && isBlank(?x) && ?p != owl:withRestrictions)
+        FILTER NOT EXISTS { ?x rdf:first [] }
+      }
+    }
+  }
+  UNION
+  {
+    # Axioms about several things at once, or about an anonymous class (general class axioms).
+    SELECT (8 AS ?order) ("Axioms" AS ?label) (COUNT(DISTINCT ?x) AS ?count)
+    WHERE {
+      OPTIONAL {
+        { ?x a ?type VALUES ?type { owl:AllDisjointClasses owl:AllDifferent owl:AllDisjointProperties owl:NegativePropertyAssertion owl:Axiom } }
+        UNION { ?x (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith) ?any FILTER NOT EXISTS { ?owner ?link ?x } }
+        FILTER(isBlank(?x))
+      }
+    }
+  }
+}
+ORDER BY ?order

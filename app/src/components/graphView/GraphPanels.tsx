@@ -8,7 +8,7 @@ import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
 import { chipCount, chipGroups, filterChipGroups } from './entityGroups';
-import { useViewRows } from '@/hooks/usePresets';
+import { useNodeFacts, useViewRows } from '@/hooks/usePresets';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /* /graph panes. Each pane = PanelHeader (stays) + PanelBody (scrolls), exactly like /doc. */
@@ -123,9 +123,12 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const [showCode, setShowCode] = useState(false);
   const location = useLocation();
 
+  const { facts, ontology, summary } = useNodeFacts();
   const ready = status === 'ready' && model && source;
-  const view = ready ? (selected ? describeNode(model, source, selected) : describeOntology(model, source, !access?.canComment)) : null;
-  const iri = selected ? (model?.entities[selected]?.iri ?? (model?.header?.iri === selected ? selected : undefined)) : model?.header?.iri;
+  const nameOf = (id: string) => facts(id)?.label ?? id;
+  const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, undefined, ontology, summary)) : null;
+  const selectedFacts = selected ? facts(selected) : null;
+  const iri = selected ? (selectedFacts && !selectedFacts.blank ? selected : undefined) : ontology?.id;
   // Keep the branch when jumping to /doc.
   const docParams = new URLSearchParams(location.search);
   docParams.delete('node');
@@ -167,12 +170,13 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
               text={text}
               source={source}
               nodeId={selected}
+              ontologyId={ontology?.id ?? null}
               view={view}
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}
             />
             {/* Same section as /doc: the view's relations query, both ways */}
-            {selected && model.header?.iri !== selected && <RelationsSection model={model} text={text} source={source} nodeId={selected} />}
+            {selected && ontology?.id !== selected && <RelationsSection model={model} text={text} source={source} nodeId={selected} />}
           </Stack>
         )}
       </PanelBody>

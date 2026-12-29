@@ -11,7 +11,9 @@
       "chips": "owl/chips.rq",
       "details": "owl/annotations.rq",
       "relations": "owl/relations.rq",
-      "deprecated": "owl/deprecated.rq"
+      "deprecated": "owl/deprecated.rq",
+      "ontology": "owl/ontology.rq",
+      "summary": "owl/summary.rq"
     }
   ],
   "names": {
@@ -22,6 +24,7 @@
     "owl:NamedIndividual": "Individual",
     "rdfs:Datatype": "Datatype",
     "owl:Restriction": "Restriction",
+    "owl:Ontology": "Ontology",
     "rdfs:subClassOf": "Sub class of",
     "rdfs:subPropertyOf": "Sub property of",
     "rdf:type": "Instance of",

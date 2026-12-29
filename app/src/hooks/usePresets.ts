@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { EMPTY_STYLE, graphFromTriples, isIri, presetsApi, type GraphLook, type GraphPreset, type OntologyModel } from '@/api';
+import { EMPTY_STYLE, graphFromTriples, isIri, nodeFacts, presetsApi, RDFS, type GraphLook, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
 import type { PresetSet } from '@/api/presets';
 import { useOntology } from './useOntology';
 
@@ -63,7 +63,10 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
       // Kinds as the whole output says (its own queries may only add links between things the base typed).
       const own = new Set(perRule.slice(baseRules.length).flat().flatMap((t) => [t.subject, t.object]));
       const ownKinds = [...new Set(graph.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];
-      return { graph, ownKinds, tree: tree ?? null, chips: chips ?? null };
+      // Every name the view's queries gave (also of things they did not draw), for node pages and links.
+      const labels: Record<string, string> = {};
+      for (const t of perRule.flat()) if (t.predicate === RDFS.label && t.literal) labels[t.subject] ??= t.object;
+      return { graph, labels, ownKinds, tree: tree ?? null, chips: chips ?? null };
     },
   });
 }
@@ -98,6 +101,47 @@ export function useViewDetails(model: OntologyModel, text: string | null, versio
     retry: false,
     queryFn: () => presetsApi.runDetails(query!, iri!, text!, version, model.prefixes),
   });
+}
+
+/** The ontology itself (the view's "ontology" query: ?item ?label), or null when the file has none. */
+export interface OntologyNode {
+  id: string;
+  label: string | null;
+}
+
+/** The selected view's queries over the file alone: the ontology itself, and the summary's rows (?label ?count). */
+export function useViewOntology(model: OntologyModel | null, text: string | null, version: string) {
+  const { view } = useView();
+  return useQuery({
+    queryKey: ['view-ontology', view?.ontology, view?.summary, version],
+    enabled: !!model && !!text && !!view,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async (): Promise<{ ontology: OntologyNode | null; summary: SelectRow[] | null }> => {
+      const run = (query: string | undefined) => (query ? presetsApi.runSelect(query, text!, version, model!.prefixes) : Promise.resolve(null));
+      const [rows, summary] = await Promise.all([run(view!.ontology), run(view!.summary)]);
+      const row = rows?.find((r) => r.item && isIri(r.item));
+      return { ontology: row ? { id: row.item!, label: row.label ?? null } : null, summary };
+    },
+  });
+}
+
+/**
+ * What the selected view and the file say about nodes, for node pages, value links, issues and /vocab: `facts(id)`
+ * (name, kind, lines, …; from the file alone until the view has run), the ontology itself, the summary rows and the
+ * view's tree rows.
+ */
+export function useNodeFacts() {
+  const { model, text, source } = useOntology();
+  const version = `${source?.branch}@${source?.commit ?? ''}`;
+  const { loaded } = useView();
+  const rows = useViewRows(model, text, version);
+  const file = useViewOntology(model, text, version);
+  const data = rows.data;
+  const names = loaded.data?.names;
+  const view = useMemo<ViewFacts | null>(() => (data ? { graph: data.graph, labels: data.labels, names: names ?? {} } : names ? { graph: null, labels: {}, names } : null), [data, names]);
+  const facts = useCallback((id: string): NodeFacts | null => (model ? nodeFacts(model, id, view) : null), [model, view]);
+  return { facts, ontology: file.data?.ontology ?? null, summary: file.data?.summary ?? null, tree: data?.tree ?? null };
 }
 
 /** The selected view's relations query for one thing (with the closure of its anonymous values), and the legend names. */

@@ -16,6 +16,8 @@ interface OverviewSectionProps {
   source: LoadedSource;
   /** Selected node, or null for the ontology summary. */
   nodeId: string | null;
+  /** The ontology itself (its Turtle is shown with the summary). */
+  ontologyId: string | null;
   view: NodeView;
   showCode: boolean;
   onToggleCode: () => void;
@@ -25,8 +27,8 @@ interface OverviewSectionProps {
  * Section 1 — identity of the node (IRI, kind, lines) and the view's details query rows (labels, definitions, …).
  * The `<>` button swaps it for the node's Turtle (read-only).
  */
-export function OverviewSection({ model, text, source, nodeId, view, showCode, onToggleCode }: OverviewSectionProps) {
-  const codeNode = nodeId ?? model.header?.iri ?? null;
+export function OverviewSection({ model, text, source, nodeId, ontologyId, view, showCode, onToggleCode }: OverviewSectionProps) {
+  const codeNode = nodeId ?? ontologyId;
   const canShowCode = !!(text && codeNode);
   const codeOpen = showCode && canShowCode;
 

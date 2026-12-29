@@ -23,6 +23,9 @@ export interface GraphPreset {
   details?: string;
   /** Deprecated things (SELECT ?item, run after the graph queries in the same chain): hidden unless "Show deprecated". */
   deprecated?: string;
+  /** Over the file alone (SELECT): the ontology itself (?item ?label), and the summary's rows (?label ?count). */
+  ontology?: string;
+  summary?: string;
   /** The Relations section of the selected thing (CONSTRUCT with $this); anonymous values open with their DESCRIBE closure. */
   relations?: string;
 }

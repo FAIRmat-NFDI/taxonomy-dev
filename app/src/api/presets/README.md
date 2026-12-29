@@ -51,7 +51,7 @@ style/*.css             the look; 10-owl.css: one rule per kind (e.g. owl:Class)
   - A view whose list starts with all of the default view's queries adds to the default view; the legend
     then starts with the default kinds plus what it adds.
   - Any other view replaces the default view.
-- **`tree`**, **`chips`**, **`details`**, **`relations`**, **`deprecated`**: one query file each for the side panels and the deprecated things (see below). A view without
+- **`tree`**, **`chips`**, **`details`**, **`relations`**, **`deprecated`**, **`ontology`**, **`summary`**: one query file each for the side panels, the deprecated things, the ontology itself and the summary (see below). A view without
   its own uses the default view's.
 
 Unknown keys, a missing file or a refused query are errors, and they name the view and the file.
@@ -99,13 +99,18 @@ Each panel is one query, and its result variables are the contract:
 | `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
 | Overview rows (`details`) | `CONSTRUCT { $this ?p ?o }` | One row per predicate, in output order (`ORDER BY`); `$this` is the selected IRI. A predicate's `rdfs:label` in the output names its row. |
 | Deprecated things (`deprecated`) | `SELECT ?item` | These things are hidden from the graph, the tree and the chips unless "Show deprecated" is on (`node[?deprecated]` in the style). |
+| The ontology itself (`ontology`) | `SELECT ?item ?label` | The summary's title, and what an issue is about when nothing is selected. Over the file alone. |
+| Summary (`summary`) | `SELECT ?label ?count` | The "Contents" rows of the summary, in row order. Over the file alone (so it counts what the file says, not what the view infers). |
 | Relations (`relations`) | `CONSTRUCT { $this ?p ?o . ?s ?q $this }` | The thing's own links by predicate, then the links pointing to it ("← name"), in `"names"` order. An anonymous value opens inline with what it says (its triples in the thing's `DESCRIBE`, blank nodes followed to the end); an RDF list shows as its items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
 - The tree and chips queries run after the graph queries, in the same chain, so they also see what the view
   drew (e.g. the types from `owl/kinds.rq`). So does the deprecated query. The details query runs over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
-- The tree's Metadata group and the Axioms and Expressions groups come from the model, not from a query.
+- The tree's Metadata group and the Axioms and Expressions groups come from the model, not from a query (for now).
+- **Node pages** (the Overview's IRI, kind and lines), value links, issues and `/vocab` read the view and the file:
+  a thing's name and kind come from the view's graph (its labels query, its kind's legend name), else from the
+  file (`rdfs:label`, the CURIE of its `rdf:type`); its lines and what points at it come from the file.
 
 ## Look: `style/*.css`
 

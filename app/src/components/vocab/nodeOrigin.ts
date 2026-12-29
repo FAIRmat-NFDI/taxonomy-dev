@@ -1,25 +1,32 @@
-import type { OntologyModel } from '@/api';
+import { isBlankId, type NodeFacts } from '@/api';
 
 /**
  * Where a node shown on /vocab comes from:
  *   own        a term of this vocabulary (or the ontology itself) — has its own /vocab/<name> URL
  *   external   an IRI of another vocabulary (e.g. qudt:Temperature) — its description lives at that IRI
- *   anonymous  a class expression or axiom without an IRI (blank node) — nothing on the web to open
+ *   anonymous  a node without an IRI (blank node) — nothing on the web to open. `owner`: the named thing it is
+ *              written in (none for an axiom about several things, e.g. owl:AllDisjointClasses).
  */
 export type NodeOrigin =
   | { kind: 'own' }
   | { kind: 'external'; iri: string; label: string }
   | { kind: 'anonymous'; text: string; isAxiom: boolean; owner: string | null };
 
-export function nodeOrigin(model: OntologyModel, id: string, vocabBase: string): NodeOrigin {
-  const header = model.header?.iri;
-  if ((vocabBase && id.startsWith(vocabBase)) || (header && id.startsWith(header))) return { kind: 'own' };
-  const expression = model.expressions[id];
-  if (expression) return { kind: 'anonymous', text: expression.text, isAxiom: false, owner: expression.owners[0] ?? null };
-  const axiom = model.axioms[id];
-  if (axiom) return { kind: 'anonymous', text: axiom.text, isAxiom: true, owner: null };
-  const entity = model.entities[id];
-  return { kind: 'external', iri: id, label: entity?.label || entity?.curie || id };
+export function nodeOrigin(id: string, vocabBase: string, ontologyId: string | null, facts: (id: string) => NodeFacts | null): NodeOrigin {
+  if ((vocabBase && id.startsWith(vocabBase)) || (ontologyId && id.startsWith(ontologyId))) return { kind: 'own' };
+  const node = facts(id);
+  if (isBlankId(id)) {
+    // Up through anonymous nodes to the first named thing that points at it.
+    const seen = new Set([id]);
+    let owner: string | null = null;
+    for (let level = [id]; level.length && !owner; ) {
+      const next = level.flatMap((n) => facts(n)?.incoming ?? []).filter((n) => !seen.has(n) && !!seen.add(n));
+      owner = next.find((n) => !isBlankId(n)) ?? null;
+      level = next;
+    }
+    return { kind: 'anonymous', text: node?.label ?? id, isAxiom: !owner, owner };
+  }
+  return { kind: 'external', iri: id, label: node?.label || id };
 }
 
 /** Only http(s) IRIs can be opened in a browser (urn:, mailto: … cannot). */

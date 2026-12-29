@@ -26,4 +26,21 @@ describe('the default view (OWL queries, read by the generic graph)', () => {
     expect(graph.edges.find((e) => e.relation === 'rdfs:subClassOf')).toMatchObject({ relationName: 'Sub class of', up: true });
     expect(graph.nodes.find((n) => n.kind === 'owl:Class')).toMatchObject({ kindName: 'Class', kindOrder: 0 });
   });
+
+  // The same counts and header the former OWL 2 code gave (model.stats, model.header), now SPARQL over the file.
+  it('the summary and the ontology itself (owl/summary.rq, owl/ontology.rq)', async () => {
+    const { summary, ontology, model } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
+    expect(summary.map((r) => [r.label, Number(r.count)])).toEqual([
+      ['Classes', 35],
+      ['Object properties', 21],
+      ['Data properties', 13],
+      ['Annotation properties', 6],
+      ['Individuals', 13],
+      ['Datatypes', 5],
+      ['Class expressions', 29],
+      ['Axioms', 9],
+    ]);
+    expect(ontology).toEqual({ id: 'https://example.org/fairmat/playground', label: 'Taxonomy Playground showcase' });
+    expect([model.document.lineCount, model.document.tripleCount]).toEqual([445, 582]);
+  });
 });

@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Alert, LinearProgress, Skeleton, Stack } from '@mui/material';
 import { LoadingBackdrop } from '@/components/common';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { useNodeFacts } from '@/hooks/usePresets';
 import { RelationsSection } from './RelationsSection';
 import { describeNode, describeOntology } from './nodeView';
 import { OverviewSection } from './OverviewSection';
@@ -29,10 +30,13 @@ export function EntityPanel() {
   const { status, model, text, source, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
+  const { facts, ontology, summary } = useNodeFacts();
 
   const ready = status === 'ready' && model && source;
-  const view = ready ? (selected ? describeNode(model, source, selected) : describeOntology(model, source, !access?.canComment, access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined)) : null;
-  const isHeader = !!selected && model?.header?.iri === selected;
+  const nameOf = (id: string) => facts(id)?.label ?? id;
+  const accessLabel = access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined;
+  const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, accessLabel, ontology, summary)) : null;
+  const isHeader = !!selected && ontology?.id === selected;
 
   return (
     <>
@@ -57,6 +61,7 @@ export function EntityPanel() {
               text={text}
               source={source}
               nodeId={selected}
+              ontologyId={ontology?.id ?? null}
               view={view}
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}

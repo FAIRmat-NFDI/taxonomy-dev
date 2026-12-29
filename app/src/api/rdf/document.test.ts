@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rdfDocument } from './document';
+import { nodeFacts, rdfDocument } from './document';
 import { parseTurtle } from './parser';
 import { graphRootFor } from './graph';
 import { runView } from './runView.testing';
@@ -35,6 +35,18 @@ describe('rdfDocument: the file as plain RDF', () => {
     const { graph } = await runView(TTL);
     expect(graph.nodes.filter((n) => n.external).map((n) => n.id)).toEqual([`${NS}Ext`]);
     expect(graph.nodes.find((n) => n.id === `${NS}C`)?.external).toBe(false);
+  });
+
+  it('nodeFacts: the view first (name, kind, deprecated), else the file (rdfs:label, rdf:type), and lines', async () => {
+    const { facts, model } = await runView(TTL);
+    expect(facts(`${NS}A`)).toMatchObject({ label: 'A', kind: 'Class', blank: false, external: false, deprecated: false, spans: [{ start: 2, end: 3 }, { start: 6, end: 6 }] });
+    expect(facts(`${NS}Ext`)).toMatchObject({ label: 'Ext', kind: 'Class', external: true, // owl/kinds.rq: it has a sub class
+      incoming: [expect.any(String), `${NS}C`] });
+    const restriction = Object.keys(model.document.nodes).find((id) => !id.includes(':'))!;
+    expect(facts(restriction)).toMatchObject({ label: 'p some Ext', kind: 'Restriction', blank: true, spans: [{ start: 5, end: 5 }], incoming: [`${NS}B`] });
+    expect(facts(`${NS}Nowhere`)).toBeNull();
+    // Without the view: the file alone.
+    expect(nodeFacts(model, `${NS}A`, null)).toMatchObject({ label: 'A', kind: 'owl:Class' });
   });
 
   it('graphRootFor: a node not drawn (a flattened restriction) centres on the nearest drawn node pointing at it', async () => {

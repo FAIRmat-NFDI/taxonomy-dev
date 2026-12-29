@@ -1,34 +1,35 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { materialize, parseTurtle, type OntologyModel } from '@/api';
+import { runView } from '@/api/rdf/runView.testing';
 import { isWebIri, nodeOrigin } from './nodeOrigin';
 
 const ttl = readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8');
 const NS = 'https://example.org/fairmat/playground#';
 
-let model: OntologyModel;
+let view: Awaited<ReturnType<typeof runView>>;
 beforeAll(async () => {
-  model = materialize(await parseTurtle(ttl));
+  view = await runView(ttl);
 });
+const origin = (id: string) => nodeOrigin(id, NS, view.ontology?.id ?? null, view.facts);
 
 describe('nodeOrigin', () => {
   it('own terms and the ontology itself', () => {
-    expect(nodeOrigin(model, `${NS}Sample`, NS).kind).toBe('own');
-    expect(nodeOrigin(model, model.header!.iri, NS).kind).toBe('own');
+    expect(origin(`${NS}Sample`).kind).toBe('own');
+    expect(origin(view.ontology!.id).kind).toBe('own');
   });
 
   it('IRIs of other vocabularies are external, with their label', () => {
-    const external = Object.values(model.entities).find((e) => !e.iri.startsWith(NS) && !e.iri.startsWith('http://www.w3.org/'))!;
-    const origin = nodeOrigin(model, external.iri, NS);
-    expect(origin).toMatchObject({ kind: 'external', iri: external.iri });
-    expect(nodeOrigin(model, 'http://qudt.org/vocab/quantitykind/Temperature', NS)).toMatchObject({ kind: 'external', label: 'http://qudt.org/vocab/quantitykind/Temperature' });
+    expect(origin('http://qudt.org/schema/qudt/Unit')).toMatchObject({ kind: 'external', iri: 'http://qudt.org/schema/qudt/Unit' });
+    expect(origin('http://qudt.org/vocab/quantitykind/Temperature')).toMatchObject({ kind: 'external', label: 'http://qudt.org/vocab/quantitykind/Temperature' }); // not in the file
   });
 
-  it('blank nodes are anonymous: expressions with their owner, axioms', () => {
-    const [id, expression] = Object.entries(model.expressions).find(([, e]) => e.owners.length > 0)!;
-    expect(nodeOrigin(model, id, NS)).toMatchObject({ kind: 'anonymous', isAxiom: false, owner: expression.owners[0], text: expression.text });
-    const axiom = Object.keys(model.axioms)[0]!;
-    expect(nodeOrigin(model, axiom, NS)).toMatchObject({ kind: 'anonymous', isAxiom: true });
+  it('blank nodes are anonymous: an expression with the named thing it is written in, an axiom without one', () => {
+    const ids = Object.keys(view.model.document.nodes).filter((id) => !id.includes(':') && view.model.document.nodes[id]!.triples.length);
+    const owned = ids.find((id) => view.model.document.nodes[id]!.incoming.some((s) => s.startsWith(NS)))!;
+    expect(origin(owned)).toMatchObject({ kind: 'anonymous', isAxiom: false, text: view.facts(owned)!.label });
+    expect((origin(owned) as { owner: string }).owner.startsWith(NS)).toBe(true);
+    const axiom = ids.find((id) => !view.model.document.nodes[id]!.incoming.length)!;
+    expect(origin(axiom)).toMatchObject({ kind: 'anonymous', isAxiom: true, owner: null });
   });
 
   it('only web IRIs can be opened', () => {

@@ -47,9 +47,9 @@ export const APP_PRESET_FILES: PresetFiles = {
 /** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
 const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details', 'relations', 'deprecated']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details', 'relations', 'deprecated', 'ontology', 'summary']);
 /** Widget query files and the query form each must have. */
-const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT', relations: 'CONSTRUCT', deprecated: 'SELECT' } as const;
+const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT', relations: 'CONSTRUCT', deprecated: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['views', 'names', 'hierarchy']);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
@@ -311,6 +311,15 @@ export async function runDetails(query: string, iri: string, text: string, versi
   const result = await runSparql(text, version, withPrefixes(bindThis(query, iri), prefixes), RULE_TIMEOUT_MS);
   if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', 'Query for the selected thing: only CONSTRUCT queries are allowed.');
   return result.triples;
+}
+
+/** A view's SELECT query over the file alone (not the view's chain): its rows. */
+export async function runSelect(query: string, text: string, version: string, prefixes: Record<string, string>): Promise<SelectRow[]> {
+  const problem = checkRule(query, 'SELECT');
+  if (problem) throw new AppError('PARSE_ERROR', `Query over the file: ${problem}`);
+  const result = await runSparql(text, version, withPrefixes(query, prefixes), RULE_TIMEOUT_MS);
+  if (result.kind !== 'select') throw new AppError('PARSE_ERROR', 'Query over the file: only SELECT queries are allowed.');
+  return result.table;
 }
 
 /**
