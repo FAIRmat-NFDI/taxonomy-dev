@@ -15,12 +15,14 @@ import EmailSvg from './email.svg?react';
 import ExternalLinkSvg from './external-link.svg?react';
 import FitViewSvg from './fit-view.svg?react';
 import FolderSvg from './folder.svg?react';
+import FormulaSvg from './formula.svg?react';
 import FullscreenSvg from './fullscreen.svg?react';
 import GitHubSvg from './github.svg?react';
 import GraphViewSvg from './graph-view.svg?react';
 import InstitutionSvg from './institution.svg?react';
 import LogoutSvg from './logout.svg?react';
 import MenuSvg from './menu.svg?react';
+import FilterSvg from './filter.svg?react';
 import SearchSvg from './search.svg?react';
 import SourceViewSvg from './source-view.svg?react';
 import TreeLeafSvg from './tree-leaf.svg?react';
@@ -49,8 +51,12 @@ export const DropdownIcon = createAssetIcon(DropdownSvg, 'DropdownIcon');
 export const EmailIcon = createAssetIcon(EmailSvg, 'EmailIcon');
 export const ExternalLinkIcon = createAssetIcon(ExternalLinkSvg, 'ExternalLinkIcon');
 /** Fit a graph / canvas to its view. */
+/** The Filters dialog (views and facets). */
+export const FilterIcon = createAssetIcon(FilterSvg, 'FilterIcon');
 export const FitViewIcon = createAssetIcon(FitViewSvg, 'FitViewIcon');
 export const FolderIcon = createAssetIcon(FolderSvg, 'FolderIcon');
+/** Choose how a panel group is shown (Σ). */
+export const FormulaIcon = createAssetIcon(FormulaSvg, 'FormulaIcon');
 /** Open a view in a large dialog. */
 export const FullscreenIcon = createAssetIcon(FullscreenSvg, 'FullscreenIcon');
 export const GitHubIcon = createAssetIcon(GitHubSvg, 'GitHubIcon');
@@ -71,7 +77,7 @@ export const TreeCollapsedIcon = createAssetIcon(ChevronRightSvg, 'TreeCollapsed
 /** Tree node without children. */
 export const TreeLeafIcon = createAssetIcon(TreeLeafSvg, 'TreeLeafIcon');
 export const TreeViewIcon = createAssetIcon(TreeViewSvg, 'TreeViewIcon');
-/** View options menu for signed-out visitors (guided tour, show deprecated). */
+/** View options menu for signed-out visitors (filters, guided tour). */
 export const ViewOptionsIcon = createAssetIcon(ViewOptionsSvg, 'ViewOptionsIcon');
 export const ZoomInIcon = createAssetIcon(ZoomInSvg, 'ZoomInIcon');
 export const ZoomOutIcon = createAssetIcon(ZoomOutSvg, 'ZoomOutIcon');

@@ -1,0 +1,88 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The UML panel of the selected class ($this) as h r t rows:
+# - its named super classes (also the named parts of an "and" it is a sub class of) and sub classes (?up);
+# - the classes its object properties lead to or come from by domain / range: an association named by the property;
+# - its data properties by domain: an attribute line (?value: the type's name);
+# - its restrictions, those inside an "and", and those of the unnamed classes they lead to (one step at a time):
+#   an "and" with a named part is drawn as that part (Scalar), another unnamed class as a box "Thing" (?hname,
+#   ?tname); a restriction is an association named "property {some}", "{only}" or "n..m", or, for a data property,
+#   a datatype or a fixed value (hasValue), an attribute line ("property: type", "property = value").
+# ?label: the property's name, one row per language (?lang), else the end of its IRI, with its ?note; ?name alone. Attributes in
+# ?label order.
+SELECT DISTINCT ?h ?r ?t ?value ?label ?name ?note ?lang ?up ?hname ?tname
+WHERE {
+  {
+    { $this rdfs:subClassOf/(owl:intersectionOf/rdf:rest*/rdf:first)* ?t BIND($this AS ?h) } UNION { ?h rdfs:subClassOf $this BIND($this AS ?t) }
+    FILTER(isIRI(?h) && isIRI(?t) && ?h != ?t)
+    BIND(rdfs:subClassOf AS ?r)
+    BIND(true AS ?up)
+  }
+  UNION
+  {
+    ?r a owl:ObjectProperty .
+    { ?r rdfs:domain $this ; rdfs:range ?t BIND($this AS ?h) }
+    UNION { ?r rdfs:domain ?h ; rdfs:range $this BIND($this AS ?t) }
+    FILTER(isIRI(?h) && isIRI(?t))
+  }
+  UNION
+  {
+    ?r a owl:DatatypeProperty ; rdfs:domain $this .
+    OPTIONAL { ?r rdfs:range ?type }
+    BIND($this AS ?h)
+    BIND(COALESCE(IF(isIRI(?type), REPLACE(STR(?type), "^.*[/#]", ""), ?none), "") AS ?value)
+  }
+  UNION
+  {
+    # ?at: an expression whose restrictions belong to the box ?h: what $this is a sub class of, or an unnamed filler
+    # reached from there.
+    {
+      $this rdfs:subClassOf ?at
+      BIND($this AS ?h)
+    }
+    UNION
+    {
+      $this rdfs:subClassOf/(owl:intersectionOf/rdf:rest*/rdf:first|owl:someValuesFrom|owl:allValuesFrom|owl:onClass)* ?from .
+      ?from owl:someValuesFrom|owl:allValuesFrom|owl:onClass ?at .
+      FILTER(isBlank(?at))
+      OPTIONAL { ?at owl:intersectionOf/rdf:rest*/rdf:first ?atPart FILTER(isIRI(?atPart)) }
+      BIND(COALESCE(?atPart, ?at) AS ?h)
+    }
+    ?at (owl:intersectionOf/rdf:rest*/rdf:first)* ?res .
+    ?res owl:onProperty ?r .
+    FILTER(isIRI(?r))
+    {
+      { ?res owl:someValuesFrom ?filler BIND("{some}" AS ?q) }
+      UNION { ?res owl:allValuesFrom ?filler BIND("{only}" AS ?q) }
+      UNION
+      {
+        ?res owl:onClass|owl:onDataRange ?filler .
+        OPTIONAL { ?res owl:qualifiedCardinality ?n }
+        OPTIONAL { ?res owl:minQualifiedCardinality ?min }
+        OPTIONAL { ?res owl:maxQualifiedCardinality ?max }
+        BIND(COALESCE(STR(?n), CONCAT(COALESCE(STR(?min), "0"), "..", COALESCE(STR(?max), "*"))) AS ?q)
+      }
+      UNION
+      {
+        ?res owl:hasValue ?v
+        BIND(IF(isLiteral(?v), STR(?v), REPLACE(STR(?v), "^.*[/#]", "")) AS ?fixed)
+      }
+    }
+    BIND(EXISTS { ?r a owl:DatatypeProperty } || EXISTS { ?filler a rdfs:Datatype } || EXISTS { ?filler owl:onDatatype ?dt }
+      || (isIRI(?filler) && STRSTARTS(STR(?filler), "http://www.w3.org/2001/XMLSchema#")) AS ?data)
+    OPTIONAL { ?filler owl:intersectionOf/rdf:rest*/rdf:first ?fillerPart FILTER(isIRI(?fillerPart)) }
+    BIND(IF(BOUND(?fixed) || ?data, ?none, IF(isIRI(?filler), ?filler, COALESCE(?fillerPart, ?filler))) AS ?t)
+    BIND(IF(BOUND(?fixed), "", IF(?data, IF(isIRI(?filler), REPLACE(STR(?filler), "^.*[/#]", ""), "data"), ?none)) AS ?value)
+  }
+  OPTIONAL { ?r rdfs:label ?l FILTER(?r != rdfs:subClassOf) }
+  BIND(LANG(?l) AS ?lang)
+  BIND(COALESCE(STR(?l), IF(?r = rdfs:subClassOf, ?none, REPLACE(STR(?r), "^.*[/#]", ""))) AS ?name)
+  BIND(IF(BOUND(?fixed), CONCAT(?name, " = ", ?fixed), IF(BOUND(?q) && BOUND(?t), CONCAT(?name, " ", ?q), ?name)) AS ?label)
+  # An association's end: its constraint or multiplicity ({some}, {only}, 1..*), drawn below the line.
+  BIND(IF(BOUND(?q) && BOUND(?t), ?q, ?none) AS ?note)
+  BIND(IF(isBlank(?h), "Thing", ?none) AS ?hname)
+  BIND(IF(isBlank(?t), "Thing", ?none) AS ?tname)
+}
+ORDER BY ?label

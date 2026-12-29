@@ -1,0 +1,26 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rep: <https://taxonomy.fairmat-nfdi.eu/vocab/representation#>
+
+# The "Only with signal" filter: in the hierarchy of the classes with a signal (those under the same super classes),
+# hides the classes that have none: not a class with a signal, nor one of its super or sub classes. A class has a
+# signal when it is a sub class of "HasRepresentation some (… and HasSignal …)", as nomad-signal.rq reads it.
+# Other hierarchies (representations, quantity kinds) stay. The signal classes are found once (no per-class search).
+SELECT DISTINCT ?item
+WHERE {
+  {
+    SELECT DISTINCT ?item WHERE {
+      ?s rdfs:subClassOf [ owl:onProperty rep:HasRepresentation ; owl:someValuesFrom/owl:intersectionOf/rdf:rest*/rdf:first ?signal ] .
+      ?signal owl:onProperty rep:HasSignal .
+      ?s rdfs:subClassOf* ?top .
+      ?item rdfs:subClassOf* ?top .
+      FILTER(isIRI(?item) && isIRI(?top))
+    }
+  }
+  MINUS {
+    ?s rdfs:subClassOf [ owl:onProperty rep:HasRepresentation ; owl:someValuesFrom/owl:intersectionOf/rdf:rest*/rdf:first ?signal ] .
+    ?signal owl:onProperty rep:HasSignal .
+    { ?s rdfs:subClassOf* ?item } UNION { ?item rdfs:subClassOf* ?s }
+  }
+}

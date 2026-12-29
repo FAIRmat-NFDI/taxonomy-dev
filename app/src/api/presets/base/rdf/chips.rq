@@ -1,0 +1,10 @@
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+# The RDF /graph chips: the named subjects of the file, a group per type (as base/rdf/tree.rq).
+SELECT DISTINCT ?item ?group
+WHERE {
+  ?item ?p ?o .
+  FILTER(isIRI(?item))
+  OPTIONAL { ?item rdf:type ?type FILTER(isIRI(?type)) }
+  BIND(COALESCE(REPLACE(STR(?type), "^.*[/#]", ""), "Untyped") AS ?group)
+}

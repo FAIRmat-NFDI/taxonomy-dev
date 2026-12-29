@@ -24,6 +24,7 @@ env:
   # VITE_PRIMARY_COLOR: "#FF0000"                # MUI palette (#rgb / #rrggbb); default FAIRmat red / Area D
   # VITE_SECONDARY_COLOR: "#333399"
   # VITE_FONT_FAMILY: Titillium Web              # bundled or system font
+  VITE_USE_DEFAULT_PRESET: "false"               # true or unset: only the app's presets; false: the repo's presets/ (else the app's)
   VOCAB_REF: develop                             # branch published at /vocab
   VOCAB_BASE_IRI: ""                             # namespace of the terms (empty = detected from the file)
   # Not available yet (NOMAD Keycloak, Helmholtz ID): see backend/iam/README.md

@@ -8,8 +8,8 @@ import { endChain, queryInChain, serially, storeQuads } from './sparqlStore';
 
 /**
  * SPARQL 1.1 over the loaded Turtle, with Oxigraph (Rust → WebAssembly), off the main thread.
- * The store is built once per file version from the app's own parse (same blank-node ids as the model)
- * and reused for every query.
+ * The store is built once per file version by the RDF adaptor (parser.ts + storeQuads: the triples, and where each
+ * one is written) and reused for every query.
  */
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let ready: Promise<unknown> | null = null;
@@ -29,8 +29,7 @@ scope.onmessage = serially(async ({ data }: MessageEvent<SparqlRequest>) => {
     }
     if (data.text !== undefined || !store || loadedVersion !== data.version) {
       if (data.text === undefined) throw new Error('NEEDS_TEXT');
-      const parsed = await parseTurtle(data.text);
-      store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad }));
+      store = new Store(storeQuads(await parseTurtle(data.text), { namedNode, blankNode, literal, quad }));
       loadedVersion = data.version;
     }
     const raw = data.chain ? queryInChain(store, data.query, data.chain, { namedNode, defaultGraph, quad }) : store.query(data.query);

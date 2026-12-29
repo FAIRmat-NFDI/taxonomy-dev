@@ -29,3 +29,8 @@ def test_branding_values_reach_the_app_at_runtime():
     assert {k: config.app_runtime[k] for k in env if k.startswith("VITE_")} == {k: v for k, v in env.items() if k.startswith("VITE_")}
     assert config.branding_dir == "/srv/branding"
     assert "BRANDING_DIR" not in config.app_runtime
+
+
+def test_the_preset_switch_reaches_the_served_app():
+    config = load_config({"VITE_USE_DEFAULT_PRESET": "true", "GITHUB_PROXY_REPOS": "a/b"})
+    assert config.app_runtime["VITE_USE_DEFAULT_PRESET"] == "true"

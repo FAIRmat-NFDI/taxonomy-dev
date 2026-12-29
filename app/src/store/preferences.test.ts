@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readShowDeprecated, writeShowDeprecated } from './preferences';
+import { readLanguage, writeLanguage } from './preferences';
 
 /** Minimal cookie jar: assigning adds a cookie, reading returns only name=value pairs (like a browser). */
 function stubBrowser(protocol = 'http:') {
@@ -21,25 +21,29 @@ function stubBrowser(protocol = 'http:') {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('show deprecated preference', () => {
-  it('hides deprecated entries until this browser switches them on', () => {
+describe('language preference', () => {
+  it('none: the data\'s most common language; a pick is remembered, Reset clears it', () => {
     stubBrowser();
-    expect(readShowDeprecated()).toBe(false);
-    writeShowDeprecated(true);
-    expect(readShowDeprecated()).toBe(true);
-    writeShowDeprecated(false);
-    expect(readShowDeprecated()).toBe(false);
+    expect(readLanguage()).toBeNull();
+    writeLanguage('de');
+    expect(readLanguage()).toBe('de');
+    writeLanguage(null);
+    expect(readLanguage()).toBeNull();
   });
 
   it('keeps the cookie a year, Secure on https only', () => {
     expect(stubBrowser()[0]).toBeUndefined();
-    writeShowDeprecated(false);
     const https = stubBrowser('https:');
-    writeShowDeprecated(false);
-    expect(https[0]).toBe(`tp_show_deprecated=0; Path=/; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax; Secure`);
+    writeLanguage('en-GB');
+    expect(https[0]).toBe(`tp_lang=en-GB; Path=/; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax; Secure`);
   });
 
-  it('hides them when there is no browser (tests, server)', () => {
-    expect(readShowDeprecated()).toBe(false);
+  it('a cookie that is no language tag (or no browser) gives none', () => {
+    expect(readLanguage()).toBeNull();
+    stubBrowser();
+    document.cookie = 'tp_lang=%7Bnot a tag';
+    expect(readLanguage()).toBeNull();
+    document.cookie = 'tp_lang=%E0%A4%A';
+    expect(readLanguage()).toBeNull();
   });
 });

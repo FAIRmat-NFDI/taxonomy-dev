@@ -1,0 +1,14 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rep: <https://taxonomy.fairmat-nfdi.eu/vocab/representation#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+
+CONSTRUCT { ?c rep:HasRepresentation ?r . _:from a rdf:Statement ; rdf:subject ?c ; rdf:predicate rep:HasRepresentation ; rdf:object ?r ; prov:wasDerivedFrom ?restriction }
+WHERE {
+  ?c rdfs:subClassOf ?restriction .
+  ?restriction owl:onProperty rep:HasRepresentation ; owl:someValuesFrom ?x .
+  ?x (owl:intersectionOf/rdf:rest*/rdf:first)? ?r .
+  FILTER(isIRI(?c) && isIRI(?r))
+  FILTER(!REGEX(STR(?r), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+}

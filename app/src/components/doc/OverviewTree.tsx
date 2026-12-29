@@ -21,7 +21,7 @@ function OverviewLabel({ item }: { item: OverviewItem }) {
           flexGrow: 1,
           minWidth: 0,
           fontStyle: external ? 'italic' : undefined,
-          textDecoration: item.flags?.includes('deprecated') ? 'line-through' : undefined,
+          textDecoration: item.flags?.includes('struck') ? 'line-through' : undefined,
         }}
       >
         {item.label}

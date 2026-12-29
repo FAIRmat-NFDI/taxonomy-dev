@@ -14,6 +14,9 @@ export interface LoadedSource {
   commit: string | null;
 }
 
+/** The SPARQL worker's key for one file version (the views' queries use the same one, so the file loads once). */
+export const fileVersion = (source: Pick<LoadedSource, 'branch' | 'commit'>) => `${source.branch}@${source.commit ?? ''}`;
+
 export type OntologyLoadResult =
   | { status: 'ready'; source: LoadedSource; access: AccessDecision; model: OntologyModel; text: string }
   | { status: 'login-required'; source: LoadedSource; access: AccessDecision };
@@ -49,6 +52,7 @@ export async function loadOntology({ branch, signedIn, path = config.source.path
   if (access.read === 'login-required') return { status: 'login-required', source, access };
 
   const file = access.read === 'anonymous' && probe.commit ? await getPublicFile(path, probe.commit, branch) : await getFile(path, branch);
-  const model = await modelFromTurtle(file.content);
-  return { status: 'ready', source: { ...source, commit: file.commit ?? source.commit }, access, model, text: file.content };
+  const loaded = { ...source, commit: file.commit ?? source.commit };
+  const model = await modelFromTurtle(file.content, fileVersion(loaded));
+  return { status: 'ready', source: loaded, access, model, text: file.content };
 }

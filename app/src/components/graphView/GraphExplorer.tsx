@@ -10,8 +10,8 @@ import { CloseIcon, FullscreenIcon } from '@/assets';
 import { useSelectedNode } from '@/hooks/useOntology';
 import { monoFontFamily } from '@/theme';
 import { usePresetView } from '@/components/doc/graph/usePresetView';
+import { useSelection } from '@/hooks/usePresets';
 import { SparqlBar } from './SparqlBar';
-import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /** Neighbourhood depth when a node is double-clicked. */
 export const SUBGRAPH_DEPTH = 2;
@@ -32,7 +32,6 @@ interface GraphExplorerProps {
  * A neighbourhood is shown on top of a SPARQL result; closing it returns to the result.
  */
 export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
-  const [showDeprecated] = useShowDeprecated();
   const version = `${source.branch}@${source.commit ?? ''}`;
   // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
   const legendFilter = useGraphFilter();
@@ -40,7 +39,6 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
     model,
     text,
     version,
-    showDeprecated,
     legendFilter,
     onChange: () => {
       setSubRoot(null);
@@ -59,6 +57,14 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const [running, setRunning] = useState(false);
   const [query, setQuery] = useState('');
   const [queryError, setQueryError] = useState<string | null>(null);
+  // Another base or filter chosen (Filters dialog): back to the whole graph.
+  const viewId = useSelection().selection?.view.id ?? null;
+  const [shownView, setShownView] = useState(viewId);
+  if (viewId !== shownView) {
+    setShownView(viewId);
+    setSubRoot(null);
+    setResult(null);
+  }
   const clearSparql = () => {
     setResult(null);
     setQueryError(null);

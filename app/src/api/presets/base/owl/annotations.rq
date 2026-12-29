@@ -1,0 +1,25 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+# Overview rows of the selected thing ($this) as h r t: its annotations (labels, definitions, provenance, …), not its
+# logical OWL / RDFS statements or property values; each property named by its rdfs:label (else the end of its IRI).
+# Labels and definitions first. A literal value is ?value (and ?lang), a node ?t.
+SELECT DISTINCT ?h ?r ?t ?value ?lang ?label
+WHERE {
+  $this ?r ?o .
+  BIND($this AS ?h)
+  BIND(IF(isLiteral(?o), ?none, ?o) AS ?t)
+  BIND(IF(isLiteral(?o), ?o, ?none) AS ?value)
+  BIND(LANG(?o) AS ?lang)
+  FILTER(?r NOT IN (rdf:type, rdfs:subClassOf, rdfs:subPropertyOf, rdfs:domain, rdfs:range, owl:equivalentClass, owl:equivalentProperty,
+    owl:disjointWith, owl:disjointUnionOf, owl:propertyDisjointWith, owl:inverseOf, owl:propertyChainAxiom, owl:hasKey, owl:sameAs, owl:differentFrom))
+  FILTER NOT EXISTS { ?r a owl:ObjectProperty }
+  FILTER NOT EXISTS { ?r a owl:DatatypeProperty }
+  OPTIONAL { { SELECT ?r (MIN(?l) AS ?name) WHERE { ?r rdfs:label ?l FILTER(isLiteral(?l)) } GROUP BY ?r } }
+  BIND(COALESCE(?name, REPLACE(STR(?r), "^.*[/#]", "")) AS ?label)
+  OPTIONAL { VALUES (?r ?rank) { (rdfs:label 1) (skos:prefLabel 2) (skos:definition 3) (rdfs:comment 4) (dcterms:description 5) (dcterms:title 6) } }
+}
+ORDER BY COALESCE(?rank, 99)

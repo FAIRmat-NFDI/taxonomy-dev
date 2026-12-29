@@ -4,6 +4,10 @@ export interface EntityChip {
   /** Entity IRI. */
   id: string;
   label: string;
+  /** Tooltip (default: the id). */
+  hint?: string;
+  /** Shown, but cannot be clicked (e.g. a filter the base does not take). */
+  disabled?: boolean;
 }
 
 /** A titled group of chips (one per ?group of the chips query). */
@@ -16,14 +20,14 @@ const byLabel = (a: EntityChip, b: EntityChip) => a.label.localeCompare(b.label,
 
 /**
  * The chips query's rows (SELECT ?item ?group ?label) as chip groups, in row order, each sorted by label. Names
- * come from ?label, else the view's graph. Things the file only references (external) are left out, and deprecated
- * ones when `hideDeprecated`.
+ * come from ?label, else the view's graph. Things the file only references (external) are left out (the filters'
+ * hidden ones are not in the rows).
  */
-export function chipGroups(rows: SelectRow[], graph: OntologyGraph, hideDeprecated = false): ChipGroupData[] {
+export function chipGroups(rows: SelectRow[], graph: OntologyGraph): ChipGroupData[] {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const groups = new Map<string, Map<string, EntityChip>>();
   for (const { item, group = '', label } of rows) {
-    if (!item || nodes.get(item)?.external || (hideDeprecated && nodes.get(item)?.deprecated)) continue;
+    if (!item || nodes.get(item)?.external) continue;
     const chips = groups.get(group) ?? new Map<string, EntityChip>();
     groups.set(group, chips);
     if (!chips.has(item)) chips.set(item, { id: item, label: label ?? nodes.get(item)?.label ?? item });

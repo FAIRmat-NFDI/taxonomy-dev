@@ -20,6 +20,7 @@ interface ImportMetaEnv {
   readonly VITE_PRIMARY_COLOR?: string;
   readonly VITE_SECONDARY_COLOR?: string;
   readonly VITE_FONT_FAMILY?: string;
+  readonly VITE_USE_DEFAULT_PRESET?: string;
 }
 
 interface ImportMeta {

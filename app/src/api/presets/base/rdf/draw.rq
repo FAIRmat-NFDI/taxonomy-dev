@@ -1,0 +1,10 @@
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The RDF base: every triple of the file as it is, no rules. Each triple with a node as its object is a link (named
+# by the end of the predicate's IRI); a node is named by its rdfs:label (one row per language), else the end of its IRI.
+SELECT DISTINCT ?h ?r ?t ?label ?lang
+WHERE {
+  { ?h ?r ?t FILTER(!isLiteral(?t)) BIND(REPLACE(STR(?r), "^.*[/#]", "") AS ?label) }
+  UNION { ?h rdfs:label ?l FILTER(isLiteral(?l)) BIND(STR(?l) AS ?label) BIND(LANG(?l) AS ?lang) }
+  UNION { ?h ?p ?o FILTER(isIRI(?h)) FILTER NOT EXISTS { ?h rdfs:label ?any } BIND(REPLACE(STR(?h), "^.*[/#]", "") AS ?label) }
+}

@@ -10,8 +10,8 @@ import { MobileNavDrawer } from './MobileNavDrawer';
 import { sidebarPanels } from './sidebarPanels';
 import { useRouteHandle } from './useRouteHandle';
 import { useBranchQuery } from '@/hooks/useBranch';
-import { useShowDeprecated } from '@/hooks/useShowDeprecated';
-import { tourRequested, useAppDispatch } from '@/store';
+import { FiltersDialog } from '@/components/filters/FiltersDialog';
+import { filtersOpened, tourRequested, useAppDispatch, useAppSelector } from '@/store';
 
 /**
  * Layout:  LOGO | DIV1 (nav row / title) | spacer | DIV2 (account / branch)
@@ -22,7 +22,7 @@ import { tourRequested, useAppDispatch } from '@/store';
 export function AppHeader() {
   const branchQuery = useBranchQuery();
   const dispatch = useAppDispatch();
-  const [showDeprecated, toggleDeprecated] = useShowDeprecated();
+  const filtersOpen = useAppSelector((s) => s.ui.filtersOpen);
   const handle = useRouteHandle();
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
@@ -92,8 +92,9 @@ export function AppHeader() {
               <AuthButton
                 compact={isPhone}
                 onTour={isDesktop && handle?.switchTo ? () => dispatch(tourRequested()) : undefined}
-                deprecated={{ shown: showDeprecated, onToggle: toggleDeprecated }}
+                onFilters={() => dispatch(filtersOpened(true))}
               />
+              {filtersOpen && <FiltersDialog />}
               <BranchSwitcher compact={isPhone} />
             </>
           )}

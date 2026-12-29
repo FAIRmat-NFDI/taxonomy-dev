@@ -1,4 +1,4 @@
-import type { OntologyGraph, OntologyModel, SelectRow } from '@/api';
+import { isWritten, type OntologyGraph, type OntologyModel, type SelectRow } from '@/api';
 
 /**
  * View model of the Overview tree (pure).
@@ -21,8 +21,8 @@ export interface OverviewItem {
   color?: string;
   /** Number of leaves below a group. */
   count?: number;
-  /** cycle: this class is its own ancestor here (children not repeated). */
-  flags?: Array<'cycle' | 'external' | 'deprecated'>;
+  /** cycle: this class is its own ancestor here (children not repeated); struck: hidden at first, shown when its filter is switched off. */
+  flags?: Array<'cycle' | 'external' | 'struck'>;
   children?: OverviewItem[];
 }
 
@@ -95,7 +95,7 @@ const group = (id: string, label: string, children: OverviewItem[]): OverviewIte
 });
 
 /** The tree query's rows as tree items, in row order: the top level (no ?group) and one group per ?group. */
-function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, hideDeprecated: boolean, budget: { left: number }): { items: OverviewItem[]; top: OverviewItem[] } {
+function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, { hidden, struck }: Marks, budget: { left: number }): { items: OverviewItem[]; top: OverviewItem[] } {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const names = new Map<string, string>();
   const groups = new Map<string, { members: Set<string>; parents: Map<string, Set<string>> }>();
@@ -110,13 +110,12 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
   }
   const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? labels[id] ?? id;
   const sorted = (ids: Iterable<string>) => [...ids].sort((a, b) => label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b));
-  const deprecated = (id: string) => !!nodes.get(id)?.deprecated;
   const node = (id: string): TreeNode => {
     const n = nodes.get(id);
     const flags: NonNullable<OverviewItem['flags']> = [];
-    if (n ? n.external : !model.document.nodes[id]?.triples.length) flags.push('external');
-    if (deprecated(id)) flags.push('deprecated');
-    return { label: label(id), flags: flags.length ? flags : undefined, color: n ? colorOf(n.kind, n.kindOrder) : undefined, hidden: hideDeprecated && deprecated(id) };
+    if (n ? n.external : !isWritten(model, id)) flags.push('external');
+    if (struck.has(id)) flags.push('struck');
+    return { label: label(id), flags: flags.length ? flags : undefined, color: n ? colorOf(n.kind, n.kindOrder) : undefined, hidden: hidden.has(id) };
   };
 
   const top: OverviewItem[] = [];
@@ -134,7 +133,7 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
     const mark = (list: OverviewItem[]) => list.forEach((i) => (i.target && reached.add(i.target), mark(i.children ?? [])));
     mark(items);
     for (const id of sorted(members)) {
-      if (reached.has(id) || (hideDeprecated && deprecated(id))) continue;
+      if (reached.has(id) || hidden.has(id)) continue;
       const more = tree([id], groupId, new Set());
       mark(more);
       items.push(...more);
@@ -161,13 +160,16 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
   return { items: ordered, top };
 }
 
-/**
- * The Overview: the view's tree query rows (null = still running or none).
- * `hideDeprecated`: leave deprecated things out; the children of a hidden thing take its place.
- */
-export function buildOverview(model: OntologyModel, view: OverviewRows | null, { hideDeprecated = false } = {}): Overview {
+/** The hiding filters' part (narrow.ts): things left out (their children take their place), and things struck through. */
+export interface Marks {
+  hidden: ReadonlySet<string>;
+  struck: ReadonlySet<string>;
+}
+
+/** The Overview: the view's tree query rows (null = still running or none). */
+export function buildOverview(model: OntologyModel, view: OverviewRows | null, marks: Marks = { hidden: new Set(), struck: new Set() }): Overview {
   const budget = { left: MAX_ITEMS };
-  const listed = view ? rowItems(model, view, hideDeprecated, budget) : { items: [], top: [] };
+  const listed = view ? rowItems(model, view, marks, budget) : { items: [], top: [] };
   const top = listed.items;
 
   // Index: first occurrence of every target (depth-first, top to bottom)

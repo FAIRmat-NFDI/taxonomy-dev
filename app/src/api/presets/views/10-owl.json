@@ -1,30 +1,56 @@
 {
-  "views": [
+  "bases": [
     {
       "id": "owl",
       "title": "OWL",
       "description": "Every OWL 2 construct of the ontology.",
       "default": true,
       "graph": [
-        "owl/labels.rq",
-        "owl/entities.rq",
-        "owl/lists.rq",
-        "owl/restrictions.rq",
-        "owl/expressions.rq",
-        "owl/kinds.rq"
+        "base/owl/labels.rq",
+        "base/owl/entities.rq",
+        "base/owl/lists.rq",
+        "base/owl/restrictions.rq",
+        "base/owl/expressions.rq",
+        "base/owl/kinds.rq"
       ],
       "show": [
         "owl:Class"
       ],
-      "draw": "owl/draw.rq",
-      "labels": "owl/names.rq",
-      "tree": "owl/tree.rq",
-      "chips": "owl/chips.rq",
-      "details": "owl/annotations.rq",
-      "relations": "owl/relations.rq",
-      "deprecated": "owl/deprecated.rq",
-      "ontology": "owl/ontology.rq",
-      "summary": "owl/summary.rq"
+      "draw": "base/owl/draw.rq",
+      "labels": "base/owl/names.rq",
+      "tree": "base/owl/tree.rq",
+      "chips": "base/owl/chips.rq",
+      "details": "base/owl/annotations.rq",
+      "panels": [
+        { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq", "group": "Axioms & relations" },
+        {
+          "title": "UML style", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"], "layout": "tree",
+          "group": "Axioms & relations", "badge": "experimental",
+          "hint": "Box = class, with its data properties under a line (name: type, name = value). Hollow triangle = sub class of; arrow = an object property to or from another class."
+        },
+        {
+          "title": "Graphol style", "as": "graph", "query": "base/owl/graphol.rq", "scope": "base/owl/own-axioms.rq",
+          "notes": "base/owl/axiom-notes.rq",
+          "style": ["graphol.css"], "layout": "tree", "labels": "whole",
+          "group": "Axioms & relations", "badge": "experimental",
+          "hint": "Rectangle = class, diamond = object property, circle = data property (name above), octagon = individual or value, rounded box = datatype. Small boxes are restrictions, hexagons operators (and, or, not); disjoint with B = included in not B. Dashed lines are the inputs of a restriction or an operator. Only this entry's own axioms are drawn; those of other entries are on their pages."
+        },
+        { "title": "Graph", "as": "graph" }
+      ],
+      "ontology": "base/owl/ontology.rq",
+      "summary": "base/owl/summary.rq",
+      "style": [
+        "owl.css"
+      ]
+    }
+  ],
+  "filters": [
+    {
+      "id": "no-deprecated",
+      "title": "Hide deprecated",
+      "description": "Leaves out the things the file marks deprecated (owl:deprecated true).",
+      "hides": "filters/owl/deprecated.rq",
+      "default": true
     }
   ]
 }

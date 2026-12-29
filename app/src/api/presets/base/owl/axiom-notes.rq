@@ -1,0 +1,29 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The text under a diagram of the selected entry ($this), as h r t rows:
+#  Disjoint with  the classes it is disjoint with (owl:disjointWith either way, or together in owl:AllDisjointClasses)
+#  Used in        the named classes and properties whose own axioms (sub class of, equivalent to, domain, range)
+#                 name it inside an expression; it is drawn on their pages, not here.
+# ?label: the row's name; ?r: the axiom's predicate (owl:disjointWith, or that of the other entry's axiom).
+SELECT DISTINCT ?h ?r ?t ?label
+WHERE {
+  BIND($this AS ?h)
+  {
+    { $this owl:disjointWith ?t } UNION { ?t owl:disjointWith $this }
+    UNION { ?all a owl:AllDisjointClasses ; owl:members ?list . ?list rdf:rest*/rdf:first $this , ?t }
+    FILTER(isIRI(?t) && ?t != $this)
+    BIND(owl:disjointWith AS ?r)
+    BIND("Disjoint with" AS ?label)
+  }
+  UNION
+  {
+    VALUES ?r { rdfs:subClassOf owl:equivalentClass rdfs:domain rdfs:range }
+    ?t ?r ?top .
+    FILTER(isIRI(?t) && ?t != $this && isBlank(?top))
+    ?top (owl:someValuesFrom|owl:allValuesFrom|owl:onClass|owl:onDataRange|owl:onProperty|owl:hasValue|owl:complementOf
+      |owl:intersectionOf/rdf:rest*/rdf:first|owl:unionOf/rdf:rest*/rdf:first|owl:oneOf/rdf:rest*/rdf:first)+ $this .
+    BIND("Used in" AS ?label)
+  }
+}

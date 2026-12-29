@@ -1,18 +1,7 @@
 import { useMemo } from 'react';
 import { Box } from '@mui/material';
-import { highlightTurtle, type LineSpan, type TurtleTokenClass } from '@/api';
+import type { LineSpan } from '@/api';
 import { monoFontFamily } from '@/theme';
-
-/** Token colours from the official palettes (theme paths, so they follow the theme). */
-const TOKEN_SX: Record<TurtleTokenClass, object> = {
-  iri: { color: 'primary.main' },
-  keyword: { color: 'fairmat.areaE', fontWeight: 600 },
-  literal: { color: 'nomad.oasis' },
-  annotation: { color: 'nomad.camels' },
-  comment: { color: 'text.secondary', fontStyle: 'italic' },
-  punctuation: { color: 'text.secondary' },
-  plain: {},
-};
 
 interface TurtleCodeProps {
   code: string;
@@ -22,9 +11,9 @@ interface TurtleCodeProps {
   highlight?: LineSpan;
 }
 
-/** Read-only, syntax-highlighted Turtle. Horizontal scroll, no wrapping (keeps the structure readable). */
+/** Read-only Turtle, the file's text as it is. Horizontal scroll, no wrapping (keeps the structure readable). */
 export function TurtleCode({ code, firstLine, highlight }: TurtleCodeProps) {
-  const lines = useMemo(() => highlightTurtle(code), [code]);
+  const lines = useMemo(() => code.split('\n'), [code]);
   const numbered = firstLine !== undefined;
   const digits = String((firstLine ?? 1) + lines.length).length;
 
@@ -33,7 +22,7 @@ export function TurtleCode({ code, firstLine, highlight }: TurtleCodeProps) {
       component="pre"
       sx={{ m: 0, py: 1.5, overflow: 'auto', fontFamily: monoFontFamily, fontSize: '0.8125rem', lineHeight: 1.7, color: 'text.primary' }}
     >
-      {lines.map((segments, i) => {
+      {lines.map((text, i) => {
         const line = (firstLine ?? 1) + i;
         const emphasised = numbered && highlight && line >= highlight.start && line <= highlight.end;
         return (
@@ -44,11 +33,7 @@ export function TurtleCode({ code, firstLine, highlight }: TurtleCodeProps) {
               </Box>
             )}
             <Box component="code" sx={{ font: 'inherit', whiteSpace: 'pre', pl: numbered ? 0 : 2, pr: 2 }}>
-              {segments.length ? segments.map((s, j) => (
-                <Box key={j} component="span" sx={TOKEN_SX[s.type]}>
-                  {s.text}
-                </Box>
-              )) : ' '}
+              {text || ' '}
             </Box>
           </Box>
         );

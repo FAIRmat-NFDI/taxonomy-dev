@@ -23,7 +23,7 @@ export function describeNode(facts: NodeFacts | null, source: LoadedSource, name
     { label: 'Kind', value: (facts.kind ?? '—') + (facts.external ? ' (not defined in this file)' : '') },
     { label: 'Defined at', value: lines(facts.spans) },
   ];
-  if (facts.deprecated) rows.push({ label: 'Status', value: 'Deprecated' });
+  for (const { group, label } of facts.marks) rows.push({ label: group, value: label });
   if (facts.blank) rows.push({ label: 'Used by', value: facts.incoming.map(nameOf).join(', ') || '—' });
   return { title: (ontology?.id === facts.id ? ontology.label : null) ?? facts.label, sections: [{ rows }] };
 }
@@ -40,7 +40,8 @@ export function describeOntology(
   ontology: OntologyNode | null,
   summary: SelectRow[] | null,
 ): NodeView {
-  const { lineCount, tripleCount } = model.document;
+  const { lineCount } = model;
+  const tripleCount = model.triples.length;
   const sections: NodeView['sections'] = [
     {
       rows: [

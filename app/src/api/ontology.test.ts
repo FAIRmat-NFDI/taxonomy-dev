@@ -1,3 +1,4 @@
+import type { OntologyModel } from './types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/config', () => ({
@@ -24,12 +25,18 @@ const rateLimited = () =>
   Promise.resolve(new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }));
 const TTL = '@prefix : <https://example.org/o#> .\n:A a <http://www.w3.org/2002/07/owl#Class> .\n';
 
+// The SPARQL worker loads the file in the browser; here the same adaptor and line query run on node's Oxigraph.
+const modelFromTurtle = vi.fn<(text: string, version: string) => Promise<OntologyModel>>(async (text) => (await (await import('./rdf/runView.testing')).loadFile(text)).model);
+vi.mock('./rdf/engine', () => ({ modelFromTurtle }));
+
 const { loadOntology } = await import('./ontology');
+const { spansOf } = await import('./rdf/lines');
 const urls = () => fetchMock.mock.calls.map(([u, init]) => ({ url: String(u), auth: init?.headers?.Authorization as string | undefined }));
 
 describe('loadOntology', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    modelFromTurtle.mockClear();
     stored.clear();
   });
 
@@ -45,7 +52,9 @@ describe('loadOntology', () => {
       { url: 'https://api.github.com/repos/FAIRmat-NFDI/onto/branches/main', auth: undefined },
       { url: 'https://raw.githubusercontent.com/FAIRmat-NFDI/onto/abc/main.ttl', auth: undefined },
     ]);
-    expect(result.status === 'ready' && result.model.document.nodes['https://example.org/o#A']?.spans).toEqual([{ start: 2, end: 2 }]);
+    expect(result.status === 'ready' && spansOf(result.model, 'https://example.org/o#A')).toEqual([{ start: 2, end: 2 }]);
+    // The same version key as the views' queries (branch@commit), so the worker loads the file once.
+    expect(modelFromTurtle).toHaveBeenLastCalledWith(TTL, 'main@abc');
   });
 
   it('protected branch, signed out: stops before reading the file', async () => {

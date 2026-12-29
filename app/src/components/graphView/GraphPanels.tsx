@@ -1,15 +1,14 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Box, IconButton, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation } from 'react-router';
 import { OpenInViewIcon, PaneCollapseIcon } from '@/assets';
-import { CommentsPanel, RelationsSection, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
+import { CommentsPanel, ViewPanels, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
 import { paths } from '@/routes/paths';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
 import { chipCount, chipGroups, filterChipGroups } from './entityGroups';
 import { useNodeFacts, useViewRows } from '@/hooks/usePresets';
-import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /* /graph panes. Each pane = PanelHeader (stays) + PanelBody (scrolls), exactly like /doc. */
 
@@ -36,9 +35,8 @@ export function GraphSidebarPanel() {
   // One selected entity at a time, in the URL like /doc (?node=…); shared with the issues block.
   const [selected, select] = useSelectedNode();
   const toggle = (id: string) => select(id === selected ? null : id);
-  const [showDeprecated] = useShowDeprecated();
   const view = useViewRows(model, text, `${source?.branch}@${source?.commit ?? ''}`);
-  const groups = useMemo(() => (model && view.data ? chipGroups(view.data.chips ?? [], view.data.graph, !showDeprecated) : null), [model, view.data, showDeprecated]);
+  const groups = useMemo(() => (model && view.data ? chipGroups(view.data.chips ?? [], view.data.graph) : null), [model, view.data]);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => (groups ? filterChipGroups(groups, deferredQuery) : null), [groups, deferredQuery]);
@@ -125,7 +123,7 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
 
   const { facts, ontology, summary } = useNodeFacts();
   const ready = status === 'ready' && model && source;
-  const nameOf = (id: string) => facts(id)?.label ?? id;
+  const nameOf = useCallback((id: string) => facts(id)?.label ?? id, [facts]);
   const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, undefined, ontology, summary)) : null;
   const selectedFacts = selected ? facts(selected) : null;
   const iri = selected ? (selectedFacts && !selectedFacts.blank ? selected : undefined) : ontology?.id;
@@ -175,8 +173,10 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}
             />
-            {/* Same section as /doc: the view's relations query, both ways */}
-            {selected && ontology?.id !== selected && <RelationsSection model={model} text={text} source={source} nodeId={selected} />}
+            {/* The same panels as /doc, but the graph (drawn beside them already) */}
+            {selected && ontology?.id !== selected && (
+              <ViewPanels model={model} text={text} source={source} nodeId={selected} nameOf={nameOf} only={['rows', 'uml']} />
+            )}
           </Stack>
         )}
       </PanelBody>

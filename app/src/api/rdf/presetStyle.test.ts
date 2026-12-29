@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legendOverrides, MAX_STYLE_RULES, parseGraphStyle, withExtraStyle } from './presetStyle';
+import { legendOverrides, MAX_STYLE_RULES, parseGraphStyle, withExtraStyle, type GraphStyleRule } from './presetStyle';
 
 describe('parseGraphStyle: a style sheet (CSS syntax), filtered', () => {
   it('keeps allowed visual properties, data() mappers and node / edge selectors; comments and quotes are fine', () => {
@@ -24,6 +24,8 @@ describe('parseGraphStyle: a style sheet (CSS syntax), filtered', () => {
       edge { label: "javascript:alert(1)" }
       trailing garbage`);
     expect(style.rules).toEqual([{ selector: 'node', style: { color: 'red' } }]);
+    // Right-angled lines (a tree panel) are a look, so allowed.
+    expect(parseGraphStyle('edge { curve-style: taxi; taxi-direction: horizontal; taxi-turn: 50%; target-label: data(label); target-text-offset: 60; text-rotation: none }').warnings).toEqual([]);
     expect(warnings.filter((w) => w.startsWith('at-rules'))).toHaveLength(2);
     expect(warnings).toContain('node: background-image not allowed');
     expect(warnings.some((w) => w.includes('trailing garbage'))).toBe(true);
@@ -59,5 +61,18 @@ describe('withExtraStyle', () => {
     const extra = [{ selector: 'node', style: { 'border-color': 'red' } }];
     expect(withExtraStyle(sheet, []).map((r) => r.selector)).toEqual(['node', 'node:selected', 'node.focus', 'edge']);
     expect(withExtraStyle(sheet, extra).map((r) => r.selector)).toEqual(['node', 'node:selected', 'node.focus', 'edge', 'node', 'node:selected', 'node.focus']);
+  });
+
+  it("a style sheet's own state rules come last, so it can restyle them (e.g. node.root in uml.css)", () => {
+    const sheet = [{ selector: 'node' }, { selector: 'node.root' }];
+    const extra: GraphStyleRule[] = [{ selector: 'node.root', style: { 'border-width': 1 } }, { selector: 'node', style: { 'border-color': 'red' } }];
+    expect(withExtraStyle(sheet, extra).map((r) => r.selector)).toEqual(['node', 'node.root', 'node', 'node.root', 'node.root']);
+    expect(withExtraStyle(sheet, extra).at(-1)).toBe(extra[0]);
+  });
+
+  it('keeps the gradient and text-wrap properties (a UML compartment line, two-line link text)', () => {
+    const { style, warnings } = parseGraphStyle('node[boxSplit] { background-fill: linear-gradient; background-gradient-direction: to-bottom; background-gradient-stop-colors: #FFF #FFF #000 #000 #FFF #FFF; } edge { text-wrap: wrap; }');
+    expect(warnings).toEqual([]);
+    expect(style.rules.map((r) => Object.keys(r.style).length)).toEqual([3, 1]);
   });
 });

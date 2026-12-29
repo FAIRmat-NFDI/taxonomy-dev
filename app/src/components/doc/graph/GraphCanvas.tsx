@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Box, Divider, IconButton, Paper, Tooltip, useTheme, type Theme } from '@mui/material';
 import cytoscape, { type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { legendOverrides, withExtraStyle, type GraphStyleRule } from '@/api';
+import { legendOverrides, withExtraStyle, type GraphStyleRule, type PanelLabels, type PanelLayout } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
-import { layoutOptions, pin, rest, restingForces, wake } from './graphLayout';
+import { layoutOptions, pin, rest, restingForces, treePositions, wake } from './graphLayout';
 import { expandedSize, LABEL_FONT, nodeSize, SELECTED_FONT, textBox, withFittedLabels } from './nodeLabel';
 
 
@@ -114,6 +114,34 @@ function stylesheet(theme: Theme): StylesheetJson {
         'z-index': 30,
       },
     },
+    // A node that brings its own box (data boxWidth, boxHeight, boxFont, boxText; e.g. a UML class): its text whole,
+    // left-aligned, also selected (the states keep it after style/*.css too, see withExtraStyle).
+    {
+      selector: 'node[boxWidth], node[boxWidth]:selected, node[boxWidth].root',
+      style: {
+        label: 'data(boxText)',
+        width: 'data(boxWidth)',
+        height: 'data(boxHeight)',
+        'font-size': 'data(boxFont)',
+        'font-weight': 400,
+        'text-max-width': (el: cytoscape.NodeSingular) => `${el.data('boxWidth')}px`,
+        'text-margin-y': 0,
+        'text-justification': 'left',
+      },
+    },
+    // A box with a compartment line (data boxSplit, % of its height; e.g. a UML class's name above its attributes):
+    // where a style sheet's gradient (background-fill: linear-gradient, 6 stop colours) draws that line, 1.2 px thick.
+    {
+      selector: 'node[boxSplit]',
+      style: {
+        'background-gradient-stop-positions': (el: cytoscape.NodeSingular) => {
+          const at = Number(el.data('boxSplit'));
+          const end = at + (1.2 / Number(el.data('boxHeight'))) * 100;
+          return `0 ${at} ${at} ${end} ${end} 100`;
+        },
+        // Cytoscape parses the list from text; its types only know arrays.
+      } as unknown as cytoscape.Css.Node,
+    },
     { selector: 'node.root', style: { 'border-width': 3, 'border-color': palette.text.primary } },
     // Focused node (selected elsewhere, e.g. a chip): primary ring.
     { selector: 'node.focus', style: { 'border-width': 4, 'border-color': palette.primary.main, 'z-index': 31 } },
@@ -204,6 +232,10 @@ interface GraphCanvasProps {
   onEdge?: (description: string | null) => void;
   /** The rules from presets/style/*.css, on top of the default look. */
   extraStyle?: GraphStyleRule[];
+  /** "tree": fixed left-to-right from the root (see treePositions), no live forces. */
+  layout?: PanelLayout;
+  /** "whole": each named node is a box sized to its whole name (see wholeBox); default: names shortened to fit. */
+  labels?: PanelLabels;
   height: number | string;
 }
 
@@ -224,6 +256,8 @@ export function GraphCanvas({
   height,
   label = 'Neighbourhood graph',
   extraStyle = NO_RULES,
+  layout: placement = 'force',
+  labels = 'short',
 }: GraphCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   /** Current Cytoscape instance, for the zoom buttons. */
@@ -253,7 +287,7 @@ export function GraphCanvas({
     // Mouse wheel and trackpad (two-finger scroll / pinch) zoom, drag pans: Cytoscape's built-in user zooming / panning.
     const cy = cytoscape({
       container: element,
-      elements: withFittedLabels(elements, currentGlyphs()),
+      elements: withFittedLabels(elements, currentGlyphs(), labels === 'whole'),
       style: currentSheet(),
       layout: { name: 'preset' },
       minZoom: 0.15,
@@ -282,9 +316,16 @@ export function GraphCanvas({
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         cy.resize();
-        const forces = restingForces(elements);
-        stopForces = liveForces(cy, forces);
-        const layout = cy.layout(layoutOptions(forces));
+        let options;
+        if (placement === 'tree') {
+          const positions = treePositions(elements, rootId);
+          options = { name: 'preset', positions: (node: cytoscape.NodeSingular) => positions[node.id()], fit: false, animate: false } as cytoscape.LayoutOptions;
+        } else {
+          const forces = restingForces(elements);
+          stopForces = liveForces(cy, forces);
+          options = layoutOptions(forces);
+        }
+        const layout = cy.layout(options);
         layout.one('layoutstop', () => {
           laidOut.current = true;
           fitView(cy);
@@ -317,7 +358,7 @@ export function GraphCanvas({
       instance.current = null;
       cy.destroy();
     };
-  }, [elements, rootId, theme]);
+  }, [elements, rootId, theme, placement, labels]);
 
   useEffect(() => {
     instance.current?.style(sheetFor(theme, extraStyle));

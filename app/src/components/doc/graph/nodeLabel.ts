@@ -81,17 +81,36 @@ export function expandedSize(look: NodeLook, label: string): number {
   return Math.round(Math.min(170, Math.max(nodeSize(look) + 12, s)));
 }
 
+/** Room around the name inside a whole-name box, per shape (a diamond's or an ellipse's corners hold no text). */
+const WHOLE_ROOM: Partial<Record<string, { w: number; h: number }>> = {
+  diamond: { w: 1.45, h: 28 },
+  'round-diamond': { w: 1.45, h: 28 },
+  ellipse: { w: 1.4, h: 24 },
+  octagon: { w: 1.25, h: 24 },
+  'round-octagon': { w: 1.25, h: 24 },
+};
+
+/** A named node's box for its whole name on one line (labels "whole", e.g. Graphol): boxText, boxWidth, … */
+export function wholeBox(shape: string, label: string) {
+  const room = WHOLE_ROOM[shape] ?? { w: 1, h: 20 };
+  const text = label.length * LABEL_FONT * CHAR_WIDTH;
+  return { boxText: label, boxWidth: Math.round(Math.max(30, text * room.w + 12)), boxHeight: room.h, boxFont: LABEL_FONT };
+}
+
 /**
  * The nodes' look as node data, read by the stylesheet: `shape` and `color` (style/*.css's rule for the kind, else a
  * neutral one) and the shortened label `fitted` (`data(fitted)`). Cytoscape caches data labels but re-runs style
  * functions, so a function label would be re-measured every time a node moves (live forces).
  */
-export function withFittedLabels(elements: ElementDefinition[], glyphs: Record<string, Glyph> = {}): ElementDefinition[] {
+export function withFittedLabels(elements: ElementDefinition[], glyphs: Record<string, Glyph> = {}, whole = false): ElementDefinition[] {
   return elements.map((e) => {
     if (e.group !== 'nodes') return e;
     const kind = e.data.kind as NodeKind;
     const style = nodeStyle(kind, e.data.kindOrder as number | undefined, glyphs[kind]);
     const look = { shape: style.shape, blank: !!e.data.blank };
-    return { ...e, data: { ...e.data, shape: style.shape, color: style.color, fitted: fittedLabel(look, String(e.data.label ?? '')) } };
+    const label = String(e.data.label ?? '');
+    // Whole names: named nodes only (an unnamed construct keeps its small shape from the style).
+    const box = whole && !look.blank && !e.data.boxWidth ? wholeBox(style.shape, label) : {};
+    return { ...e, data: { ...e.data, shape: style.shape, color: style.color, fitted: fittedLabel(look, label), ...box } };
   });
 }

@@ -40,7 +40,7 @@ export function OverviewSection({ model, text, source, nodeId, ontologyId, view,
       <Stack spacing={0.5}>
         {group.values.map((value, i) => (
           <Box key={i}>
-            <ValueView model={model} value={value} />
+            <ValueView value={value} />
           </Box>
         ))}
       </Stack>

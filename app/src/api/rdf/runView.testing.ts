@@ -1,19 +1,27 @@
 import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigraph';
 import { loadPresets } from '../presets';
-import { nodeFacts, ontologyModel } from './document';
-import { graphFromRows, hrtRows, type HrtRow } from './graph';
+import { narrowedView } from './narrow';
+import { LINE_QUERY, modelFromRows, nodeFacts } from './lines';
 import { parseTurtle } from './parser';
 import { bindThis, type GraphPreset } from './presets';
 import { toSparqlResult, type SelectRow } from './sparqlResult';
 import { endChain, queryInChain, storeQuads } from './sparqlStore';
 
-/** For tests: a view (default: the default view) over a Turtle text as the worker runs it, with Oxigraph for node. */
-export async function runView(text: string, view?: GraphPreset) {
+/** For tests: the store as the worker builds it (the RDF adaptor), and the model as the app loads it (engine.ts). */
+export async function loadFile(text: string) {
+  const store = new Store(storeQuads(await parseTurtle(text), { namedNode, blankNode, literal, quad }));
+  const lineRows = toSparqlResult(store.query(LINE_QUERY) as ReturnType<Store['query']>, LINE_QUERY);
+  return { store, model: modelFromRows(lineRows.kind === 'select' ? lineRows.table : [], text.split('\n').length) };
+}
+
+/**
+ * For tests: a view (default: the default view) over a Turtle text as the worker runs it, with Oxigraph for node.
+ * `choice.hiding`: the hides filters on (null = those on by default); `choice.lang`: the language picked.
+ */
+export async function runView(text: string, view?: GraphPreset, choice: { hiding: string[] | null; lang: string | null } = { hiding: null, lang: null }) {
   const presets = await loadPresets();
   const preset = view ?? presets.base;
-  const parsed = await parseTurtle(text);
-  const model = ontologyModel(parsed);
-  const store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad }));
+  const { store, model } = await loadFile(text);
   const run = (query: string) => toSparqlResult(queryInChain(store, query, 'test', { namedNode, defaultGraph, quad }) as ReturnType<Store['query']>, query);
   const triples = [...(preset.base?.rules ?? []), ...preset.rules].flatMap((rule) => {
     const r = run(rule);
@@ -21,32 +29,29 @@ export async function runView(text: string, view?: GraphPreset) {
   });
   const select = (query: string | undefined) => {
     const r = query ? run(query) : null;
-    return r?.kind === 'select' ? r : { table: [] as SelectRow[], literals: [] };
+    return r?.kind === 'select' ? r : { table: [] as SelectRow[] };
   };
   const draw = select(preset.draw);
   const names = select(preset.labels).table;
   const tree = select(preset.tree).table;
   const chips = select(preset.chips).table;
-  const deprecated = new Set(select(preset.deprecated).table.map((r) => r.item!));
+  const hides = Object.fromEntries(preset.hides.map((h) => [h.id, select(h.query).table]));
+  const drawn = Object.fromEntries(preset.panels.filter((p) => p.as === 'graph' && p.query).map((p) => [p.query!, select(p.query).table]));
   endChain(store, 'test', { namedNode });
   const fileRows = (query: string | undefined): SelectRow[] => {
     const r = query ? toSparqlResult(store.query(query) as ReturnType<Store['query']>, query) : null;
     return r?.kind === 'select' ? r.table : [];
   };
-  const forThing = (query: string | undefined, iri: string): HrtRow[] => {
+  const forThing = (query: string | undefined, iri: string): SelectRow[] => {
     const r = query ? toSparqlResult(store.query(bindThis(query, iri)) as ReturnType<Store['query']>, query) : null;
-    return r?.kind === 'select' ? hrtRows(r.table, r.literals) : [];
+    return r?.kind === 'select' ? r.table : [];
   };
-  const rows = hrtRows(draw.table, draw.literals);
-  const graph = graphFromRows(model, rows, deprecated);
-  // As usePresetGraph / useNodeFacts: what the labels query calls things, and the facts about a node.
-  const labels: Record<string, string> = {};
-  const kinds: Record<string, string> = {};
-  for (const r of names) {
-    if (r.item && r.label) labels[r.item] ??= r.label;
-    if (r.item && r.kind) kinds[r.item] ??= r.kind;
-  }
-  const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds });
+  const rows = draw.table;
+  // As usePresetGraph / useNodeFacts: the rows narrowed (`narrowed`); `graph` with every thing drawn.
+  const hiding = choice.hiding ?? preset.hides.filter((h) => h.default).map((h) => h.id);
+  const narrowed = narrowedView(model, preset, { draw: rows, names, tree, chips, hides, drawn, own: [] }, { hiding, lang: choice.lang });
+  const { full: graph, labels, kinds } = narrowed;
+  const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds, marks: narrowed.marks });
   const ontologyRow = fileRows(preset.ontology)[0];
   const ontology = ontologyRow?.item ? { id: ontologyRow.item, label: ontologyRow.label ?? null } : null;
   return {
@@ -60,7 +65,15 @@ export async function runView(text: string, view?: GraphPreset) {
     summary: fileRows(preset.summary),
     tree,
     chips,
+    hides,
+    narrowed,
     details: (iri: string) => forThing(preset.details, iri),
-    relations: (iri: string) => forThing(preset.relations, iri),
+    /** A panel's rows (by title; "Relations" = the first rows panel's) for one thing. */
+    panel: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.query, iri),
+    /** A graph panel's scope rows for a thing (its ?item: what the panel draws). */
+    scope: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.scope, iri),
+    /** A drawn panel's notes rows for a thing. */
+    forPanelNotes: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.notes, iri),
+    relations: (iri: string) => forThing(preset.panels.find((p) => p.as === 'rows')?.query, iri),
   };
 }

@@ -11,8 +11,8 @@ interface ChipGroupProps {
   /** `header` for a section, `subheader` for a part of one. */
   level?: 'header' | 'subheader';
   items: EntityChip[];
-  /** Selected entity (one at a time); its chip is filled. */
-  selected: string | null;
+  /** Selected entity (one at a time; or a set, e.g. the filters that are on); its chip is filled. */
+  selected: string | null | ReadonlySet<string>;
   /** Clicking a chip selects it; clicking the selected chip again clears the selection. */
   onToggle: (id: string) => void;
 }
@@ -25,7 +25,8 @@ export function ChipGroup({ title, level = 'header', items, selected, onToggle }
   const [visible, setVisible] = useState(CHIPS_INITIAL);
   const shown = items.slice(0, visible);
   // A selection made elsewhere (e.g. from an issue) stays visible even when it is further down.
-  const hiddenSelected = selected ? items.slice(visible).find((i) => i.id === selected) : undefined;
+  const isSelected = (id: string) => (typeof selected === 'string' || selected === null ? id === selected : selected.has(id));
+  const hiddenSelected = typeof selected === 'string' ? items.slice(visible).find((i) => i.id === selected) : undefined;
   if (hiddenSelected) shown.push(hiddenSelected);
   const more = Math.min(CHIPS_STEP, items.length - visible);
   const id = `chips-${title.replace(/\W+/g, '-').toLowerCase()}`;
@@ -47,15 +48,19 @@ export function ChipGroup({ title, level = 'header', items, selected, onToggle }
       ) : (
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75 }}>
           {shown.map((item) => (
-            <Tooltip key={item.id} title={item.id} placement="top" describeChild>
-              <Chip
-                label={item.label}
-                size="small"
-                color={item.id === selected ? 'primary' : 'default'}
-                variant={item.id === selected ? 'filled' : 'outlined'}
-                onClick={() => onToggle(item.id)}
-                aria-pressed={item.id === selected}
-              />
+            <Tooltip key={item.id} title={item.hint ?? item.id} placement="top" describeChild>
+              {/* A disabled chip gets no mouse events: the span keeps the tooltip. */}
+              <span>
+                <Chip
+                  label={item.label}
+                  size="small"
+                  color={isSelected(item.id) ? 'primary' : 'default'}
+                  variant={isSelected(item.id) ? 'filled' : 'outlined'}
+                  disabled={item.disabled}
+                  onClick={() => onToggle(item.id)}
+                  aria-pressed={isSelected(item.id)}
+                />
+              </span>
             </Tooltip>
           ))}
           {more > 0 && (
