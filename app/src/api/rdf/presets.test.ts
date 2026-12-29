@@ -145,7 +145,7 @@ describe('graphFromTriples: the graph from the output alone', () => {
     expect(graph.edges.map((e) => [e.relation, e.relationName, e.relationOrder, e.label])).toEqual([['skos:broader', 'Broader', 1, 'broader']]);
   });
 
-  it('vocabulary IRIs and literals are not nodes; an IRI outside the file is external', () => {
+  it('literals are not nodes; every IRI in the output is (no vocabulary of its own); an IRI outside the file is external', () => {
     const graph = graphFromTriples(model, [
       { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#seeAlso', object: 'https://example.org/wiki/Current' },
       { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#subClassOf', object: `${OWL}Thing` },
@@ -154,8 +154,9 @@ describe('graphFromTriples: the graph from the output alone', () => {
     expect(graph.nodes.map((n) => [n.id, n.kind, n.external])).toEqual([
       [`${TAX}Current`, 'resource', false],
       ['https://example.org/wiki/Current', 'resource', true],
+      [`${OWL}Thing`, 'resource', true],
     ]);
-    expect(graph.edges.map((e) => e.label)).toEqual(['seeAlso']);
+    expect(graph.edges.map((e) => e.label)).toEqual(['seeAlso', 'subClassOf']);
   });
 });
 

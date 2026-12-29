@@ -3,4 +3,9 @@ PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
 CONSTRUCT { ?c rdfs:subClassOf ?p . ?c a owl:Class . ?p a owl:Class }
-WHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?c) && isIRI(?p)) }
+# Named classes only: not the RDF / OWL vocabulary (owl:Thing).
+WHERE {
+  ?c rdfs:subClassOf ?p .
+  FILTER(isIRI(?c) && isIRI(?p))
+  FILTER(!REGEX(STR(?p), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+}

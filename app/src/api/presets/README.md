@@ -161,6 +161,8 @@ presets/
 
 - Graph, details and relations queries must be CONSTRUCT queries; tree and chips queries must be SELECT queries.
 - They may not use `SERVICE`, also not in comments or strings.
+- The graph draws every IRI a graph query outputs: leave out what should not be a node yourself, e.g. the RDF / OWL
+  vocabulary (`FILTER(!REGEX(STR(?x), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))`).
 - Each query may run for at most 20 s.
 - A view may return at most 100,000 triples.
 

@@ -1,7 +1,7 @@
 import type { OntologyModel } from '../types';
 import { compactIri } from './document';
 import type { GraphTriple } from './sparqlResult';
-import { BUILTIN_NAMESPACES, RDF, RDFS } from './vocab';
+import { RDF, RDFS } from './vocab';
 
 /**
  * A graph as plain data (for any graph library): what a view's CONSTRUCT output describes (see graphFromTriples).
@@ -52,8 +52,6 @@ export interface OntologyGraph {
 
 const MAX_LABEL = 40;
 
-const isVocabulary = (iri: string) => BUILTIN_NAMESPACES.some((ns) => iri.startsWith(ns));
-
 /** How a view's output becomes a graph (views/*.json): kind names in legend order, and the links that point up. */
 export interface GraphLook {
   /** Legend names by CURIE or IRI; their order is the legend order, and for a thing with several types the first named one is its kind. */
@@ -72,7 +70,7 @@ export interface GraphLook {
  *   first); without a type it is an "Other resource" (`resource`);
  * - names are the output's rdfs:label literals (see owl/labels.rq), else the end of the IRI;
  * - "x rdf:type T" draws x; T and the "type" link only when T is a node of the view anyway (typed or linked);
- * - vocabulary IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes.
+ * - literals are not nodes; every IRI in the output is (the view's queries leave out what they do not want drawn, e.g. owl:Thing).
  *
  * `model` is the file as RDF, used only for whether an IRI is defined in this file and for anonymous nodes' owners.
  */
@@ -110,16 +108,15 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], l
     const known = nodes.get(id);
     if (known) return known;
     const blank = !id.includes(':');
-    if (!blank && isVocabulary(id)) return null;
     const own = types.get(id) ?? [];
-    const rank = (t: string) => (named.includes(compact(t)) ? named.indexOf(compact(t)) : named.length + (isVocabulary(t) ? 1 : 0));
+    const rank = (t: string) => (named.includes(compact(t)) ? named.indexOf(compact(t)) : named.length);
     const type = [...own].sort((a, b) => rank(a) - rank(b))[0];
     const label = blank ? (labels.get(id) ?? '[ ]') : labelOf(id);
     const base = {
       id,
       label: label.length > MAX_LABEL && blank ? `${label.slice(0, MAX_LABEL - 1)}…` : label,
       external: !blank && !model.document.nodes[id]?.triples.length,
-      types: own.filter((t) => !isVocabulary(t)).join(' '),
+      types: own.join(' '),
       ...(blank ? { blank: true } : {}),
       ...(deprecated.has(id) ? { deprecated: true as const } : {}),
     };

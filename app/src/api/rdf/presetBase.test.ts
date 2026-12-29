@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { loadPresets } from '../presets';
 import { compactIri } from './document';
 import { runView } from './runView.testing';
 
@@ -25,6 +26,18 @@ describe('the default view (OWL queries, read by the generic graph)', () => {
     expect(graph.edges.every((e) => e.relation === compactIri(e.predicate, model.prefixes))).toBe(true);
     expect(graph.edges.find((e) => e.relation === 'rdfs:subClassOf')).toMatchObject({ relationName: 'Sub class of', up: true });
     expect(graph.nodes.find((n) => n.kind === 'owl:Class')).toMatchObject({ kindName: 'Class', kindOrder: 0 });
+  });
+
+  // The core draws every IRI it is given: leaving out the vocabulary is the queries' job (formerly the core's).
+  it('no built-in view draws the RDF / OWL / XSD vocabulary', async () => {
+    const VOCAB = /^http:\/\/www\.w3\.org\/(1999\/02\/22-rdf-syntax-ns|2000\/01\/rdf-schema|2002\/07\/owl|2001\/XMLSchema)#/;
+    const text = `${readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')}
+      <https://example.org/fairmat/playground#Top> rdfs:subClassOf owl:Thing .`;
+    const { base, presets } = await loadPresets();
+    for (const view of [base, ...presets]) {
+      const { graph } = await runView(text, view);
+      expect(graph.nodes.filter((n) => VOCAB.test(n.id)).map((n) => `${view.id}: ${n.id}`)).toEqual([]);
+    }
   });
 
   // The same counts and header the former OWL 2 code gave, now SPARQL over the file.
