@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert } from '@mui/material';
 import { EMPTY_STYLE, withoutDeprecated, type GraphPreset, type GraphStyle, type OntologyGraph, type OntologyModel } from '@/api';
-import { usePresetGraph, usePresets, useProfile } from '@/hooks/usePresets';
+import { usePresetGraph, usePresets, useProfile, useSelectedView } from '@/hooks/usePresets';
 import type { GraphFilterControls } from './graphFilter';
 import { PresetChips } from './PresetChips';
 import { legendStartKinds } from './presetRow';
@@ -13,9 +13,8 @@ interface PresetViewOptions {
   /** File version (branch@commit): one SPARQL store and one cached result per version. */
   version: string;
   /**
-   * The OWL graph (code), deprecated entities already handled. The default view while base.jsonld has no profile:
-   * the parity test (presetBase.test.ts) shows it equals base.jsonld's rules. A base with a profile is drawn from
-   * its rules instead.
+   * The OWL graph (code), deprecated entities already handled: the default view. The parity test
+   * (presetBase.test.ts) shows it equals the default view's queries in views.json.
    */
   base: OntologyGraph;
   showDeprecated: boolean;
@@ -50,8 +49,8 @@ const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 export function usePresetView({ model, text, version, base: owlGraph, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
-  // The default view: with a profile (kind shapes) in base.jsonld, the base drawn from its rules and the profile
-  // deciding what things are; without one, the OWL graph (code). A profile that fails falls back to the OWL 2 code
+  // The default view: with a profile, the base drawn from its queries and the profile deciding what things are;
+  // without one (views.json declares none), the OWL graph (code). A profile that fails falls back to the OWL 2 code
   // (with the error shown).
   const ownBase = loaded.data?.profile ? loaded.data.base : null;
   const profileQuery = useProfile(loaded.data?.profile ?? null, text, version);
@@ -66,7 +65,8 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
   const base = ownBase && !baseQuery.error ? (ownBaseGraph ?? EMPTY) : waiting ? EMPTY : owlGraph;
   const [warningClosed, setWarningClosed] = useState<string | null>(null);
   const warning = loaded.data?.warning ?? (loaded.error ? `Graph presets could not be loaded: ${loaded.error.message}` : null);
-  const [presetId, setPresetId] = useState<string | null>(null);
+  // The selected view is in the URL (?view=): every graph on the page shows it; an unknown id = the default view.
+  const [presetId, setPresetId] = useSelectedView();
   const preset = presets.find((p) => p.id === presetId) ?? null;
   const query = usePresetGraph(preset, model, text, version, profiled);
   const drawn = useMemo(
@@ -88,7 +88,7 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
     setPresetId(id);
     onChange?.();
   };
-  const presetRow = presets.length > 0 && <PresetChips chips={presets} selected={presetId} onSelect={choose} disabled={!text} busy={!!preset && query.isFetching} />;
+  const presetRow = presets.length > 0 && <PresetChips chips={presets} selected={preset?.id ?? null} onSelect={choose} disabled={!text} busy={!!preset && query.isFetching} />;
   const failed = query.error ?? baseQuery.error;
   const profileFailed = profileQuery.error ? `The profile in the base file failed (the OWL 2 kinds are used instead): ${profileQuery.error.message}` : null;
   const presetError = failed ? (

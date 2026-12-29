@@ -5,17 +5,11 @@ import type { OntologyGraph } from './graph';
 import { buildOntologyGraph, graphFromTriples } from './graph';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
-import { parse } from 'oxigraph';
-import { parseRdf, toTriples } from './adaptor';
-import { parsePresets, PRESET_BASE_IRI } from './presets';
+import { loadPresets } from '../presets';
 import { toSparqlResult } from './sparqlResult';
 import { endChain, queryInChain, storeQuads } from './sparqlStore';
 
-const base = parsePresets(
-  await parseRdf(readFileSync(new URL('../presets/base.jsonld', import.meta.url), 'utf8'), 'jsonld', PRESET_BASE_IRI, async (text, format, base_iri) =>
-    toTriples(parse(text, { format, base_iri })),
-  ),
-)[0]!;
+const { base } = await loadPresets();
 
 /** The base preset's graph for a Turtle text: the store is filled from the app's parse (same blank ids). */
 async function bothGraphs(text: string): Promise<{ code: OntologyGraph; rules: OntologyGraph }> {

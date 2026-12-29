@@ -1,9 +1,27 @@
+import { useCallback } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { graphFromTriples, presetsApi, type GraphPreset, type OntologyModel, type Profile, type ProfiledView } from '@/api';
 
 /** The graph presets: the app's own files (src/api/presets/), the same for every ontology. Parsed once. */
 export function usePresets() {
   return useQuery({ queryKey: ['graph-presets'], queryFn: () => presetsApi.loadPresets(), staleTime: Infinity });
+}
+
+/** The selected view in the URL (`?view=nomad`), like `?node=`: every graph on the page shows the same view. */
+export function useSelectedView(): [string | null, (id: string | null) => void] {
+  const [params, setParams] = useSearchParams();
+  const select = useCallback(
+    (id: string | null) =>
+      setParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('view', id);
+        else next.delete('view');
+        return next;
+      }),
+    [setParams],
+  );
+  return [params.get('view'), select];
 }
 
 /**

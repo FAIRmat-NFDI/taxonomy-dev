@@ -1,34 +1,34 @@
-import { parse } from 'oxigraph';
 import { describe, expect, it } from 'vitest';
-import { APP_PRESET_FILES, loadPresets as load, type PresetFiles } from './presets';
-import { toTriples, type RdfEngine } from './rdf/adaptor';
+import { APP_PRESET_FILES, loadPresets as load, parseViews, type PresetFiles } from './presets';
 import { checkRule } from './rdf/presets';
 
-/** The browser parses JSON-LD with Oxigraph in the SPARQL worker; here Oxigraph for node does the same. */
-const oxigraph: RdfEngine = async (text, mediaType, baseIRI) => toTriples(parse(text, { format: mediaType, base_iri: baseIRI }));
-const loadPresets = (files: Partial<PresetFiles> = {}) => load(oxigraph, { ...APP_PRESET_FILES, ...files });
-
-const CONTEXT = { sh: 'http://www.w3.org/ns/shacl#', dcterms: 'http://purl.org/dc/terms/', 'dcterms:requires': { '@type': '@id' } };
-/** One preset shape (JSON-LD node); `requires` = the base it adds to. */
-const shape = (id: string, title: string, requires?: string) => ({
-  '@id': `#${id}`,
-  '@type': 'sh:NodeShape',
-  'dcterms:title': title,
-  ...(requires ? { 'dcterms:requires': requires } : {}),
-  'sh:rule': { '@type': 'sh:SPARQLRule', 'sh:construct': 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }' },
+const Q = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }';
+const loadPresets = (files: Partial<PresetFiles> = {}) => load({ ...APP_PRESET_FILES, ...files });
+/** A views.json text and its queries. */
+const views = (list: object[], queries: Record<string, string> = { 'a.rq': Q, 'b.rq': Q, 'c.rq': Q }): PresetFiles => ({
+  views: JSON.stringify({ views: list }),
+  queries,
+  style: '',
 });
-/** A preset file (JSON-LD) with these nodes. */
-const file = (...nodes: object[]) => JSON.stringify({ '@context': CONTEXT, '@graph': nodes });
 
 describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology repository', () => {
-  it('the OWL base and the NOMAD and Taxonomy chips, no profile, the default look, no warning', async () => {
+  it('the OWL base and the Taxonomy and NOMAD chips, no profile, the default look, no warning', async () => {
     const set = await loadPresets();
     expect([set.base.id, ...set.presets.map((p) => p.id)]).toEqual(['owl', 'taxonomy', 'nomad']);
-    expect(set.presets.find((p) => p.id === 'nomad')?.base?.id).toBe('owl');
+    expect(set.base.rules).toHaveLength(4);
+    const nomad = set.presets.find((p) => p.id === 'nomad')!;
+    expect(nomad.base?.id).toBe('owl');
+    expect(nomad.rules.map((r) => r.match(/CONSTRUCT \{ \?c rep:(\w+)/)?.[1])).toEqual(['HasRepresentation', 'HasSignal']);
     expect(set.presets.find((p) => p.id === 'taxonomy')?.base).toBeUndefined();
     expect(set.profile).toBeNull(); // the OWL 2 code decides what things are
     expect(set.style.rules).toEqual([]);
     expect(set.warning).toBeNull();
+  });
+
+  it('every shipped query is a plain SPARQL file with its own PREFIX lines', () => {
+    const files = Object.entries(APP_PRESET_FILES.queries);
+    expect(files.length).toBeGreaterThanOrEqual(7);
+    for (const [, text] of files) expect(text).toMatch(/^PREFIX \w+: <[^>]+>/);
   });
 
   it('style.css: kept rules, what was dropped as a warning', async () => {
@@ -36,20 +36,40 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     expect(set.style.rules).toEqual([{ selector: "node[kind = 'class']", style: { 'background-color': '#123456' } }]);
     expect(set.warning).toMatch(/^style\.css: .*background-image/);
   });
+});
 
-  it('kind shapes in base.jsonld become the profile; a chip adds to that base', async () => {
-    const kind = { '@id': '#Concept', '@type': 'sh:NodeShape', 'sh:name': 'Concept', 'sh:targetClass': { '@id': 'http://www.w3.org/2004/02/skos/core#Concept' } };
-    const set = await loadPresets({ base: file(shape('skos', 'Concepts'), kind), presets: file(shape('hu', 'HU view', 'base.jsonld#skos'), shape('flat', 'Flat')) });
-    expect(set.base.id).toBe('skos');
-    expect(set.profile?.kinds.map((k) => k.name)).toEqual(['Concept']);
-    expect(set.presets.map((p) => [p.id, p.base?.id])).toEqual([
-      ['hu', 'skos'],
-      ['flat', undefined],
+describe('parseViews: views.json, the UI map', () => {
+  it('a view whose queries start with the default view\'s adds to it; others replace it; hidden = behind "+N"', () => {
+    const { base, presets } = parseViews(
+      views([
+        { id: 'skos', title: 'Concepts', default: true, graph: ['a.rq'] },
+        { id: 'hu', title: 'HU view', description: 'D', graph: ['a.rq', 'b.rq'] },
+        { id: 'flat', title: 'Flat', hidden: true, graph: ['b.rq', 'a.rq'] },
+      ]),
+    );
+    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, rules: [Q] });
+    expect(presets.map((p) => [p.id, p.base?.id, p.rules.length, p.shown, p.description])).toEqual([
+      ['hu', 'skos', 1, true, 'D'],
+      ['flat', undefined, 2, false, ''],
     ]);
   });
 
-  it('a base file without a view is an error', async () => {
-    await expect(loadPresets({ base: file() })).rejects.toThrow(/no view/);
+  it('errors name the view and the file', () => {
+    const one = (view: object, queries?: Record<string, string>) => () => parseViews(views([{ id: 'base', title: 'B', default: true, graph: ['a.rq'] }, view], queries));
+    expect(one({ id: 'x', title: 'X', graph: ['missing.rq'] })).toThrow(/view x: no query file queries\/missing\.rq/);
+    expect(one({ id: 'x', title: 'X', graph: ['a.rq'], rules: [] })).toThrow(/view x: unknown key "rules"/);
+    expect(one({ id: 'base', title: 'X', graph: ['a.rq'] })).toThrow(/used twice/);
+    expect(one({ id: 'x', graph: ['a.rq'] })).toThrow(/"title" is missing/);
+    expect(one({ id: 'x', title: 'X', graph: [] })).toThrow(/"graph" must list/);
+    expect(one({ id: 'x', title: 'X', graph: ['toString'] })).toThrow(/no query file queries\/toString/); // not an inherited key
+    expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'CONSTRUCT { ?s ?p ?o } WHERE { SERVICE <http://x> { ?s ?p ?o } }' })).toThrow(/view x: queries\/s\.rq: SERVICE/);
+    expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
+  });
+
+  it('exactly one default view; the file must be a views list', () => {
+    expect(() => parseViews(views([{ id: 'a', title: 'A', graph: ['a.rq'] }]))).toThrow(/exactly one view .* \(found 0\)/);
+    expect(() => parseViews({ ...views([]), views: '{"views": [], "extra": 1}' })).toThrow(/expected \{ "views"/);
+    expect(() => parseViews({ ...views([]), views: '{' })).toThrow(/^views\.json: /);
   });
 });
 

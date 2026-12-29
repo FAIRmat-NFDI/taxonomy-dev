@@ -17,7 +17,7 @@ export { materialize, compactIri } from './rdf/materialize';
 export { materializeTurtle } from './rdf/engine';
 export { runSparql } from './rdf/sparql';
 export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, type GraphTriple } from './rdf/sparqlResult';
-export { parsePresets, type GraphPreset } from './rdf/presets';
+export type { GraphPreset } from './rdf/presets';
 export { EMPTY_STYLE, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
 export { buildOntologyGraph, graphFromTriples, graphRootFor, withoutDeprecated, type EdgeRelation, type GraphEdge, type GraphNode, type GraphNodeKind, type LinkKind, type NodeKind, type OntologyGraph, type ProfiledView } from './rdf/graph';
 export type { Profile, ProfileData } from './rdf/profile';

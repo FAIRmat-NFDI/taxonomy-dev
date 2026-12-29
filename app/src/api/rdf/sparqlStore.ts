@@ -34,7 +34,7 @@ export interface ChainStore<Q> {
 export const chainGraph = (chain: string) => `urn:fairtaxonomy:chain:${encodeURIComponent(chain)}`;
 
 /**
- * One rule of a chain (SHACL-AF: rules run in sh:order and each one's triples are added to the data the next
+ * One query of a chain (a view's queries run in order and each one's triples are added to the data the next
  * one sees). The query runs over the file plus the chain's graph; a CONSTRUCT result is added to that graph.
  */
 export function queryInChain<Q extends { subject: unknown; predicate: unknown; object: unknown }>(

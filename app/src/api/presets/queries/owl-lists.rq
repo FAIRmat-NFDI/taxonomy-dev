@@ -1,0 +1,24 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+CONSTRUCT { ?s ?p ?o }
+WHERE {
+  ?s ?p ?list .
+  ?list rdf:first [] .
+  ?list rdf:rest*/rdf:first ?o .
+  FILTER(isIRI(?s) && isIRI(?o) && ?s != ?o)
+  FILTER(!REGEX(STR(?s), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+  FILTER EXISTS {
+    { ?s a ?kinds FILTER(?kinds NOT IN (owl:Ontology, owl:FunctionalProperty)) }
+    UNION { ?s (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) [] }
+    UNION { ?others (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdf:type|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) ?s FILTER(isIRI(?others)) }
+  }
+  FILTER(!REGEX(STR(?o), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+  FILTER EXISTS {
+    { ?o a ?kindo FILTER(?kindo NOT IN (owl:Ontology, owl:FunctionalProperty)) }
+    UNION { ?o (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) [] }
+    UNION { ?othero (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdf:type|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) ?o FILTER(isIRI(?othero)) }
+  }
+}

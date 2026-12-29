@@ -1,13 +1,11 @@
 import { AppError } from './errors';
-import { parseRdf, type RdfEngine } from './rdf/adaptor';
-import { endRuleChain, parseInWorker, runSparql } from './rdf/sparql';
+import { endRuleChain, runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { parseProfile, profileData, type Profile, type ProfileData } from './rdf/profile';
-import { checkRule, MAX_PRESET_TRIPLES, parsePresets, PRESET_BASE_IRI, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
-import baseFile from './presets/base.jsonld?raw';
-import presetsFile from './presets/presets.jsonld?raw';
+import { profileData, type Profile, type ProfileData } from './rdf/profile';
+import { checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
+import viewsFile from './presets/views.json?raw';
 import styleFile from './presets/style.css?raw';
 
 export interface PresetSet {
@@ -15,7 +13,7 @@ export interface PresetSet {
   base: GraphPreset;
   /** The chips, each with the base it adds to resolved. */
   presets: GraphPreset[];
-  /** What things are (kind shapes in base.jsonld); null = the OWL 2 code decides. */
+  /** What things are; null = the OWL 2 code decides (views.json declares no profile). */
   profile: Profile | null;
   /** The look on top of the default one (style.css). */
   style: GraphStyle;
@@ -23,40 +21,94 @@ export interface PresetSet {
   warning: string | null;
 }
 
-/** The preset files' texts: the app's own, in src/api/presets/ (the ontology repository holds only the ontology). */
+/** The view files' texts: the app's own, in src/api/presets/ (the ontology repository holds only the ontology). */
 export interface PresetFiles {
-  base: string;
-  presets: string;
+  /** views.json: the UI map (which queries draw which view). */
+  views: string;
+  /** queries/*.rq by file name: plain SPARQL 1.1. */
+  queries: Record<string, string>;
   style: string;
 }
 
-export const APP_PRESET_FILES: PresetFiles = { base: baseFile, presets: presetsFile, style: styleFile };
+const queryFiles = import.meta.glob<string>('./presets/queries/*.rq', { query: '?raw', import: 'default', eager: true });
+
+export const APP_PRESET_FILES: PresetFiles = {
+  views: viewsFile,
+  queries: Object.fromEntries(Object.entries(queryFiles).map(([path, text]) => [path.replace(/^.*\//, ''), text])),
+  style: styleFile,
+};
+
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph']);
 
 /**
- * The graph presets: the app's base view (base.jsonld, optionally with a profile), the preset chips
- * (presets.jsonld) and the look (style.css), all in src/api/presets/ and reviewed like the rest of the app.
- * Later the same call can read presets from the backend (database).
+ * The views in views.json, checked: known keys only, unique ids, exactly one default view, every query file
+ * present and allowed (checkRule). A view whose query list starts with all of the default view's queries adds
+ * to it (`base`); its own rules are the rest. Errors name the view and the file.
  */
-export async function loadPresets(engine: RdfEngine = parseInWorker, files: PresetFiles = APP_PRESET_FILES): Promise<PresetSet> {
-  const baseTriples = await parseRdf(files.base, 'jsonld', PRESET_BASE_IRI, engine);
-  const base = parsePresets(baseTriples)[0];
-  if (!base) throw new AppError('PARSE_ERROR', 'base.jsonld has no view (sh:NodeShape with sh:rule).');
-  const presets = parsePresets(await parseRdf(files.presets, 'jsonld', PRESET_BASE_IRI, engine));
-  const { style, warnings } = parseGraphStyle(files.style);
-  return {
-    base,
-    presets: presets.map((p) => ({ ...p, base: p.requires.includes(base.id) ? base : undefined })),
-    profile: parseProfile(baseTriples),
-    style,
-    warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null,
+export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[] } {
+  const fail = (message: string): never => {
+    throw new AppError('PARSE_ERROR', `views.json: ${message}`);
   };
+  let doc: unknown;
+  try {
+    doc = JSON.parse(files.views);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+  const views = (doc as { views?: unknown })?.views;
+  if (!doc || typeof doc !== 'object' || Object.keys(doc).some((k) => k !== 'views') || !Array.isArray(views)) fail('expected { "views": [ … ] }.');
+  const seen = new Set<string>();
+  const parsed = (views as unknown[]).map((v, i) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`view ${i + 1} is not an object.`);
+    const view = v as Record<string, unknown>;
+    const name = typeof view.id === 'string' ? view.id : `${i + 1}`;
+    const unknown = Object.keys(view).filter((k) => !VIEW_KEYS.has(k));
+    if (unknown.length) fail(`view ${name}: unknown key ${unknown.map((k) => `"${k}"`).join(', ')}.`);
+    if (typeof view.id !== 'string' || !/^[A-Za-z][\w-]*$/.test(view.id)) fail(`view ${name}: "id" must be a name (letters, digits, - or _).`);
+    if (seen.has(name)) fail(`view ${name}: the id is used twice.`);
+    seen.add(name);
+    if (typeof view.title !== 'string' || !view.title) fail(`view ${name}: "title" is missing.`);
+    if (view.description !== undefined && typeof view.description !== 'string') fail(`view ${name}: "description" must be text.`);
+    for (const flag of ['default', 'hidden'] as const) if (view[flag] !== undefined && typeof view[flag] !== 'boolean') fail(`view ${name}: "${flag}" must be true or false.`);
+    const graph = view.graph;
+    if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
+    const rules = (graph as string[]).map((file) => {
+      const query = Object.hasOwn(files.queries, file) ? files.queries[file] : undefined;
+      if (query === undefined) return fail(`view ${name}: no query file queries/${file}.`);
+      const problem = checkRule(query);
+      if (problem) fail(`view ${name}: queries/${file}: ${problem}`);
+      return query;
+    });
+    return { preset: { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, rules }, graph: graph as string[], isDefault: view.default === true };
+  });
+  const defaults = parsed.filter((p) => p.isDefault);
+  if (defaults.length !== 1) fail(`exactly one view needs "default": true (found ${defaults.length}).`);
+  const base = defaults[0]!;
+  const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
+  return {
+    base: base.preset,
+    presets: parsed
+      .filter((p) => p !== base)
+      .map((p) => (addsToBase(p.graph) ? { ...p.preset, rules: p.preset.rules.slice(base.graph.length), base: base.preset } : p.preset)),
+  };
+}
+
+/**
+ * The graph views: views.json (the UI map), its queries (queries/*.rq, plain SPARQL) and the look (style.css),
+ * all in src/api/presets/ and reviewed like the rest of the app. Later the same call can read them from the
+ * backend (database).
+ */
+export async function loadPresets(files: PresetFiles = APP_PRESET_FILES): Promise<PresetSet> {
+  const { base, presets } = parseViews(files);
+  const { style, warnings } = parseGraphStyle(files.style);
+  return { base, presets, profile: null, style, warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null };
 }
 
 let chains = 0;
 
 /**
  * Runs preset rules in order over a file version (SPARQL worker), as one chain: each rule also sees the triples
- * of the rules before it (SHACL-AF). Returns each rule's triples. Safety net for the rules: CONSTRUCT only, no
+ * of the rules before it. Returns each rule's triples. Safety net for the rules: CONSTRUCT only, no
  * SERVICE (no network calls), a time limit per rule and a triple cap.
  */
 export async function runPresetRules(rules: string[], text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[][]> {

@@ -1,12 +1,11 @@
-import { blankNode, defaultGraph, literal, namedNode, parse, quad, Store } from 'oxigraph';
+import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
 import { graphFromTriples, withoutDeprecated } from './graph';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
-import { parseRdf, toTriples } from './adaptor';
-import { parsePresets, PRESET_BASE_IRI, type GraphPreset } from './presets';
+import type { GraphPreset } from './presets';
 import { toSparqlResult, type GraphTriple } from './sparqlResult';
 import { endChain, queryInChain, storeQuads } from './sparqlStore';
 
@@ -45,7 +44,7 @@ beforeAll(async () => {
   const parsed = await parseTurtle(FIXTURE);
   model = materialize(parsed);
   store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad })); // as the SPARQL worker does
-  presets = (await loadPresets(async (text, format, base_iri) => toTriples(parse(text, { format, base_iri })))).presets;
+  presets = (await loadPresets()).presets;
 });
 
 /** Rules as the app runs them: one chain (each rule also sees the triples of the rules before it). */
@@ -62,29 +61,6 @@ const runChain = (rules: string[]): GraphTriple[] => {
 const triplesOf = (preset: GraphPreset): GraphTriple[] => runChain(preset.rules);
 const linksOf = (preset: GraphPreset) =>
   graphFromTriples(model, triplesOf(preset)).edges.map((e) => `${e.source.replace(/^.*[#/]/, '')} ${e.label} ${e.target.replace(/^.*[#/]/, '')}`);
-
-const turtle = (text: string) => parseRdf(text, 'turtle', PRESET_BASE_IRI);
-
-describe('parsePresets (SHACL-AF)', () => {
-  it('reads title, description and the CONSTRUCT rules in sh:order', async () => {
-    const [preset, ...rest] = parsePresets(await turtle(`
-      @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix dcterms: <http://purl.org/dc/terms/> .
-      <#p> a sh:NodeShape ; dcterms:title "P" ; dcterms:description "D" ;
-        sh:rule [ a sh:SPARQLRule ; sh:order 2 ; sh:construct "B" ] , [ a sh:SPARQLRule ; sh:order 1 ; sh:construct "A" ] .
-      <#plus> a sh:NodeShape ; dcterms:requires <base.ttl#owl> ; sh:rule [ a sh:SPARQLRule ; sh:construct "D" ] .
-      <#empty> a sh:NodeShape ; dcterms:title "No rules" .
-      <#off> a sh:NodeShape ; sh:deactivated true ; sh:rule [ a sh:SPARQLRule ; sh:construct "C" ] .`));
-    expect(rest.map((p) => [p.id, p.shown, p.requires])).toEqual([
-      ['plus', true, ['owl']],
-      ['off', false, []],
-    ]);
-    expect(preset).toEqual({ id: 'p', title: 'P', description: 'D', shown: true, rules: ['A', 'B'], requires: [] });
-  });
-
-  it('throws on invalid Turtle', async () => {
-    await expect(turtle('<#p> a')).rejects.toThrow();
-  });
-});
 
 describe('default presets', () => {
   it('ship Taxonomy and NOMAD, both in the default view', () => {
@@ -171,7 +147,7 @@ describe('CONSTRUCT result', () => {
 });
 
 
-describe('rule chaining (SHACL-AF)', () => {
+describe('rule chaining', () => {
   it('a later rule sees what an earlier rule produced; the file itself is not changed', () => {
     const before = store.size;
     const triples = runChain([

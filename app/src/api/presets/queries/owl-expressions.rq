@@ -1,0 +1,39 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+CONSTRUCT { ?s ?via ?x . ?x ?p ?o }
+WHERE {
+  ?s ?via ?x .
+  FILTER(isIRI(?s) && isBlank(?x))
+  FILTER NOT EXISTS { ?x rdf:first [] }
+  FILTER NOT EXISTS {
+    ?x owl:onProperty ?property ; ?q ?filler .
+    VALUES ?q { owl:someValuesFrom owl:allValuesFrom owl:hasValue owl:qualifiedCardinality owl:minQualifiedCardinality owl:maxQualifiedCardinality }
+    OPTIONAL { ?x owl:onClass ?onClass }
+    FILTER(isIRI(?property))
+    BIND(IF(isIRI(?filler), ?filler, IF(isLiteral(?filler), ?onClass, ?none)) AS ?target)
+    # ?target is an entity: typed, or linked by a class / property / individual axiom (as the app's model decides)
+    FILTER(isIRI(?target) && !REGEX(STR(?target), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+    FILTER EXISTS {
+      { ?target a ?kind FILTER(?kind NOT IN (owl:Ontology, owl:FunctionalProperty)) }
+      UNION { ?target (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) [] }
+      UNION { ?other (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdf:type|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) ?target FILTER(isIRI(?other)) }
+    }
+  }
+  OPTIONAL {
+    ?x (owl:onProperty|owl:someValuesFrom|owl:allValuesFrom|owl:hasValue|owl:onClass|owl:onDataRange|owl:intersectionOf|owl:unionOf|owl:complementOf|owl:datatypeComplementOf|owl:oneOf|owl:onDatatype|owl:withRestrictions|owl:inverseOf|owl:qualifiedCardinality|owl:minQualifiedCardinality|owl:maxQualifiedCardinality|rdf:first|rdf:rest)* ?n .
+    FILTER(isBlank(?n))
+    { ?n ?p ?o FILTER(?p NOT IN (rdf:type, rdf:first, rdf:rest)) }
+    UNION
+    { ?n ?p ?list . ?list rdf:first [] . ?list rdf:rest*/rdf:first ?o FILTER(?p NOT IN (rdf:first, rdf:rest)) }
+    FILTER(isIRI(?o) && ?o != ?s)
+    FILTER(!REGEX(STR(?o), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+    FILTER EXISTS {
+      { ?o a ?kindO FILTER(?kindO NOT IN (owl:Ontology, owl:FunctionalProperty)) }
+      UNION { ?o (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) [] }
+      UNION { ?otherO (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdf:type|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) ?o FILTER(isIRI(?otherO)) }
+    }
+  }
+}
