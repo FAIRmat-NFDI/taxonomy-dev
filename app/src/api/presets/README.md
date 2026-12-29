@@ -215,7 +215,9 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 - **`hint`** (optional): how to read it, shown above it; **`badge`** (optional): a mark after the title (`experimental`).
 - **`scope`** (optional, `graph` panels): a SELECT `?item` with `$this` over the file: the panel draws only those things
   and the links between them, as given by its draw query (no degree control). The Graphol panel's scope,
-  `base/owl/own-axioms.rq`, is the entry's own axioms; without a scope a graph panel draws the neighbourhood.
+  `base/owl/own-axioms.rq`, is the entry's own axioms; without a scope a graph panel draws the neighbourhood. Items
+  with `?own` true write the axioms: then only their links are drawn (a link's `?from`, else its source), not one
+  another entry writes between the same things (e.g. a filler's super class).
 - **`notes`** (optional, `graph` and `uml` panels): a rows query (`SELECT ?h ?r ?t ?label` with `$this`) shown as
   text under the drawing. The Graphol panel's notes, `base/owl/axiom-notes.rq`, are "Disjoint with" (`owl:disjointWith`
   either way, `owl:AllDisjointClasses`) and "Used in" (the classes and properties whose axioms name the entry inside an

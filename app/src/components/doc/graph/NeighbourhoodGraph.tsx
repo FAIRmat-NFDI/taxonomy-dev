@@ -59,7 +59,9 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
     if (!panel.scope) return neighbourhood(index, rootId, direction, depth);
     if (!scope.data) return null;
     const items = scope.data.flatMap((r) => (r.item ? [r.item] : []));
-    return { ...subgraphOf(index, [rootId, ...items]), maxDepth: 0, truncated: false };
+    // Items marked ?own write the drawn axioms (the entry and its expressions): only their links are drawn.
+    const own = scope.data.flatMap((r) => (r.item && r.own === 'true' ? [r.item] : []));
+    return { ...subgraphOf(index, [rootId, ...items], own.length ? new Set([rootId, ...own]) : undefined), maxDepth: 0, truncated: false };
   }, [index, rootId, direction, depth, panel.scope, scope.data]);
   const elements = useMemo(() => (view ? filterElements(view.elements, legendFilter.filter, [rootId]) : []), [view, legendFilter.filter, rootId]);
   // Not in the default graph: no block. Not in a chosen view's graph: say so, keep the Filters link to switch back.

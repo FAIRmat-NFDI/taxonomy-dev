@@ -90,8 +90,11 @@ export function fullGraph(cy: Core): GraphView {
   return toView(cy.elements());
 }
 
-/** The given nodes (unknown ids are ignored) and the links between them; `missing` = ids not in the graph. */
-export function subgraphOf(cy: Core, ids: Iterable<string>): GraphView & { missing: number } {
+/**
+ * The given nodes (unknown ids are ignored) and the links between them; `missing` = ids not in the graph. With
+ * `authors`: only the links one of them writes (the link's `from`, else its source), e.g. an entry's own axioms.
+ */
+export function subgraphOf(cy: Core, ids: Iterable<string>, authors?: ReadonlySet<string>): GraphView & { missing: number } {
   let nodes = cy.collection();
   let missing = 0;
   for (const id of ids) {
@@ -99,5 +102,7 @@ export function subgraphOf(cy: Core, ids: Iterable<string>): GraphView & { missi
     if (node.nonempty() && node.isNode()) nodes = nodes.union(node);
     else missing++;
   }
-  return { ...toView(nodes.union(nodes.edgesWith(nodes))), missing };
+  const links = nodes.edgesWith(nodes);
+  const kept = authors ? links.filter((e) => authors.has((e.data('from') as string | undefined) ?? e.data('source'))) : links;
+  return { ...toView(nodes.union(kept)), missing };
 }

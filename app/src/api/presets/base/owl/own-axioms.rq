@@ -8,9 +8,11 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 # value lists; a literal value as the Graphol panel names it, urn:graphol:value:…; the "not" of a class it is disjoint
 # with, urn:graphol:not:…). Axioms of other entries that point
 # at it are not its own (they are on their pages).
-SELECT DISTINCT ?item
+# ?own: the entry and its expressions (unnamed), which write the axioms drawn; links other entries write between these
+# things (e.g. a filler's own super class) are left out.
+SELECT DISTINCT ?item ?own
 WHERE {
-  { BIND($this AS ?item) }
+  { BIND($this AS ?item) BIND(true AS ?own) }
   UNION
   {
     $this rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|rdfs:subPropertyOf|owl:inverseOf|rdfs:domain|rdfs:range|rdf:type ?top .
@@ -18,6 +20,7 @@ WHERE {
       |owl:intersectionOf/rdf:rest*/rdf:first|owl:unionOf/rdf:rest*/rdf:first|owl:oneOf/rdf:rest*/rdf:first
       |owl:onDatatype|owl:withRestrictions/rdf:rest*/rdf:first)* ?in .
     BIND(IF(isLiteral(?in), IRI(CONCAT("urn:graphol:value:", ENCODE_FOR_URI(STR(?in)))), ?in) AS ?item)
+    BIND(IF(isBlank(?in), true, ?none) AS ?own)
   }
   UNION
   {

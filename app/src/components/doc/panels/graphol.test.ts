@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { linkSpans, presetsApi } from '@/api';
 import { runView } from '@/api/rdf/runView.testing';
+import { createGraphIndex, subgraphOf } from '../graph/neighbourhood';
 
 const NS = 'http://x.org/#';
 const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -75,6 +76,18 @@ describe('the Graphol panel (owl/graphol.rq: a graph panel with its own draw que
     expect(links.sort()).toEqual([`A Inclusion ${short(not)} up`, `B Input ${short(not)}`]);
     expect(graph.edges.every((e) => e.from === `${NS}A`)).toBe(true);
     expect(run.scope('Graphol style', `${NS}A`).map((r) => r.item)).toContain(not);
+  });
+
+  it('draws only the links the entry\'s own axioms write: not a link between its things that another entry writes', async () => {
+    const text = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      :R a owl:Class . :A a owl:Class ; rdfs:subClassOf :R ; owl:disjointWith :B . :B a owl:Class ; rdfs:subClassOf :R .`;
+    const { run, graph } = await graphol(text);
+    const rows = run.scope('Graphol style', `${NS}A`);
+    const own = new Set(rows.filter((r) => r.own === 'true').map((r) => r.item!));
+    expect([...own].map(short)).toEqual(['A']);
+    const view = subgraphOf(createGraphIndex(graph), rows.map((r) => r.item!), own);
+    const links = view.elements.filter((e) => e.group === 'edges').map((e) => `${short(e.data.source)} ${String(e.data.relation).replace('graphol:', '')} ${short(e.data.target)}`);
+    expect(links.sort()).toEqual(['A Inclusion R', `A Inclusion ${short(`urn:graphol:not:${NS}B`)}`, `B Input ${short(`urn:graphol:not:${NS}B`)}`].sort());
   });
 
   it('a nested restriction: each box has its own inputs only (not the chain\'s flattened copies on the outer node)', async () => {
