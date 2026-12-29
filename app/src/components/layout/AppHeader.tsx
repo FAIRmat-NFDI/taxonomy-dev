@@ -63,7 +63,7 @@ export function AppHeader() {
           )}
           {/* Guideline "Title" role; titles stay on one line (§5.2) */}
           <Typography variant="h1" noWrap sx={{ px: { md: 1 } }}>
-            {handle?.title ?? 'FAIRTaxonomy'}
+            {handle?.title ?? 'FAIRmat Properties Taxonomy'}
           </Typography>
         </Stack>
 

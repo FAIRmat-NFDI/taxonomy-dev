@@ -36,10 +36,10 @@ These render as `<img>` and are not recoloured. Register them in `images/index.t
 
 | File | Used for |
 | --- | --- |
-| `logo.svg` | AppBar logo |
+| `fairmat-logo.png` | AppBar logo (official FAIRmat logo from fairmat-nfdi.eu, transparent margin trimmed) |
 
 The FAIRmat Visual Style Guidelines apply to logos:
 
-- Use only official logo files from authorized sources (§3.3). The current `logo.svg` is a placeholder.
+- Use only official logo files from authorized sources (§3.3). The favicon (`public/favicon.png`) is the logo's mark (§2.1).
 - The logo must be at least 36px tall on screen (§2.3), with clear space around it (§2.4). Both are enforced through `logoRules` in `theme/tokens/layout.ts`.
 - Never recolor, squeeze, rotate, animate or make the logo transparent (§2.8, §3.3).

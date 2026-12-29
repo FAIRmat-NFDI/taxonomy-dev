@@ -22,7 +22,7 @@ export interface RouteHandle {
 }
 
 export const routeHandles = {
-  doc: { title: 'FAIRTaxonomy', switchTo: { label: 'Graph', to: paths.graph }, sidebar: 'hierarchy' },
-  graph: { title: 'FAIRTaxonomy', switchTo: { label: 'Doc', to: paths.doc }, sidebar: 'graph' },
-  vocab: { title: 'FAIRTaxonomy vocabulary', sidebar: 'hierarchy', public: true },
+  doc: { title: 'FAIRmat Properties Taxonomy', switchTo: { label: 'Graph', to: paths.graph }, sidebar: 'hierarchy' },
+  graph: { title: 'FAIRmat Properties Taxonomy', switchTo: { label: 'Doc', to: paths.doc }, sidebar: 'graph' },
+  vocab: { title: 'FAIRmat Properties Taxonomy vocabulary', sidebar: 'hierarchy', public: true },
 } satisfies Record<string, RouteHandle>;

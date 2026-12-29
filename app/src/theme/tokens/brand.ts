@@ -19,7 +19,7 @@ export interface BrandTokens {
   fontFamily: string;
 }
 
-/** NOMAD brand (guideline §3.2). Used by the app shell / AppBar. */
+/** NOMAD brand (guideline §3.2). */
 export const nomadBrand: BrandTokens = {
   name: 'NOMAD',
   primary: {
@@ -39,9 +39,9 @@ export const nomadBrand: BrandTokens = {
 };
 
 /**
- * FAIRmat brand (guideline §3.1): FAIRmat red with Area D as secondary.
+ * FAIRmat brand (guideline §3.1): FAIRmat red with Area D as secondary. Used by the app shell / AppBar.
  * Note: #FF0000 on white has a 4.0:1 contrast ratio — fine for large text and
- * graphics, below WCAG AA for body-size text. Prefer NOMAD for UI chrome.
+ * graphics, below WCAG AA for body-size text.
  */
 export const fairmatBrand: BrandTokens = {
   name: 'FAIRmat',

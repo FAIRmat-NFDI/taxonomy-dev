@@ -38,7 +38,7 @@ export function EntityPanel() {
 
   return (
     <>
-      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : 'FAIRTaxonomy')} />
+      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : 'FAIRmat Properties Taxonomy')} />
       {status === 'loading' && <LinearProgress />}
       <PanelBody>
         <Stack spacing={2}>
