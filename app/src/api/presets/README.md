@@ -5,7 +5,7 @@ to the app and are reviewed like its code; the ontology repository holds only th
 The queries are plain SPARQL 1.1 and the look uses CSS syntax. `views.json` is the UI map: it adds no
 RDF vocabulary, it only says which queries draw which view.
 
-- `queries/*.rq`: SPARQL 1.1 CONSTRUCT queries, each with its own `PREFIX` lines. Open and run them in
+- `queries/*.rq`: SPARQL 1.1 queries (CONSTRUCT for the graph and details, SELECT for the tree and chips), each with its own `PREFIX` lines. Open and run them in
   any SPARQL tool, or paste them into the playground's SPARQL panel.
 - `views.json`: the views (chips). Here:
   - **OWL**, the default view (every OWL 2 construct);
@@ -18,7 +18,8 @@ RDF vocabulary, it only says which queries draw which view.
 ```json
 { "views": [
   { "id": "owl", "title": "OWL", "description": "…", "default": true,
-    "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq"] },
+    "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq"],
+    "tree": "owl-tree.rq", "chips": "owl-chips.rq", "details": "annotations.rq" },
   { "id": "nomad", "title": "NOMAD",
     "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq", "nomad-signal.rq"] },
   { "id": "flat", "title": "Flat", "hidden": true, "graph": ["taxonomy.rq", "labels.rq"] } ],
@@ -39,6 +40,8 @@ RDF vocabulary, it only says which queries draw which view.
   - A view whose list starts with all of the default view's queries adds to the default view; the legend
     then starts with the default kinds plus what it adds.
   - Any other view replaces the default view.
+- **`tree`**, **`chips`**, **`details`**: one query file each for the side panels (see below). A view without
+  its own uses the default view's.
 
 Unknown keys, a missing file or a refused query are errors, and they name the view and the file.
 
@@ -71,6 +74,22 @@ gives each entity its OWL 2 type: declared, or implied by its axioms. A test kee
 the playground's OWL 2 graph (`../rdf/presetBase.test.ts`). If the view files or the default view's queries
 fail, that graph is shown instead.
 
+## The side panels
+
+Each panel is one query, and its result variables are the contract:
+
+| Panel | Query | Result |
+|---|---|---|
+| `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). |
+| `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
+| Overview rows (`details`) | `CONSTRUCT { $this ?p ?o }` | One row per predicate, in output order (`ORDER BY`); `$this` is the selected IRI. A predicate's `rdfs:label` in the output names its row. |
+
+- `?label` is optional: without it, the name is the item's name in the view's graph.
+- The tree and chips queries run after the graph queries, in the same chain, so they also see what the view
+  drew (e.g. the types from `owl-kinds.rq`). The details query runs over the file alone.
+- In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
+- The tree's Metadata group and the Axioms and Expressions groups come from the OWL axiom widget, not from a query.
+
 ## Look: `style.css`
 
 A style sheet in CSS syntax with [Cytoscape.js style properties](https://js.cytoscape.org/#style):
@@ -90,7 +109,7 @@ edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSigna
 
 ## Limits
 
-- Queries must be CONSTRUCT queries.
+- Graph and details queries must be CONSTRUCT queries; tree and chips queries must be SELECT queries.
 - They may not use `SERVICE`, also not in comments or strings.
 - Each query may run for at most 20 s.
 - A view may return at most 100,000 triples.

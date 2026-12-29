@@ -48,4 +48,14 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Tests may also run a view as the SPARQL worker does (api/rdf/runView.testing.ts).
+    files: ['src/components/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['n3', '@/api/*', '!@/api/rdf', '@/api/rdf/*', '!@/api/rdf/runView.testing'], message: 'Import from @/api (its public index) — never call libraries or api internals directly.' }] },
+      ],
+    },
+  },
 );

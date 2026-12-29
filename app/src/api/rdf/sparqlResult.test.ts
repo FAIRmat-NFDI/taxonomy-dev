@@ -31,6 +31,19 @@ describe('SPARQL (Oxigraph) → graph result', () => {
     expect(r.rows).toBe(r.iris.length);
   });
 
+  it('SELECT: each row\'s values, unbound variables left out (the widgets read them)', () => {
+    const r = run('SELECT ?c ?label WHERE { ?c rdfs:subClassOf :MaterialEntity OPTIONAL { ?c rdfs:label ?label FILTER(false) } } ORDER BY ?c');
+    if (r.kind !== 'select') throw new Error(r.kind);
+    expect(r.table).toHaveLength(r.rows);
+    expect(r.table).toContainEqual({ c: `${NS}Layer` });
+  });
+
+  it('CONSTRUCT: a literal keeps its language tag', () => {
+    const r = run('CONSTRUCT { ?s rdfs:label ?l } WHERE { ?s rdfs:label ?l FILTER(lang(?l) != "") } LIMIT 1');
+    if (r.kind !== 'construct') throw new Error(r.kind);
+    expect(r.triples[0]).toMatchObject({ literal: true, language: expect.stringMatching(/^[a-z]/) });
+  });
+
   it('CONSTRUCT: subjects and objects of the quads', () => {
     const r = run('CONSTRUCT { ?c rdfs:subClassOf ?p } WHERE { ?c rdfs:subClassOf ?p . FILTER(isIRI(?p)) } LIMIT 5');
     expect(r.kind).toBe('construct');

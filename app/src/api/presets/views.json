@@ -6,7 +6,10 @@
       "description": "Every OWL 2 construct of the ontology.",
       "default": true,
       "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq", "owl-kinds.rq", "labels.rq"],
-      "show": ["owl:Class"]
+      "show": ["owl:Class"],
+      "tree": "owl-tree.rq",
+      "chips": "owl-chips.rq",
+      "details": "annotations.rq"
     },
     {
       "id": "taxonomy",

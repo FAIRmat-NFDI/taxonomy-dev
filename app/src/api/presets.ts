@@ -1,9 +1,9 @@
 import { AppError } from './errors';
 import { endRuleChain, runSparql } from './rdf/sparql';
-import type { GraphTriple } from './rdf/sparqlResult';
+import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
+import { bindThis, checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
 import viewsFile from './presets/views.json?raw';
 import styleFile from './presets/style.css?raw';
 
@@ -39,14 +39,17 @@ export const APP_PRESET_FILES: PresetFiles = {
   style: styleFile,
 };
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details']);
+/** Widget query files and the query form each must have. */
+const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT' } as const;
 const TOP_KEYS = new Set(['views', 'names', 'hierarchy']);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /**
  * The views in views.json, checked: known keys only, unique ids, exactly one default view, every query file
  * present and allowed (checkRule). A view whose query list starts with all of the default view's queries adds
- * to it (`base`); its own rules are the rest. Errors name the view and the file.
+ * to it (`base`); its own rules are the rest. A view without its own widget query (tree, chips, details) uses the
+ * default view's. Errors name the view and the file.
  */
 export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string>; hierarchy: string[] } {
   const fail = (message: string): never => {
@@ -80,18 +83,27 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
     if (view.show !== undefined && !isTextList(view.show)) fail(`view ${name}: "show" must list node kinds (CURIEs).`);
     const graph = view.graph;
     if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
-    const rules = (graph as string[]).map((file) => {
+    const read = (file: string, form: 'CONSTRUCT' | 'SELECT' = 'CONSTRUCT') => {
       const query = Object.hasOwn(files.queries, file) ? files.queries[file] : undefined;
       if (query === undefined) return fail(`view ${name}: no query file queries/${file}.`);
-      const problem = checkRule(query);
+      const problem = checkRule(query, form);
       if (problem) fail(`view ${name}: queries/${file}: ${problem}`);
       return query;
-    });
-    return { preset: { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules }, graph: graph as string[], isDefault: view.default === true };
+    };
+    const rules = (graph as string[]).map((file) => read(file));
+    const widgets: Pick<GraphPreset, keyof typeof WIDGETS> = {};
+    for (const [key, form] of Object.entries(WIDGETS) as Array<[keyof typeof WIDGETS, 'CONSTRUCT' | 'SELECT']>) {
+      if (view[key] === undefined) continue;
+      if (typeof view[key] !== 'string') fail(`view ${name}: "${key}" must name one query file.`);
+      widgets[key] = read(view[key] as string, form);
+    }
+    const preset = { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules, ...widgets };
+    return { preset, graph: graph as string[], isDefault: view.default === true };
   });
   const defaults = parsed.filter((p) => p.isDefault);
   if (defaults.length !== 1) fail(`exactly one view needs "default": true (found ${defaults.length}).`);
   const base = defaults[0]!;
+  for (const p of parsed) for (const key of Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>) p.preset[key] ??= base.preset[key];
   const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
   return {
     names: names as Record<string, string>,
@@ -118,11 +130,19 @@ let chains = 0;
 
 /**
  * Runs preset rules in order over a file version (SPARQL worker), as one chain: each rule also sees the triples
- * of the rules before it. Returns each rule's triples. Safety net for the rules: CONSTRUCT only, no
- * SERVICE (no network calls), a time limit per rule and a triple cap.
+ * of the rules before it. Returns each rule's triples, then the rows of each `selects` query, run at the end of
+ * the same chain (so a widget lists what the view drew). Safety net: CONSTRUCT rules and SELECT widgets only, no
+ * SERVICE (no network calls), a time limit per query and a triple cap.
  */
-export async function runPresetRules(rules: string[], text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[][]> {
+export async function runPresetRules(
+  rules: string[],
+  text: string,
+  version: string,
+  prefixes: Record<string, string>,
+  selects: string[] = [],
+): Promise<{ perRule: GraphTriple[][]; tables: SelectRow[][] }> {
   const perRule: GraphTriple[][] = [];
+  const tables: SelectRow[][] = [];
   let total = 0;
   const chain = `run-${chains++}`;
   try {
@@ -135,8 +155,24 @@ export async function runPresetRules(rules: string[], text: string, version: str
       total += result.triples.length;
       if (total > MAX_PRESET_TRIPLES) throw new AppError('PARSE_ERROR', `More than ${MAX_PRESET_TRIPLES.toLocaleString('en')} triples: too many to draw.`);
     }
+    for (const [i, query] of selects.entries()) {
+      const problem = checkRule(query, 'SELECT');
+      if (problem) throw new AppError('PARSE_ERROR', `List query ${i + 1}: ${problem}`);
+      const result = await runSparql(text, version, withPrefixes(query, prefixes), RULE_TIMEOUT_MS, chain);
+      if (result.kind !== 'select') throw new AppError('PARSE_ERROR', `List query ${i + 1}: only SELECT queries can fill a list.`);
+      tables.push(result.table);
+    }
   } finally {
     endRuleChain(chain);
   }
-  return perRule;
+  return { perRule, tables };
+}
+
+/** A view's details query for one thing ($this = its IRI), over the file: the triples about it, and the names of their predicates. */
+export async function runDetails(query: string, iri: string, text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[]> {
+  const problem = checkRule(query);
+  if (problem) throw new AppError('PARSE_ERROR', `Details query: ${problem}`);
+  const result = await runSparql(text, version, withPrefixes(bindThis(query, iri), prefixes), RULE_TIMEOUT_MS);
+  if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', 'Details query: only CONSTRUCT queries are allowed.');
+  return result.triples;
 }

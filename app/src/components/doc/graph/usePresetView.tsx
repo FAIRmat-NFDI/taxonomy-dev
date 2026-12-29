@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert } from '@mui/material';
 import { EMPTY_STYLE, withoutDeprecated, type GraphPreset, type GraphStyle, type OntologyGraph, type OntologyModel } from '@/api';
-import { usePresetGraph, usePresets, useSelectedView } from '@/hooks/usePresets';
+import { usePresetGraph, usePresets, useSelectedView, useViewLook } from '@/hooks/usePresets';
 import type { GraphFilterControls } from './graphFilter';
 import { PresetChips } from './PresetChips';
 import { legendStartKinds } from './presetRow';
@@ -49,7 +49,7 @@ const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 export function usePresetView({ model, text, version, base: owlGraph, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
-  const look = useMemo(() => ({ names: loaded.data?.names, hierarchy: loaded.data?.hierarchy }), [loaded.data]);
+  const look = useViewLook(loaded.data);
   // The default view: drawn from its queries (views.json). The OWL graph (code) only when they can't be used.
   const ownBase = loaded.data?.base ?? null;
   const baseQuery = usePresetGraph(ownBase, model, text, version, look);

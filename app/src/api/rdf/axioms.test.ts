@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
-import { annotationsOf } from './annotations';
 import { axiomsFor, renderAxiom, type NodeAxiom } from './axioms';
 import { materialize } from './materialize';
 import { parseTurtle } from './parser';
@@ -52,14 +51,5 @@ describe('axiomsFor + renderAxiom', () => {
   it('links named entities in the tokens', () => {
     const [first] = axiomsFor(model, `${NS}SingleCrystal`);
     expect(renderAxiom(model, first!, 'manchester')).toContainEqual({ text: 'crystalline sample', iri: `${NS}CrystallineSample` });
-  });
-});
-
-describe('annotationsOf', () => {
-  it('collects labels, definitions and other annotations, labels first', () => {
-    const groups = annotationsOf(model, `${NS}Sample`);
-    expect(groups[0]!.label).toBe('rdfs:label');
-    expect(groups.map((g) => g.label)).toEqual(expect.arrayContaining(['skos:altLabel', 'skos:definition', 'rdfs:comment']));
-    expect(groups.some((g) => g.predicate.endsWith('subClassOf'))).toBe(false);
   });
 });

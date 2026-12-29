@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APP_PRESET_FILES, loadPresets as load, parseViews, type PresetFiles } from './presets';
-import { checkRule } from './rdf/presets';
+import { bindThis, checkRule } from './rdf/presets';
 
 const Q = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }';
 const loadPresets = (files: Partial<PresetFiles> = {}) => load({ ...APP_PRESET_FILES, ...files });
@@ -68,6 +68,27 @@ describe('parseViews: views.json, the UI map', () => {
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
   });
 
+  it('widget queries ("tree", "chips": SELECT; "details": CONSTRUCT): a view without its own uses the default view\'s', () => {
+    const S = 'SELECT ?item ?group WHERE { ?item a ?group }';
+    const queries = { 'a.rq': Q, 't.rq': S, 'c.rq': S, 'd.rq': 'CONSTRUCT { $this ?p ?o } WHERE { $this ?p ?o }', 'own.rq': S };
+    const { base, presets } = parseViews(
+      views(
+        [
+          { id: 'a', title: 'A', default: true, graph: ['a.rq'], tree: 't.rq', chips: 'c.rq', details: 'd.rq' },
+          { id: 'b', title: 'B', graph: ['a.rq'], chips: 'own.rq' },
+        ],
+        queries,
+      ),
+    );
+    expect([base.tree, base.chips, base.details]).toEqual([S, S, queries['d.rq']]);
+    expect([presets[0]!.tree, presets[0]!.chips, presets[0]!.details]).toEqual([S, S, queries['d.rq']]);
+    const one = (view: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], ...view }], queries));
+    expect(one({ tree: 'a.rq' })).toThrow(/view a: queries\/a\.rq: only SELECT/);
+    expect(one({ details: 't.rq' })).toThrow(/view a: queries\/t\.rq: only CONSTRUCT/);
+    expect(one({ chips: ['c.rq'] })).toThrow(/"chips" must name one query file/);
+    expect(one({ tree: 'none.rq' })).toThrow(/no query file queries\/none\.rq/);
+  });
+
   it('"show" (kinds the legend starts with) and "hierarchy" (links that point up)', () => {
     const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'], show: ['skos:Concept'] }];
     const parsed = parseViews({ ...views(list), views: JSON.stringify({ views: list, hierarchy: ['skos:broader'] }) });
@@ -91,6 +112,11 @@ describe('parseViews: views.json, the UI map', () => {
 });
 
 describe('checkRule: limits for every rule', () => {
+  it('binds $this only to an IRI (no query injection)', () => {
+    expect(bindThis('CONSTRUCT { $this ?p ?o } WHERE { ?this ?p ?o }', 'https://x.org/a')).toBe('CONSTRUCT { <https://x.org/a> ?p ?o } WHERE { <https://x.org/a> ?p ?o }');
+    expect(() => bindThis('ASK { $this ?p ?o }', 'https://x.org/a> } . ?s ?p ?o . { <x')).toThrow(/Not an IRI/);
+    expect(() => bindThis('ASK { $this ?p ?o }', '_:b0')).toThrow(/Not an IRI/);
+  });
   it('CONSTRUCT runs', () => {
     expect(checkRule('PREFIX x: <http://x/#a> CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }')).toBeNull();
   });
@@ -100,5 +126,8 @@ describe('checkRule: limits for every rule', () => {
   });
   it('other query kinds are refused', () => {
     expect(checkRule('SELECT * WHERE { ?s ?p ?o }')).toMatch(/only CONSTRUCT/);
+    expect(checkRule('# CONSTRUCT\nSELECT * WHERE { ?s ?p ?o }', 'SELECT')).toBeNull();
+    expect(checkRule('CONSTRUCT { ?s ?p ?o } WHERE { { SELECT ?s WHERE { ?s ?p ?o } } }', 'SELECT')).toMatch(/only SELECT/);
+    expect(checkRule('SELECT * WHERE { SERVICE <http://x> { ?s ?p ?o } }', 'SELECT')).toMatch(/SERVICE/);
   });
 });

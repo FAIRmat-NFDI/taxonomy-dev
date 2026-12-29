@@ -1,0 +1,19 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+# Overview rows of the selected thing ($this): its annotations (labels, definitions, provenance, …), not its
+# logical OWL / RDFS statements or property values; each property with its own rdfs:label. Labels and definitions first.
+CONSTRUCT { $this ?p ?o . ?p rdfs:label ?name }
+WHERE {
+  $this ?p ?o .
+  FILTER(?p NOT IN (rdf:type, rdfs:subClassOf, rdfs:subPropertyOf, rdfs:domain, rdfs:range, owl:equivalentClass, owl:equivalentProperty,
+    owl:disjointWith, owl:disjointUnionOf, owl:propertyDisjointWith, owl:inverseOf, owl:propertyChainAxiom, owl:hasKey, owl:sameAs, owl:differentFrom))
+  FILTER NOT EXISTS { ?p a owl:ObjectProperty }
+  FILTER NOT EXISTS { ?p a owl:DatatypeProperty }
+  OPTIONAL { ?p rdfs:label ?name }
+  OPTIONAL { VALUES (?p ?rank) { (rdfs:label 1) (skos:prefLabel 2) (skos:definition 3) (rdfs:comment 4) (dcterms:description 5) (dcterms:title 6) } }
+}
+ORDER BY COALESCE(?rank, 99)

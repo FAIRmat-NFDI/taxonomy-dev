@@ -8,7 +8,8 @@ import type { Notation } from '@/api';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
-import { entityGroups, filterGroups, groupSize } from './entityGroups';
+import { chipCount, chipGroups, filterChipGroups } from './entityGroups';
+import { useViewRows } from '@/hooks/usePresets';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /* /graph panes. Each pane = PanelHeader (stays) + PanelBody (scrolls), exactly like /doc. */
@@ -28,19 +29,20 @@ function ChipsSkeleton() {
 }
 
 /**
- * Column 1 (div_1): classes and properties (object / data) of the loaded ontology as chips,
+ * Column 1 (div_1): the selected view's chips query as chip groups (e.g. classes, object / data properties),
  * with one search that filters all groups. In the nav drawer on small screens.
  */
 export function GraphSidebarPanel() {
-  const { status, model, source, access, error } = useOntology();
+  const { status, model, source, text, access, error } = useOntology();
   // One selected entity at a time, in the URL like /doc (?node=…); shared with the issues block.
   const [selected, select] = useSelectedNode();
   const toggle = (id: string) => select(id === selected ? null : id);
   const [showDeprecated] = useShowDeprecated();
-  const groups = useMemo(() => (model ? entityGroups(model, !showDeprecated) : null), [model, showDeprecated]);
+  const view = useViewRows(model, text, `${source?.branch}@${source?.commit ?? ''}`);
+  const groups = useMemo(() => (model && view.data ? chipGroups(model, view.data.chips ?? [], view.data.graph, !showDeprecated) : null), [model, view.data, showDeprecated]);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const filtered = useMemo(() => (groups ? filterGroups(groups, deferredQuery) : null), [groups, deferredQuery]);
+  const filtered = useMemo(() => (groups ? filterChipGroups(groups, deferredQuery) : null), [groups, deferredQuery]);
   const searching = !!deferredQuery.trim();
 
   return (
@@ -54,7 +56,7 @@ export function GraphSidebarPanel() {
         searchLabel="Search entities"
       />
       <PanelBody>
-        {(status === 'idle' || status === 'loading') && (
+        {(status === 'idle' || status === 'loading' || (status === 'ready' && view.pending)) && (
           <Stack spacing={3}>
             <ChipsSkeleton />
             <ChipsSkeleton />
@@ -66,22 +68,18 @@ export function GraphSidebarPanel() {
           </Alert>
         )}
         {status === 'error' && <Alert severity="error">{error?.message}</Alert>}
+        {status === 'ready' && view.error && <Alert severity="error">The view’s chips query failed: {view.error.message}</Alert>}
         {status === 'ready' && filtered && (
           // Keyed by the query: a new search starts again at 15 chips per group.
           <Stack key={deferredQuery} spacing={3}>
             {searching && (
               <Typography variant="caption" color="text.secondary" role="status">
-                {groupSize(filtered) === 0 ? 'No matches' : `${groupSize(filtered)} match${groupSize(filtered) === 1 ? '' : 'es'}`}
+                {chipCount(filtered) === 0 ? 'No matches' : `${chipCount(filtered)} match${chipCount(filtered) === 1 ? '' : 'es'}`}
               </Typography>
             )}
-            <ChipGroup title="Classes" items={filtered.classes} selected={selected} onToggle={toggle} />
-            <Stack spacing={2}>
-              <Typography variant="subtitle1" component="h3">
-                Properties ({filtered.objectProperties.length + filtered.dataProperties.length})
-              </Typography>
-              <ChipGroup title="Object properties" level="subheader" items={filtered.objectProperties} selected={selected} onToggle={toggle} />
-              <ChipGroup title="Data properties" level="subheader" items={filtered.dataProperties} selected={selected} onToggle={toggle} />
-            </Stack>
+            {filtered.map((g) => (
+              <ChipGroup key={g.title} title={g.title} items={g.items} selected={selected} onToggle={toggle} />
+            ))}
           </Stack>
         )}
       </PanelBody>
