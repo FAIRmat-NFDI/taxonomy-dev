@@ -1,9 +1,9 @@
 import { Chip, Link } from '@mui/material';
-import { compactIri, type NodeValue, type OntologyModel } from '@/api';
+import type { NodeValue, OntologyModel } from '@/api';
 import { useNodeFacts } from '@/hooks/usePresets';
 import { NodeLink } from './NodeLink';
 
-/** A value: a literal (with language), a link to a node of the file (by its name in the view), or an external IRI. */
+/** A value: a literal (with language), a link to a node of the file (by its name in the view), or an external IRI (as it is). */
 export function ValueView({ model, value }: { model: OntologyModel; value: NodeValue }) {
   const { facts } = useNodeFacts();
   switch (value.type) {
@@ -19,10 +19,10 @@ export function ValueView({ model, value }: { model: OntologyModel; value: NodeV
       if (node && !node.external) return <NodeLink id={value.iri}>{node.label}</NodeLink>;
       return /^https?:/.test(value.iri) ? (
         <Link href={value.iri} target="_blank" rel="noreferrer">
-          {compactIri(value.iri, model.prefixes)}
+          {value.iri}
         </Link>
       ) : (
-        <>{compactIri(value.iri, model.prefixes)}</>
+        <>{value.iri}</>
       );
     }
     case 'expression':

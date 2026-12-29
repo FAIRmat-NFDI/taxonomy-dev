@@ -14,7 +14,7 @@ src/
 │   ├── github/               client.ts (routes calls by session mode) · repository.ts · issues.ts
 │   ├── access.ts             who may read a branch, and how (anonymous / authenticated / login required)
 │   ├── ontology.ts           probe branch → read TTL → parse
-│   └── rdf/                  parser.ts (lines) · document.ts (the file as RDF) · engine.ts + worker · vocab.ts (RDF terms)
+│   └── rdf/                  parser.ts (lines) · document.ts (the file as RDF) · graph.ts (h r t rows → nodes and links) · engine.ts + worker
 ├── store/        CONTROLLER  Redux: auth, source (branch), ontology (access + node model)
 ├── hooks/        CONTROLLER  useAuth, useLoginOptions, useOntology (loader, selection in ?node=)
 ├── components/   VIEW        layout/ · auth/ (sign-in dialog) · doc/ (panes, overview tree) · common/
@@ -57,9 +57,9 @@ branch or the signed-in user changes:
 3. **Read** anonymously from `raw.githubusercontent.com/{owner}/{repo}/{commit}/{path}` (pinned to the commit, no API
    rate limit), otherwise through the usual GitHub path for the session.
 4. **Parse** in a Web Worker: N3.js parses with source positions; `document.ts` keeps the file as plain RDF (every
-   node, IRI or blank, with its triples, their lines, its statement blocks and who points at it) plus the prefixes.
-   No vocabulary is read here: kinds, names, the tree's groups (Axioms, Expressions, …) and the counts come from the
-   view's SPARQL. The model is plain JSON and lives in Redux (`state.ontology.model`).
+   node, IRI or blank, with its triples, their lines, its statement blocks and who points at it).
+   No vocabulary is read here: nodes, links, kinds, names, the tree's groups and the counts are rows of the view's
+   SPARQL (h r t, see `src/api/presets/README.md`). The model is plain JSON and lives in Redux (`state.ontology.model`).
 
 The selected node is in the URL (`/doc?node=<IRI or blank-node id>`), so links and the back button work, and the
 Overview tree in the mobile drawer and the desktop column stay in sync without shared state.

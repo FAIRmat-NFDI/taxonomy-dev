@@ -12,7 +12,7 @@ const colorOf = (kind: string) => `color of ${kind}`;
 beforeAll(async () => {
   const run = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
   model = run.model;
-  view = { rows: run.tree, graph: run.graph, labels: run.labels, colorOf, ontology: run.ontology };
+  view = { rows: run.tree, graph: run.graph, labels: run.labels, colorOf };
 });
 
 const flatten = (items: OverviewItem[]): OverviewItem[] => items.flatMap((i) => [i, ...flatten(i.children ?? [])]);
@@ -20,10 +20,10 @@ const leaves = (item: OverviewItem | undefined) => flatten(item?.children ?? [])
 const roots = (item: OverviewItem | undefined) => (item?.children ?? []).map((i) => i.target);
 
 describe('buildOverview from the default tree query (owl/tree.rq)', () => {
-  it('groups like the design: Metadata, class roots, one group per kind, imports, axioms and expressions', () => {
+  it('groups like the design: Metadata, class roots, one group per kind, axioms and expressions', () => {
     const { items } = buildOverview(model, view);
     expect(items[0]!.label).toBe('Metadata');
-    expect(items.map((i) => i.label).slice(-8)).toEqual(['Individuals', 'Object properties', 'Data properties', 'Annotation properties', 'Datatypes', 'Imports', 'Axioms', 'Expressions']);
+    expect(items.map((i) => i.label).slice(-7)).toEqual(['Individuals', 'Object properties', 'Data properties', 'Annotation properties', 'Datatypes', 'Axioms', 'Expressions']);
     expect(items.some((i) => i.target === `${NS}Orphan`)).toBe(true); // root class at top level
   });
 
@@ -49,10 +49,12 @@ describe('buildOverview from the default tree query (owl/tree.rq)', () => {
     expect(flatten(items).some((i) => i.label === 'has component some layer')).toBe(true);
   });
 
-  it('Metadata: the ontology (its query) and the namespaces', () => {
+  it('Metadata: tree rows (owl/tree.rq): the ontology, then its imports', () => {
     const metadata = buildOverview(model, view).items[0]!.children!;
-    expect(metadata[0]).toMatchObject({ kind: 'ontology', label: 'Taxonomy Playground showcase', target: 'https://example.org/fairmat/playground' });
-    expect(metadata[1]!.label).toBe('Namespaces');
+    expect(metadata[0]).toMatchObject({ kind: 'thing', label: 'Taxonomy Playground showcase', target: 'https://example.org/fairmat/playground' });
+    expect(metadata[1]).toMatchObject({ kind: 'group', label: 'Imports' });
+    expect(roots(metadata[1])).toEqual(['http://purl.obolibrary.org/obo/bfo.owl']);
+    expect(metadata.filter((i) => i.target === 'https://example.org/fairmat/playground')).toHaveLength(1); // one row, though it has two titles (en, de)
   });
 
   it('colours each thing by its kind in the view graph', () => {
@@ -80,9 +82,9 @@ describe('buildOverview from the default tree query (owl/tree.rq)', () => {
     expect(hit.ancestors.length).toBeGreaterThan(3);
   });
 
-  it('without rows (query still running or failed): Metadata only', () => {
+  it('without rows (query still running or failed): nothing (the core adds no groups of its own)', () => {
     const { items } = buildOverview(model, null);
-    expect(items.map((i) => i.label)).toEqual(['Metadata']);
+    expect(items).toEqual([]);
   });
 
   it('a generic query: ?group and ?parent are all it takes; ?label names the item', () => {

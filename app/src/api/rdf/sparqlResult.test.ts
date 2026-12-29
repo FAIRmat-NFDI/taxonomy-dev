@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { queryErrorMessage, toSparqlResult, withPrefixes } from './sparqlResult';
+import { toSparqlResult } from './sparqlResult';
 
 const NS = 'https://example.org/fairmat/playground#';
 const prefixes = { owl: 'http://www.w3.org/2002/07/owl#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', '': NS };
@@ -12,8 +12,10 @@ beforeAll(() => {
   store.load(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'), { format: 'text/turtle', lenient: true });
 });
 
+// The test's own PREFIX lines (the app adds none: every query declares what it uses).
+const head = Object.entries(prefixes).map(([p, iri]) => `PREFIX ${p}: <${iri}>`).join(' ');
 const run = (q: string) => {
-  const query = withPrefixes(q, prefixes);
+  const query = `${head}\n${q}`;
   return toSparqlResult(store.query(query), query);
 };
 
@@ -54,14 +56,12 @@ describe('SPARQL (Oxigraph) → graph result', () => {
     expect(run(`ASK { :Sample a owl:Class }`)).toEqual({ kind: 'ask', value: true });
   });
 
-  it('query declarations override the prepended prefixes; syntax errors throw', () => {
-    expect(run('PREFIX : <http://other.org/> ASK { :Sample a owl:Class }')).toEqual({ kind: 'ask', value: false });
-    let message = '';
-    try {
-      run('ASK {}\nSELEC ?x');
-    } catch (e) {
-      message = queryErrorMessage((e as Error).message, true);
-    }
-    expect(message).toMatch(/at 2:\d+/);
+  it('SELECT rows keep which values are literals (and their language)', () => {
+    const r = toSparqlResult(store.query('SELECT ?s ?l WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#label> ?l } LIMIT 3'));
+    expect(r.kind === 'select' && r.literals.length === 3 && r.literals.every((l) => 'l' in l && !('s' in l))).toBe(true);
+  });
+
+  it('syntax errors throw', () => {
+    expect(() => run('ASK {}\nSELEC ?x')).toThrow();
   });
 });

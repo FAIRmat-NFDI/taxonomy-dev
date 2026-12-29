@@ -2,7 +2,7 @@ import { CircularProgress, IconButton, InputBase, Paper, Tooltip, Typography } f
 import { CloseIcon, RunIcon } from '@/assets';
 import { monoFontFamily } from '@/theme';
 
-export const SAMPLE_QUERY = 'SELECT ?c WHERE { ?c a owl:Class }';
+export const SAMPLE_QUERY = 'SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 20';
 
 interface SparqlBarProps {
   /** The query text (controlled, so the same query shows in the pane and in full screen). */
@@ -19,7 +19,7 @@ interface SparqlBarProps {
 
 /**
  * Compact SPARQL line under the graph: `SPARQL` prompt, the query (grows to a few lines), clear and run.
- * ⌘/Ctrl + Enter runs; the ontology's prefixes are available without declaring them.
+ * ⌘/Ctrl + Enter runs; plain SPARQL 1.1 (declare the prefixes a query uses).
  */
 export function SparqlBar({ query, onQueryChange, onRun, onClear, running, active, disabled = false }: SparqlBarProps) {
   const run = () => {
@@ -61,7 +61,7 @@ export function SparqlBar({ query, onQueryChange, onRun, onClear, running, activ
           </IconButton>
         </Tooltip>
       )}
-      <Tooltip title="Run (⌘/Ctrl + Enter) · SELECT, CONSTRUCT, DESCRIBE or ASK · the ontology's prefixes are predefined">
+      <Tooltip title="Run (⌘/Ctrl + Enter) · SELECT, CONSTRUCT, DESCRIBE or ASK">
         <span>
           <IconButton aria-label="Run SPARQL" color="primary" onClick={run} disabled={disabled || running || !query.trim()}>
             {running ? <CircularProgress size={20} /> : <RunIcon />}

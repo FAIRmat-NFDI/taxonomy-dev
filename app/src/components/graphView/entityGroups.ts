@@ -1,10 +1,9 @@
-import { compactIri, type OntologyGraph, type OntologyModel, type SelectRow } from '@/api';
+import type { OntologyGraph, SelectRow } from '@/api';
 
 export interface EntityChip {
   /** Entity IRI. */
   id: string;
   label: string;
-  curie: string;
 }
 
 /** A titled group of chips (one per ?group of the chips query). */
@@ -20,14 +19,14 @@ const byLabel = (a: EntityChip, b: EntityChip) => a.label.localeCompare(b.label,
  * come from ?label, else the view's graph. Things the file only references (external) are left out, and deprecated
  * ones when `hideDeprecated`.
  */
-export function chipGroups(model: OntologyModel, rows: SelectRow[], graph: OntologyGraph, hideDeprecated = false): ChipGroupData[] {
+export function chipGroups(rows: SelectRow[], graph: OntologyGraph, hideDeprecated = false): ChipGroupData[] {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const groups = new Map<string, Map<string, EntityChip>>();
   for (const { item, group = '', label } of rows) {
     if (!item || nodes.get(item)?.external || (hideDeprecated && nodes.get(item)?.deprecated)) continue;
     const chips = groups.get(group) ?? new Map<string, EntityChip>();
     groups.set(group, chips);
-    if (!chips.has(item)) chips.set(item, { id: item, label: label ?? nodes.get(item)?.label ?? compactIri(item, model.prefixes), curie: compactIri(item, model.prefixes) });
+    if (!chips.has(item)) chips.set(item, { id: item, label: label ?? nodes.get(item)?.label ?? item });
   }
   return [...groups].map(([title, chips]) => ({ title, items: [...chips.values()].sort(byLabel) }));
 }
@@ -36,7 +35,7 @@ export function chipGroups(model: OntologyModel, rows: SelectRow[], graph: Ontol
 export function filterChipGroups(groups: ChipGroupData[], query: string): ChipGroupData[] {
   const q = query.trim().toLowerCase();
   if (!q) return groups;
-  const hit = (c: EntityChip) => c.label.toLowerCase().includes(q) || c.curie.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
+  const hit = (c: EntityChip) => c.label.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
   return groups.map((g) => ({ ...g, items: g.items.filter(hit) }));
 }
 

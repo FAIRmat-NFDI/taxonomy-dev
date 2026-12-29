@@ -3,11 +3,12 @@ import { APP_PRESET_FILES, loadPresets as load, parseViews, type PresetFiles } f
 import { bindThis, checkRule } from './rdf/presets';
 
 const Q = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }';
+const D = 'SELECT ?h ?r ?t WHERE { ?h ?r ?t }';
 const loadPresets = (files: Partial<PresetFiles> = {}) => load({ ...APP_PRESET_FILES, ...files });
-/** One views file (views/a.json) and its queries. */
+/** One views file (views/a.json) and its queries; the default view draws with draw.rq unless it names its own. */
 const views = (list: object[], queries: Record<string, string> = { 'a.rq': Q, 'b.rq': Q, 'c.rq': Q }): PresetFiles => ({
-  views: { 'a.json': JSON.stringify({ views: list }) },
-  queries,
+  views: { 'a.json': JSON.stringify({ views: list.map((v) => ('default' in v ? { draw: 'draw.rq', ...v } : v)) }) },
+  queries: { 'draw.rq': D, ...queries },
   style: {},
 });
 const one = (doc: object | string) => ({ 'a.json': typeof doc === 'string' ? doc : JSON.stringify(doc) });
@@ -16,7 +17,10 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
   it('the OWL base and the Taxonomy and NOMAD chips, the OWL look, no warning', async () => {
     const set = await loadPresets();
     expect([set.base.id, ...set.presets.map((p) => p.id)]).toEqual(['owl', 'taxonomy', 'nomad']);
-    expect([set.base.show, set.hierarchy, set.names['owl:Class']]).toEqual([['owl:Class'], ['rdfs:subClassOf', 'rdfs:subPropertyOf'], 'Class']);
+    expect(set.base.show).toEqual(['owl:Class']);
+    // Kind names, legend order and the links that point up are the draw query's, not the view file's.
+    expect(set.base.draw).toMatch(/\(owl:Class "owl:Class" "Class" 0 UNDEF\)/);
+    expect(set.base.draw).toMatch(/\(rdfs:subClassOf "rdfs:subClassOf" "Sub class of" \d+ true\)/);
     expect(set.base.rules).toHaveLength(6); // OWL constructs, kinds, labels
     const nomad = set.presets.find((p) => p.id === 'nomad')!;
     expect(nomad.base?.id).toBe('owl');
@@ -25,7 +29,9 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     // The OWL look: one style/*.css rule per kind / relation, every one of them kept.
     expect(set.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
     expect(set.style.legend.edges['owl:allValuesFrom']).toEqual({ color: '#FF0066', line: 'dashed' });
-    expect([set.base.tree, set.base.chips, set.base.details, set.base.relations].every((q) => typeof q === 'string')).toBe(true);
+    expect([set.base.draw, set.base.labels, set.base.tree, set.base.chips, set.base.details, set.base.relations].every((q) => typeof q === 'string')).toBe(true);
+    // A view without its own draw and labels queries uses the default view's.
+    expect(nomad.draw).toBe(set.base.draw);
     expect(set.warning).toBeNull();
   });
 
@@ -58,7 +64,7 @@ describe('parseViews: views/*.json, the UI map', () => {
         { id: 'flat', title: 'Flat', hidden: true, graph: ['b.rq', 'a.rq'] },
       ]),
     );
-    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q] });
+    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D });
     expect(presets.map((p) => [p.id, p.base?.id, p.rules.length, p.shown, p.description])).toEqual([
       ['hu', 'skos', 1, true, 'D'],
       ['flat', undefined, 2, false, ''],
@@ -77,9 +83,9 @@ describe('parseViews: views/*.json, the UI map', () => {
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
   });
 
-  it('widget queries ("tree", "chips": SELECT; "details": CONSTRUCT): a view without its own uses the default view\'s', () => {
+  it('widget queries (all SELECT: "draw", "tree", "chips", "details", …): a view without its own uses the default view\'s', () => {
     const S = 'SELECT ?item ?group WHERE { ?item a ?group }';
-    const queries = { 'a.rq': Q, 't.rq': S, 'c.rq': S, 'd.rq': 'CONSTRUCT { $this ?p ?o } WHERE { $this ?p ?o }', 'own.rq': S };
+    const queries = { 'a.rq': Q, 't.rq': S, 'c.rq': S, 'd.rq': 'SELECT ?h ?r ?t WHERE { $this ?r ?t BIND($this AS ?h) }', 'own.rq': S };
     const { base, presets } = parseViews(
       views(
         [
@@ -93,38 +99,30 @@ describe('parseViews: views/*.json, the UI map', () => {
     expect([presets[0]!.tree, presets[0]!.chips, presets[0]!.details]).toEqual([S, S, queries['d.rq']]);
     const one = (view: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], ...view }], queries));
     expect(one({ tree: 'a.rq' })).toThrow(/view a: queries\/a\.rq: only SELECT/);
-    expect(one({ details: 't.rq' })).toThrow(/view a: queries\/t\.rq: only CONSTRUCT/);
+    expect(one({ details: 'a.rq' })).toThrow(/view a: queries\/a\.rq: only SELECT/);
     expect(one({ chips: ['c.rq'] })).toThrow(/"chips" must name one query file/);
     expect(one({ tree: 'none.rq' })).toThrow(/no query file queries\/none\.rq/);
   });
 
-  it('"show" (kinds the legend starts with) and "hierarchy" (links that point up)', () => {
+  it('"show" (kinds the legend starts with); no "names" or "hierarchy": the draw query says those', () => {
     const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'], show: ['skos:Concept'] }];
-    const parsed = parseViews({ ...views(list), views: one({ views: list, hierarchy: ['skos:broader'] }) });
-    expect([parsed.base.show, parsed.hierarchy]).toEqual([['skos:Concept'], ['skos:broader']]);
+    expect(parseViews(views(list)).base.show).toEqual(['skos:Concept']);
     expect(() => parseViews(views([{ ...list[0], show: 'skos:Concept' }]))).toThrow(/view a: "show" must list/);
-    expect(() => parseViews({ ...views(list), views: one({ views: list, hierarchy: 'x' }) })).toThrow(/"hierarchy" must list/);
+    expect(() => parseViews({ ...views(list), views: one({ views: list, names: { 'skos:Concept': 'Concept' } }) })).toThrow(/expected \{ "views": \[ … \] \}/);
+    expect(() => parseViews({ ...views(list), views: one({ views: list, hierarchy: ['skos:broader'] }) })).toThrow(/expected \{ "views"/);
   });
 
-  it('"names": legend names by CURIE or IRI', () => {
-    const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }];
-    expect(parseViews({ ...views(list), views: one({ views: list, names: { 'skos:Concept': 'Concept' } }) }).names).toEqual({ 'skos:Concept': 'Concept' });
-    expect(parseViews(views(list)).names).toEqual({});
-    expect(() => parseViews({ ...views(list), views: one({ views: list, names: { 'skos:Concept': 1 } }) })).toThrow(/"names" must map/);
-  });
-
-  it('views/*.json combine in file-name order: a later view with the same id replaces, names and hierarchy add up', () => {
+  it('views/*.json combine in file-name order: a later view with the same id replaces', () => {
     const files: PresetFiles = {
       views: {
-        '20-mine.json': JSON.stringify({ views: [{ id: 'b', title: 'Mine', graph: ['b.rq'] }, { id: 'c', title: 'C', graph: ['a.rq'] }], names: { 'x:B': 'Bee' }, hierarchy: ['x:up'] }),
-        '10-base.json': JSON.stringify({ views: [{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }, { id: 'b', title: 'Old', graph: ['a.rq'] }], names: { 'x:A': 'A', 'x:B': 'B' }, hierarchy: ['x:up', 'x:broader'] }),
+        '20-mine.json': JSON.stringify({ views: [{ id: 'b', title: 'Mine', graph: ['b.rq'] }, { id: 'c', title: 'C', graph: ['a.rq'] }] }),
+        '10-base.json': JSON.stringify({ views: [{ id: 'a', title: 'A', default: true, graph: ['a.rq'], draw: 'd.rq' }, { id: 'b', title: 'Old', graph: ['a.rq'] }] }),
       },
-      queries: { 'a.rq': Q, 'b.rq': Q },
+      queries: { 'a.rq': Q, 'b.rq': Q, 'd.rq': D },
       style: {},
     };
-    const { base, presets, names, hierarchy } = parseViews(files);
+    const { base, presets } = parseViews(files);
     expect([base.id, ...presets.map((p) => `${p.id}:${p.title}`)]).toEqual(['a', 'b:Mine', 'c:C']);
-    expect([names, hierarchy]).toEqual([{ 'x:A': 'A', 'x:B': 'Bee' }, ['x:up', 'x:broader']]);
     expect(() => parseViews({ ...files, views: { ...files.views, '30-bad.json': '{' } })).toThrow(/^views\/30-bad\.json: /);
   });
 
@@ -138,6 +136,8 @@ describe('parseViews: views/*.json, the UI map', () => {
     expect(() => parseViews(views([{ id: 'a', title: 'A', graph: ['a.rq'] }]))).toThrow(/exactly one view .* \(found 0\)/);
     expect(() => parseViews({ ...views([]), views: one('{"views": [], "extra": 1}') })).toThrow(/expected \{ "views"/);
     expect(() => parseViews({ ...views([]), views: one('{') })).toThrow(/^views\/a\.json: /);
+    // A default view without a draw query would draw nothing without a word (an institute's views file).
+    expect(() => parseViews({ ...views([]), views: one({ views: [{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }] }) })).toThrow(/^views\/a\.json: view a: the default view needs "draw"/);
   });
 });
 

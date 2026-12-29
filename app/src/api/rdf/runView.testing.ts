@@ -1,11 +1,10 @@
 import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigraph';
 import { loadPresets } from '../presets';
-import { nodeFacts } from './document';
-import { graphFromTriples } from './graph';
-import { ontologyModel } from './document';
+import { nodeFacts, ontologyModel } from './document';
+import { graphFromRows, hrtRows, type HrtRow } from './graph';
 import { parseTurtle } from './parser';
 import { bindThis, type GraphPreset } from './presets';
-import { toSparqlResult, type GraphTriple, type SelectRow } from './sparqlResult';
+import { toSparqlResult, type SelectRow } from './sparqlResult';
 import { endChain, queryInChain, storeQuads } from './sparqlStore';
 
 /** For tests: a view (default: the default view) over a Turtle text as the worker runs it, with Oxigraph for node. */
@@ -20,32 +19,48 @@ export async function runView(text: string, view?: GraphPreset) {
     const r = run(rule);
     return r.kind === 'construct' ? r.triples : [];
   });
-  const rows = (query: string | undefined): SelectRow[] => {
+  const select = (query: string | undefined) => {
     const r = query ? run(query) : null;
-    return r?.kind === 'select' ? r.table : [];
+    return r?.kind === 'select' ? r : { table: [] as SelectRow[], literals: [] };
   };
-  const tree = rows(preset.tree);
+  const draw = select(preset.draw);
+  const names = select(preset.labels).table;
+  const tree = select(preset.tree).table;
+  const chips = select(preset.chips).table;
+  const deprecated = new Set(select(preset.deprecated).table.map((r) => r.item!));
+  endChain(store, 'test', { namedNode });
   const fileRows = (query: string | undefined): SelectRow[] => {
     const r = query ? toSparqlResult(store.query(query) as ReturnType<Store['query']>, query) : null;
     return r?.kind === 'select' ? r.table : [];
   };
-  const chips = rows(preset.chips);
-  const deprecated = new Set(rows(preset.deprecated).map((r) => r.item!));
-  endChain(store, 'test', { namedNode });
-  const construct = (query: string | undefined, iri: string): GraphTriple[] => {
+  const forThing = (query: string | undefined, iri: string): HrtRow[] => {
     const r = query ? toSparqlResult(store.query(bindThis(query, iri)) as ReturnType<Store['query']>, query) : null;
-    return r?.kind === 'construct' ? r.triples : [];
+    return r?.kind === 'select' ? hrtRows(r.table, r.literals) : [];
   };
-  const details = (iri: string) => construct(preset.details, iri);
-  // As runRelations: the query's triples, and the blank-node triples of the thing's DESCRIBE.
-  const relations = (iri: string) => ({ triples: construct(preset.relations, iri), closure: construct('DESCRIBE $this', iri).filter((t) => t.subject !== iri) });
-  const graph = graphFromTriples(model, triples, { names: presets.names, hierarchy: presets.hierarchy }, deprecated);
-  // As usePresetGraph / useNodeFacts: every name the queries gave, and the facts about a node.
+  const rows = hrtRows(draw.table, draw.literals);
+  const graph = graphFromRows(model, rows, deprecated);
+  // As usePresetGraph / useNodeFacts: what the labels query calls things, and the facts about a node.
   const labels: Record<string, string> = {};
-  for (const t of triples) if (t.predicate === 'http://www.w3.org/2000/01/rdf-schema#label' && t.literal) labels[t.subject] ??= t.object;
-  const viewFacts = { graph, labels, names: presets.names };
-  const facts = (id: string) => nodeFacts(model, id, viewFacts);
+  const kinds: Record<string, string> = {};
+  for (const r of names) {
+    if (r.item && r.label) labels[r.item] ??= r.label;
+    if (r.item && r.kind) kinds[r.item] ??= r.kind;
+  }
+  const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds });
   const ontologyRow = fileRows(preset.ontology)[0];
   const ontology = ontologyRow?.item ? { id: ontologyRow.item, label: ontologyRow.label ?? null } : null;
-  return { model, names: presets.names, graph, labels, facts, ontology, summary: fileRows(preset.summary), tree, chips, details, relations };
+  return {
+    model,
+    triples,
+    rows,
+    graph,
+    labels,
+    facts,
+    ontology,
+    summary: fileRows(preset.summary),
+    tree,
+    chips,
+    details: (iri: string) => forThing(preset.details, iri),
+    relations: (iri: string) => forThing(preset.relations, iri),
+  };
 }

@@ -1,32 +1,30 @@
 import type { OntologyModel } from '../types';
-import { compactIri } from './document';
-import type { GraphTriple } from './sparqlResult';
-import { RDF, RDFS } from './vocab';
+import type { SelectLiterals, SelectRow } from './sparqlResult';
 
 /**
- * A graph as plain data (for any graph library): what a view's CONSTRUCT output describes (see graphFromTriples).
- * Kinds are CURIEs from the output (a node's rdf:type, a link's predicate); the view files name and style them.
+ * A graph as plain data (for any graph library): the rows of a view's draw query, h r t. The core knows no
+ * vocabulary: kinds, names, legend order and which links point up all come from the query (see presets/README.md).
  */
-/** A node kind: the CURIE of its rdf:type in the view's output (e.g. "owl:Class"), or "resource" (untyped). */
+/** A node kind as the query names it (?kind, e.g. "owl:Class"), or "resource" (none given). */
 export type NodeKind = string;
-/** A link kind: the CURIE of its predicate (e.g. "rdfs:subClassOf"). */
+/** A link kind as the query names it (?kind, else ?r). */
 export type LinkKind = string;
 
 export interface GraphNode {
   id: string;
   label: string;
   kind: NodeKind;
-  /** Legend name and order of its kind (views/*.json names). */
+  /** Legend name and order of its kind (?kindName, ?order). */
   kindName?: string;
   kindOrder?: number;
   /** Referenced, but not defined in this file (no triples about it). */
   external: boolean;
   /** One of the view's deprecated things (its "deprecated" query). */
   deprecated?: true;
-  /** Its rdf:type IRIs outside the OWL / RDF vocabularies, space-separated (for style sheets: node[types *= '…']). */
-  types: string;
   /** An anonymous (blank) node (for style sheets: node[?blank]). */
   blank?: boolean;
+  /** The query's own ?flags, each a true value for style sheets (node[?flag]). */
+  [flag: string]: unknown;
 }
 
 export interface GraphEdge {
@@ -35,14 +33,13 @@ export interface GraphEdge {
   target: string;
   label: string;
   relation: LinkKind;
-  /** Legend name and order of its kind (views/*.json names). */
+  /** Legend name and order of its kind (?kindName, ?order). */
   relationName?: string;
   relationOrder?: number;
-  /** Points up a hierarchy (views/*.json "hierarchy"): the layout stacks along it. */
+  /** Points up a hierarchy (?up): the layout stacks along it. */
   up?: boolean;
-  /** The IRI that names the link: its predicate. */
+  /** ?r as the query gave it (e.g. a predicate IRI). */
   predicate: string;
-  line: number;
 }
 
 export interface OntologyGraph {
@@ -50,115 +47,93 @@ export interface OntologyGraph {
   edges: GraphEdge[];
 }
 
-const MAX_LABEL = 40;
-
-/** How a view's output becomes a graph (views/*.json): kind names in legend order, and the links that point up. */
-export interface GraphLook {
-  /** Legend names by CURIE or IRI; their order is the legend order, and for a thing with several types the first named one is its kind. */
-  names?: Record<string, string>;
-  /** Link kinds (CURIEs) that point up a hierarchy (the layout stacks along them). */
-  hierarchy?: string[];
+/**
+ * One row of an h r t query: a node row (?h alone) or a link row (?h ?r ?t), with what the query says about it.
+ * The draw query's rows are the graph; a details or relations query's rows are the selected thing's rows.
+ */
+export interface HrtRow {
+  h: string;
+  r?: string;
+  t?: string;
+  /** The node's or the link's name. */
+  label?: string;
+  kind?: string;
+  kindName?: string;
+  order?: number;
+  up?: boolean;
+  /** Space-separated words that style sheets can select on (node[?word]). */
+  flags?: string;
+  /** ?t is a literal (its language tag, if any). */
+  literal?: true;
+  language?: string;
 }
 
+/** SELECT rows as h r t rows (rows without ?h are skipped). */
+export function hrtRows(table: SelectRow[], literals: SelectLiterals[] = []): HrtRow[] {
+  const out: HrtRow[] = [];
+  table.forEach((row, i) => {
+    if (!row.h) return;
+    const literal = literals[i]?.t;
+    const order = row.order !== undefined && row.order !== '' ? Number(row.order) : NaN;
+    out.push({
+      h: row.h,
+      ...(row.r ? { r: row.r } : {}),
+      ...(row.t !== undefined ? { t: row.t } : {}),
+      ...(row.label ? { label: row.label } : {}),
+      ...(row.kind ? { kind: row.kind } : {}),
+      ...(row.kindName ? { kindName: row.kindName } : {}),
+      ...(Number.isFinite(order) ? { order } : {}),
+      ...(row.up === 'true' || row.up === '1' ? { up: true } : {}),
+      ...(row.flags ? { flags: row.flags } : {}),
+      ...(literal !== undefined ? { literal: true as const, ...(literal ? { language: literal } : {}) } : {}),
+    });
+  });
+  return out;
+}
+
+const MAX_LABEL = 40;
+const isBlank = (id: string) => !id.includes(':');
+
 /**
- * The graph a view's CONSTRUCT output describes (h r t), read from the output alone, with no vocabulary of its own:
- *
- * - a triple is a link from h to t; its kind is the predicate's CURIE (e.g. rdfs:subClassOf), its label the
- *   predicate's name;
- * - a labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
- * - a node's kind is the CURIE of its rdf:type in the output (the first one named in `look.names`, else the
- *   first); without a type it is an "Other resource" (`resource`);
- * - names are the output's rdfs:label literals (see owl/labels.rq), else the end of the IRI;
- * - "x rdf:type T" draws x; T and the "type" link only when T is a node of the view anyway (typed or linked);
- * - literals are not nodes; every IRI in the output is (the view's queries leave out what they do not want drawn, e.g. owl:Thing).
- *
- * `model` is the file as RDF, used only for whether an IRI is defined in this file and for anonymous nodes' owners.
+ * The graph of a view's draw rows: a node row names and styles a node, a link row draws a link from ?h to ?t
+ * (literals are not nodes). What the file says only marks a node `external` (no triples about it) and `blank`.
  */
-export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], look: GraphLook = {}, deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
-  const names = look.names ?? {};
-  const hierarchy = new Set(look.hierarchy ?? []);
-  const types = new Map<string, string[]>();
-  const labels = new Map<string, string>();
-  const reifiers = new Set<string>();
-  for (const t of triples) {
-    if (t.predicate === RDF.type && !t.literal) {
-      if (t.object === RDF.Statement) reifiers.add(t.subject);
-      const list = types.get(t.subject) ?? types.set(t.subject, []).get(t.subject)!;
-      if (!list.includes(t.object)) list.push(t.object);
-    } else if (t.predicate === RDFS.label && t.literal && !labels.has(t.subject)) labels.set(t.subject, t.object);
-  }
-  const compact = (iri: string) => compactIri(iri, model.prefixes);
-  const labelOf = (iri: string) => labels.get(iri) ?? (compact(iri) !== iri ? compact(iri).replace(/^[^:]*:/, '') : iri);
-  // Legend order: the named kinds in their order, then the others as they come.
-  const named = Object.keys(names).map((k) => (k.includes('://') ? compact(k) : k));
-  const others: string[] = [];
-  const orderOf = (curie: string) => {
-    const i = named.indexOf(curie);
-    if (i >= 0) return i;
-    if (!others.includes(curie)) others.push(curie);
-    return named.length + others.indexOf(curie);
-  };
-  const kindOf = (iri: string) => {
-    const curie = compact(iri);
-    return { curie, name: names[curie] ?? names[iri] ?? labelOf(iri), order: orderOf(curie) };
-  };
-
+export function graphFromRows(model: OntologyModel, rows: HrtRow[], deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
   const nodes = new Map<string, GraphNode>();
-  const nodeOf = (id: string): GraphNode | null => {
-    const known = nodes.get(id);
-    if (known) return known;
-    const blank = !id.includes(':');
-    const own = types.get(id) ?? [];
-    const rank = (t: string) => (named.includes(compact(t)) ? named.indexOf(compact(t)) : named.length);
-    const type = [...own].sort((a, b) => rank(a) - rank(b))[0];
-    const label = blank ? (labels.get(id) ?? '[ ]') : labelOf(id);
-    const base = {
-      id,
-      label: label.length > MAX_LABEL && blank ? `${label.slice(0, MAX_LABEL - 1)}…` : label,
-      external: !blank && !model.document.nodes[id]?.triples.length,
-      types: own.join(' '),
-      ...(blank ? { blank: true } : {}),
-      ...(deprecated.has(id) ? { deprecated: true as const } : {}),
-    };
-    if (!type) return { ...base, kind: 'resource' };
-    const kind = kindOf(type);
-    return { ...base, kind: kind.curie, kindName: kind.name, kindOrder: kind.order };
+  // Legend order: the query's ?order, else first appearance after the ordered kinds.
+  const appearance = new Map<string, number>();
+  const orderOf = (kind: string, row: HrtRow) => row.order ?? appearance.get(kind) ?? appearance.set(kind, 1_000_000 + appearance.size).get(kind)!;
+  const node = (id: string) => {
+    let n = nodes.get(id);
+    if (!n) {
+      const blank = isBlank(id);
+      n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !model.document.nodes[id]?.triples.length, ...(blank ? { blank: true } : {}), ...(deprecated.has(id) ? { deprecated: true as const } : {}) };
+      nodes.set(id, n);
+    }
+    return n;
   };
-  const linkOf = (p: string): Pick<GraphEdge, 'relation' | 'relationName' | 'relationOrder' | 'up'> => {
-    const kind = kindOf(p);
-    return { relation: kind.curie, relationName: kind.name, relationOrder: kind.order, ...(hierarchy.has(kind.curie) ? { up: true } : {}) };
-  };
-  const predicateName = (p: string) => (p === RDF.type ? 'type' : labelOf(p));
-
-  const parts = new Map<string, Partial<Record<'s' | 'p' | 'o' | 'label', string>>>();
-  const links: Array<{ s: string; p: string; o: string; label?: string }> = [];
-  for (const t of triples) {
-    if (!reifiers.has(t.subject)) {
-      if (!t.literal) links.push({ s: t.subject, p: t.predicate, o: t.object });
+  // A node with several node rows (e.g. several kinds) takes the one with the lowest ?order (rows without it last).
+  const rank = new Map<string, number>();
+  const edges = new Map<string, GraphEdge>();
+  for (const row of rows) {
+    if (row.r === undefined || row.t === undefined) {
+      const n = node(row.h);
+      const own = row.order ?? Infinity;
+      if (rank.has(row.h) && rank.get(row.h)! <= own) continue;
+      rank.set(row.h, own);
+      if (row.label) n.label = n.blank && row.label.length > MAX_LABEL ? `${row.label.slice(0, MAX_LABEL - 1)}…` : row.label;
+      if (row.kind) Object.assign(n, { kind: row.kind, kindName: row.kindName ?? row.kind, kindOrder: orderOf(row.kind, row) });
+      for (const flag of row.flags?.split(/\s+/).filter(Boolean) ?? []) n[flag] = true;
       continue;
     }
-    const part = parts.get(t.subject) ?? {};
-    if (t.predicate === RDF.subject) part.s = t.object;
-    else if (t.predicate === RDF.predicate) part.p = t.object;
-    else if (t.predicate === RDF.object) part.o = t.object;
-    else if (t.predicate === RDFS.label && t.literal) part.label = t.object;
-    parts.set(t.subject, part);
-  }
-  for (const { s, p, o, label } of parts.values()) if (s && p && o) links.push({ s, p, o, label });
-
-  // A type is drawn (with "type" links to it) only when it is a node of the view anyway: typed, or linked.
-  const linked = new Set(links.flatMap((l) => (l.p === RDF.type ? [] : [l.s, l.o])));
-  const edges = new Map<string, GraphEdge>();
-  for (const { s, p, o, label = predicateName(p) } of links) {
-    const source = nodeOf(s);
-    // "x a T" draws x even when T is not drawn (e.g. owl:Class, skos:Concept)
-    if (source && p === RDF.type) nodes.set(s, source);
-    const target = p === RDF.type && !types.has(o) && !linked.has(o) ? null : nodeOf(o);
-    if (!source || !target || s === o) continue;
-    nodes.set(s, source);
-    nodes.set(o, target);
-    const id = `${s}|${label}|${o}`;
-    if (!edges.has(id)) edges.set(id, { id, source: s, target: o, label, ...linkOf(p), predicate: p, line: 0 });
+    if (row.literal || row.h === row.t) continue;
+    node(row.h);
+    node(row.t);
+    const label = row.label ?? row.r;
+    const id = `${row.h}|${label}|${row.t}`;
+    if (edges.has(id)) continue;
+    const relation = row.kind ?? row.r;
+    edges.set(id, { id, source: row.h, target: row.t, label, relation, relationName: row.kindName ?? label, relationOrder: orderOf(relation, row), predicate: row.r, ...(row.up ? { up: true } : {}) });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
@@ -182,7 +157,6 @@ export function withoutDeprecated(graph: OntologyGraph, keep: string | null = nu
  */
 export function graphRootFor(model: OntologyModel, graph: OntologyGraph, id: string): string | null {
   const drawn = new Set(graph.nodes.map((n) => n.id));
-  const isBlank = (n: string) => !n.includes(':');
   const seen = new Set([id]);
   for (let level = [id]; level.length; ) {
     const hit = level.find((n) => drawn.has(n));

@@ -2,7 +2,8 @@ import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigra
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
-import { graphFromTriples, withoutDeprecated } from './graph';
+import { graphFromRows, withoutDeprecated } from './graph';
+import { runView } from './runView.testing';
 import { ontologyModel } from './document';
 import { parseTurtle } from './parser';
 import type { GraphPreset } from './presets';
@@ -58,9 +59,9 @@ const runChain = (rules: string[]): GraphTriple[] => {
   endChain(store, chain, { namedNode });
   return triples;
 };
-const triplesOf = (preset: GraphPreset): GraphTriple[] => runChain(preset.rules);
-const linksOf = (preset: GraphPreset) =>
-  graphFromTriples(model, triplesOf(preset)).edges.map((e) => `${e.source.replace(/^.*[#/]/, '')} ${e.label} ${e.target.replace(/^.*[#/]/, '')}`);
+/** A view's graph as the app draws it: its chain (with its base's), then its draw query. */
+const graphOf = async (preset: GraphPreset) => (await runView(FIXTURE, preset)).graph;
+const linksOf = async (preset: GraphPreset) => (await graphOf(preset)).edges.map((e) => `${e.source.replace(/^.*[#/]/, '')} ${e.label} ${e.target.replace(/^.*[#/]/, '')}`).sort();
 
 describe('default presets', () => {
   it('ship Taxonomy and NOMAD, both in the default view', () => {
@@ -70,93 +71,79 @@ describe('default presets', () => {
     ]);
   });
 
-  it('Taxonomy: subClassOf between named classes only', () => {
-    expect(linksOf(presets[0]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property']);
+  it('Taxonomy: subClassOf between named classes only', async () => {
+    expect(await linksOf(presets[0]!)).toEqual(['Current subClassOf Property', 'Old subClassOf Property']);
   });
 
   it('NOMAD: the representation and signal quantity kind through the intersection', () => {
-    expect(linksOf(presets[1]!)).toEqual(['Current HasRepresentation Scalar', 'Current HasSignal ElectricCurrent']);
+    expect(runChain(presets[1]!.rules).map((t) => `${t.subject.replace(/^.*[#/]/, '')} ${t.predicate.replace(/^.*[#/]/, '')} ${t.object.replace(/^.*[#/]/, '')}`)).toEqual([
+      'Current HasRepresentation Scalar',
+      'Current HasSignal ElectricCurrent',
+    ]);
   });
 
-  it('NOMAD adds to the OWL base; Taxonomy replaces it', () => {
+  it('NOMAD adds to the OWL base; Taxonomy replaces it', async () => {
     expect(presets[1]!.base?.id).toBe('owl');
     expect(presets[0]!.base).toBeUndefined();
-    const withBase = graphFromTriples(model, runChain([...presets[1]!.base!.rules, ...presets[1]!.rules]));
+    const withBase = await graphOf(presets[1]!);
     const links = withBase.edges.map((e) => e.label);
     expect(links).toContain('subClassOf'); // from the base
     expect(links).toContain('HasSignal'); // its own shortcut
     expect(withBase.nodes.some((n) => n.kind === 'owl:Restriction' && n.blank)).toBe(true); // the base's expression nodes
   });
 
-  it('hide deprecated things: the view\'s deprecated query (owl/deprecated.rq) marks them', () => {
+  it('hide deprecated things: the view\'s deprecated query (owl/deprecated.rq) marks them', async () => {
     const rows = toSparqlResult(store.query(presets[0]!.deprecated!) as ReturnType<Store['query']>);
     const deprecated = new Set(rows.kind === 'select' ? rows.table.map((r) => r.item!) : []);
     expect([...deprecated].map((iri) => iri.replace(/^.*[#/]/, ''))).toEqual(['Old']);
-    const graph = withoutDeprecated(graphFromTriples(model, triplesOf(presets[0]!), {}, deprecated));
+    const graph = withoutDeprecated(await graphOf(presets[0]!));
     expect(graph.nodes.map((n) => n.label).sort()).toEqual(['Current', 'Property']);
     expect(graph.edges).toHaveLength(1);
   });
 });
 
-const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
-const OWL = 'http://www.w3.org/2002/07/owl#';
-const LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
 
-describe('graphFromTriples: the graph from the output alone', () => {
-  it("kinds are the CURIEs of the output's rdf:types, names its rdfs:labels, link kinds their predicates' CURIEs", () => {
-    const graph = graphFromTriples(model, [
-      { subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` },
-      { subject: `${TAX}Current`, predicate: TYPE, object: `${OWL}Class` },
-      { subject: `${QK}ElectricCurrent`, predicate: TYPE, object: `${OWL}NamedIndividual` },
-      { subject: `${REP}HasSignal`, predicate: TYPE, object: `${OWL}ObjectProperty` },
-      { subject: `${TAX}Current`, predicate: LABEL, object: 'Electric current', literal: true },
-      { subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` },
+describe('graphFromRows: the graph from the draw query\'s h r t rows alone', () => {
+  const H = `${TAX}Current`;
+  const T = `${QK}ElectricCurrent`;
+  it('a node row names and styles a node; a link row draws a link (its ?label, ?kind, ?kindName, ?order, ?up)', () => {
+    const graph = graphFromRows(model, [
+      { h: H, label: 'Electric current', kind: 'Class', kindName: 'Class', order: 0, flags: 'core  extra' },
+      { h: H, r: `${REP}HasSignal`, t: T, label: 'has signal', kind: 'signal', kindName: 'Signal', order: 3, up: true },
     ]);
-    expect(graph.nodes.map((n) => [n.label, n.kind])).toEqual([
-      ['Electric current', 'owl:Class'],
-      ['ElectricCurrent', 'owl:NamedIndividual'],
-      ['HasSignal', 'owl:ObjectProperty'],
+    expect(graph.nodes.map((n) => [n.id, n.label, n.kind, n.kindName, n.kindOrder])).toEqual([
+      [H, 'Electric current', 'Class', 'Class', 0],
+      [T, T, 'resource', undefined, undefined],
     ]);
-    expect(graph.edges).toMatchObject([
-      { id: `${TAX}Current|HasSignal|${QK}ElectricCurrent`, source: `${TAX}Current`, target: `${QK}ElectricCurrent`, label: 'HasSignal', relation: 'rep:HasSignal', relationName: 'HasSignal', predicate: `${REP}HasSignal` },
-    ]);
+    expect(graph.nodes[0]).toMatchObject({ core: true, extra: true });
+    expect(graph.edges).toEqual([{ id: `${H}|has signal|${T}`, source: H, target: T, label: 'has signal', relation: 'signal', relationName: 'Signal', relationOrder: 3, predicate: `${REP}HasSignal`, up: true }]);
   });
 
-  it("only the view's output decides: an untyped thing is an Other resource", () => {
-    const graph = graphFromTriples(model, [{ subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` }]);
-    expect(graph.nodes.map((n) => n.kind)).toEqual(['resource', 'resource']);
-    expect(graph.edges.map((e) => [e.relation, e.relationName])).toEqual([['rep:HasSignal', 'HasSignal']]);
+  it('without ?label / ?kind: the ids; several node rows: the lowest ?order wins (rows without one last)', () => {
+    const graph = graphFromRows(model, [
+      { h: H, kind: 'Collection' },
+      { h: H, kind: 'Concept', order: 2 },
+      { h: H, kind: 'Scheme', order: 5 },
+      { h: H, r: 'x:p', t: T },
+    ]);
+    expect(graph.nodes.map((n) => [n.kind, n.kindOrder])).toEqual([['Concept', 2], ['resource', undefined]]);
+    expect(graph.edges.map((e) => [e.label, e.relation, e.relationName])).toEqual([['x:p', 'x:p', 'x:p']]);
   });
 
-  it('names: views/*.json "names" (in legend order, and it decides a thing\'s kind among its types), else the label', () => {
-    const SKOS = 'http://www.w3.org/2004/02/skos/core#';
-    const withSkos = { ...model, prefixes: { ...model.prefixes, skos: SKOS } };
-    const triples = [
-      { subject: `${TAX}Current`, predicate: TYPE, object: `${SKOS}Concept` },
-      { subject: `${TAX}Property`, predicate: TYPE, object: `${SKOS}Collection` },
-      { subject: `${TAX}Property`, predicate: TYPE, object: `${SKOS}Concept` }, // named: it wins
-      { subject: `${TAX}Current`, predicate: `${SKOS}broader`, object: `${TAX}Property` },
-    ];
-    const graph = graphFromTriples(withSkos, triples, { names: { "skos:Concept": "Concept", [`${SKOS}broader`]: "Broader" } });
-    expect(graph.nodes.map((n) => [n.label, n.kind, n.kindName, n.kindOrder])).toEqual([
-      ['Current', 'skos:Concept', 'Concept', 0],
-      ['Property', 'skos:Concept', 'Concept', 0],
+  it('literals and self links are not drawn; an IRI the file says nothing about is external; ids without ":" are blank', () => {
+    const graph = graphFromRows(model, [
+      { h: H, r: 'x:p', t: 'some text', literal: true },
+      { h: H, r: 'x:p', t: H },
+      { h: H, r: 'x:p', t: 'https://example.org/wiki/Current' },
+      { h: 'b7', label: 'a very long anonymous class expression name, cut' },
     ]);
-    expect(graph.edges.map((e) => [e.relation, e.relationName, e.relationOrder, e.label])).toEqual([['skos:broader', 'Broader', 1, 'broader']]);
-  });
-
-  it('literals are not nodes; every IRI in the output is (no vocabulary of its own); an IRI outside the file is external', () => {
-    const graph = graphFromTriples(model, [
-      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#seeAlso', object: 'https://example.org/wiki/Current' },
-      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#subClassOf', object: `${OWL}Thing` },
-      { subject: `${TAX}Current`, predicate: LABEL, object: 'Current', literal: true },
+    expect(graph.nodes.map((n) => [n.id, n.external, !!n.blank])).toEqual([
+      [H, false, false],
+      ['https://example.org/wiki/Current', true, false],
+      ['b7', false, true],
     ]);
-    expect(graph.nodes.map((n) => [n.id, n.kind, n.external])).toEqual([
-      [`${TAX}Current`, 'resource', false],
-      ['https://example.org/wiki/Current', 'resource', true],
-      [`${OWL}Thing`, 'resource', true],
-    ]);
-    expect(graph.edges.map((e) => e.label)).toEqual(['seeAlso', 'subClassOf']);
+    expect(graph.nodes[2]!.label).toBe('a very long anonymous class expression …');
+    expect(graph.edges).toHaveLength(1);
   });
 });
 

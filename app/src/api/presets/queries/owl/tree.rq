@@ -1,11 +1,12 @@
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
 
-# The /doc tree: classes at the top level (under their named super-classes), then one group per entity kind
-# (properties under their super-properties), the imports, the axioms and the anonymous expressions by kind.
+# The /doc tree: Metadata (the ontology and its imports), classes at the top level (under their named super-classes),
+# then one group per entity kind (properties under their super-properties), the axioms and the anonymous expressions by kind.
 # ?group unbound = the top level; groups come in row order; "Axioms/Disjoint classes" is a group inside a group.
-SELECT ?item ?parent ?group
+SELECT ?item ?parent ?group ?label
 WHERE {
   {
     VALUES (?kind ?group ?order) {
@@ -22,10 +23,17 @@ WHERE {
   }
   UNION
   {
-    # The ontologies it imports.
-    [] a owl:Ontology ; owl:imports ?item .
-    BIND("Imports" AS ?group)
-    BIND(6 AS ?order)
+    # Metadata: the ontology itself (one row; its title in English or without a language), and the ontologies it imports.
+    {
+      { SELECT ?item (MIN(STR(?title)) AS ?label) WHERE {
+          ?item a owl:Ontology .
+          FILTER(isIRI(?item))
+          OPTIONAL { ?item rdfs:label|dcterms:title ?title FILTER(isLiteral(?title) && (lang(?title) = "" || langMatches(lang(?title), "en"))) }
+        } GROUP BY ?item }
+      BIND("Metadata" AS ?group)
+      BIND(-2 AS ?order)
+    }
+    UNION { [] a owl:Ontology ; owl:imports ?item . BIND("Metadata/Imports" AS ?group) BIND(-1 AS ?order) }
   }
   UNION
   {

@@ -68,14 +68,12 @@ describe('loadPresetsFor: the ontology repository\'s presets/ on top of the app\
         { id: 'taxonomy', title: 'Our tree', graph: ['taxonomy/taxonomy.rq', 'signal.rq'] },
         { id: 'signals', title: 'Signals', graph: ['owl/entities.rq', 'signal.rq'] },
       ],
-      names: { 'ex:signal': 'Signal' },
     });
     repoFiles['presets/queries/signal.rq'] = SIGNAL;
     repoFiles['presets/style/ours.css'] = 'node[kind = "owl:Class"] { background-color: #123456 }';
     const set = await loadPresetsFor(source(), 'anonymous');
     expect(set.presets.map((p) => `${p.id}:${p.title}`)).toEqual(['taxonomy:Our tree', 'nomad:NOMAD', 'signals:Signals']);
     expect(set.presets[0]!.rules[1]).toBe(SIGNAL);
-    expect(set.names['ex:signal']).toBe('Signal');
     expect(set.style.legend.nodes['owl:Class']).toEqual({ color: '#123456', shape: 'ellipse' });
     expect(set.warning).toBeNull();
   });

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert } from '@mui/material';
 import { EMPTY_STYLE, withoutDeprecated, type GraphPreset, type GraphStyle, type OntologyGraph, type OntologyModel } from '@/api';
-import { usePresetGraph, usePresets, useSelectedView, useViewLook } from '@/hooks/usePresets';
+import { usePresetGraph, usePresets, useSelectedView } from '@/hooks/usePresets';
 import type { GraphFilterControls } from './graphFilter';
 import { PresetChips } from './PresetChips';
 import { legendStartKinds } from './presetRow';
@@ -44,10 +44,9 @@ const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 export function usePresetView({ model, text, version, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
-  const look = useViewLook(loaded.data);
   // The default view: drawn from its queries (views/*.json); nothing drawn when they fail (the error says why).
   const ownBase = loaded.data?.base ?? null;
-  const baseQuery = usePresetGraph(ownBase, model, text, version, look);
+  const baseQuery = usePresetGraph(ownBase, model, text, version);
   const ownBaseGraph = useMemo(
     () => (baseQuery.data ? (showDeprecated ? baseQuery.data.graph : withoutDeprecated(baseQuery.data.graph, keep)) : null),
     [baseQuery.data, showDeprecated, keep],
@@ -59,7 +58,7 @@ export function usePresetView({ model, text, version, showDeprecated, keep = nul
   // The selected view is in the URL (?view=): every graph on the page shows it; an unknown id = the default view.
   const [presetId, setPresetId] = useSelectedView();
   const preset = presets.find((p) => p.id === presetId) ?? null;
-  const query = usePresetGraph(preset, model, text, version, look);
+  const query = usePresetGraph(preset, model, text, version);
   const drawn = useMemo(
     () => (preset && query.data ? (showDeprecated ? query.data.graph : withoutDeprecated(query.data.graph, keep)) : null),
     [preset, query.data, showDeprecated, keep],

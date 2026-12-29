@@ -5,8 +5,19 @@
       "title": "OWL",
       "description": "Every OWL 2 construct of the ontology.",
       "default": true,
-      "graph": ["owl/labels.rq", "owl/entities.rq", "owl/lists.rq", "owl/restrictions.rq", "owl/expressions.rq", "owl/kinds.rq"],
-      "show": ["owl:Class"],
+      "graph": [
+        "owl/labels.rq",
+        "owl/entities.rq",
+        "owl/lists.rq",
+        "owl/restrictions.rq",
+        "owl/expressions.rq",
+        "owl/kinds.rq"
+      ],
+      "show": [
+        "owl:Class"
+      ],
+      "draw": "owl/draw.rq",
+      "labels": "owl/names.rq",
       "tree": "owl/tree.rq",
       "chips": "owl/chips.rq",
       "details": "owl/annotations.rq",
@@ -15,41 +26,5 @@
       "ontology": "owl/ontology.rq",
       "summary": "owl/summary.rq"
     }
-  ],
-  "names": {
-    "owl:Class": "Class",
-    "owl:ObjectProperty": "Object property",
-    "owl:DatatypeProperty": "Data property",
-    "owl:AnnotationProperty": "Annotation property",
-    "owl:NamedIndividual": "Individual",
-    "rdfs:Datatype": "Datatype",
-    "owl:Restriction": "Restriction",
-    "owl:Ontology": "Ontology",
-    "rdfs:subClassOf": "Sub class of",
-    "rdfs:subPropertyOf": "Sub property of",
-    "rdf:type": "Instance of",
-    "owl:equivalentClass": "Equivalent class",
-    "owl:equivalentProperty": "Equivalent property",
-    "owl:disjointWith": "Disjoint with",
-    "owl:propertyDisjointWith": "Disjoint property",
-    "owl:disjointUnionOf": "Disjoint union of",
-    "owl:inverseOf": "Inverse of",
-    "owl:sameAs": "Same individual",
-    "owl:differentFrom": "Different individuals",
-    "rdfs:domain": "Domain",
-    "rdfs:range": "Range",
-    "owl:someValuesFrom": "Restriction · some",
-    "owl:allValuesFrom": "Restriction · only",
-    "owl:hasValue": "Restriction · value",
-    "owl:qualifiedCardinality": "Restriction · exactly",
-    "owl:minQualifiedCardinality": "Restriction · min",
-    "owl:maxQualifiedCardinality": "Restriction · max",
-    "owl:onProperty": "On property",
-    "owl:onClass": "On class",
-    "owl:unionOf": "Union of",
-    "owl:intersectionOf": "Intersection of",
-    "owl:complementOf": "Complement of",
-    "owl:oneOf": "One of"
-  },
-  "hierarchy": ["rdfs:subClassOf", "rdfs:subPropertyOf"]
+  ]
 }

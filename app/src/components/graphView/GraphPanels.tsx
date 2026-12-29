@@ -38,7 +38,7 @@ export function GraphSidebarPanel() {
   const toggle = (id: string) => select(id === selected ? null : id);
   const [showDeprecated] = useShowDeprecated();
   const view = useViewRows(model, text, `${source?.branch}@${source?.commit ?? ''}`);
-  const groups = useMemo(() => (model && view.data ? chipGroups(model, view.data.chips ?? [], view.data.graph, !showDeprecated) : null), [model, view.data, showDeprecated]);
+  const groups = useMemo(() => (model && view.data ? chipGroups(view.data.chips ?? [], view.data.graph, !showDeprecated) : null), [model, view.data, showDeprecated]);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => (groups ? filterChipGroups(groups, deferredQuery) : null), [groups, deferredQuery]);

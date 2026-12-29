@@ -24,7 +24,7 @@ export function storeQuads<Q>(triples: LocatedTriple[], f: TermFactory<Q>): Q[] 
 
 /** The parts of an Oxigraph store a rule chain needs (web and node builds both fit). */
 export interface ChainStore<Q> {
-  query(query: string, options?: { default_graph?: unknown }): unknown;
+  query(query: string, options?: { default_graph?: unknown; named_graphs?: unknown }): unknown;
   add(quad: Q): void;
   match(subject: null, predicate: null, object: null, graph: unknown): Q[];
   delete(quad: Q): void;
@@ -36,6 +36,7 @@ export const chainGraph = (chain: string) => `urn:fairtaxonomy:chain:${encodeURI
 /**
  * One query of a chain (a view's queries run in order and each one's triples are added to the data the next
  * one sees). The query runs over the file plus the chain's graph; a CONSTRUCT result is added to that graph.
+ * The chain's graph alone is also the one named graph (`GRAPH ?out { … }`): what the view made, apart from the file.
  */
 export function queryInChain<Q extends { subject: unknown; predicate: unknown; object: unknown }>(
   store: ChainStore<Q>,
@@ -44,7 +45,7 @@ export function queryInChain<Q extends { subject: unknown; predicate: unknown; o
   f: Pick<TermFactory<Q>, 'namedNode'> & { defaultGraph(): unknown; quad(s: unknown, p: unknown, o: unknown, g: unknown): Q },
 ): unknown {
   const graph = f.namedNode(chainGraph(chain));
-  const result = store.query(query, { default_graph: [f.defaultGraph(), graph] });
+  const result = store.query(query, { default_graph: [f.defaultGraph(), graph], named_graphs: [graph] });
   if (Array.isArray(result) && (result.length === 0 || (typeof result[0] === 'object' && 'subject' in result[0]))) {
     for (const q of result as Q[]) store.add(f.quad(q.subject, q.predicate, q.object, graph));
   }

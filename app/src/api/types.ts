@@ -120,9 +120,6 @@ export interface Triple {
   graph?: string;
 }
 
-/** prefix → namespace IRI */
-export type PrefixMap = Record<string, string>;
-
 /** 1-based, inclusive line range in the source file. */
 export interface LineSpan {
   start: number;
@@ -139,7 +136,6 @@ export interface LocatedTriple extends Triple {
 
 export interface ParsedOntology {
   triples: LocatedTriple[];
-  prefixes: PrefixMap;
   /** Top-level Turtle statements (`subject … .`), in file order. */
   statements: LineSpan[];
   lineCount: number;
@@ -153,11 +149,10 @@ export type NodeValue =
   | { type: 'expression'; id: string }
   | { type: 'list'; items: NodeValue[] };
 
-/** The loaded file as plain RDF, built once per file version (in a Web Worker) and kept in Redux. */
+/** The loaded file as plain triples, built once per file version (in a Web Worker) and kept in Redux. */
 export interface OntologyModel {
-  /** Triples, lines and incoming links per node: what the generic core reads. */
+  /** Triples, lines and incoming links per node: the file's lines for the source view, issues and links. */
   document: RdfDocument;
-  prefixes: PrefixMap;
 }
 
 // ── Comments (GitHub Issues) ────────────────────────────────────────────────

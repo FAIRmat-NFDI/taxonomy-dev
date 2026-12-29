@@ -24,21 +24,6 @@ function Value({ model, source, value }: { model: OntologyModel; source: LoadedS
         {line}
       </Box>
     );
-  if (value.kind === 'list')
-    return (
-      <Box>
-        <Typography variant="caption" color="text.secondary">
-          list{line}
-        </Typography>
-        <Box component="ol" sx={{ m: 0, pl: 3 }}>
-          {value.items.map((item, i) => (
-            <li key={i}>
-              <Value model={model} source={source} value={item} />
-            </li>
-          ))}
-        </Box>
-      </Box>
-    );
   return (
     <Box>
       {line}
@@ -78,14 +63,14 @@ interface RelationsSectionProps {
 
 /**
  * Section 2 — the selected thing's links, as the view's relations query returns them (h r t), both ways.
- * Anonymous values (restrictions, lists, …) open inline with what they say.
+ * Anonymous values (restrictions, …) open inline with their own rows.
  */
 export function RelationsSection({ model, text, source, nodeId }: RelationsSectionProps) {
-  const run = useViewRelations(model, text, `${source.branch}@${source.commit ?? ''}`, nodeId);
+  const run = useViewRelations(text, `${source.branch}@${source.commit ?? ''}`, nodeId);
   const rows: PropertyRow[] = useMemo(
     () =>
       run.data
-        ? relationRows(model, nodeId, run.data.triples, run.data.closure, run.names).map((row) => ({
+        ? relationRows(model, nodeId, run.data).map((row) => ({
             label: row.label,
             value: (
               <Stack spacing={0.75}>
@@ -101,7 +86,7 @@ export function RelationsSection({ model, text, source, nodeId }: RelationsSecti
             ),
           }))
         : [],
-    [run.data, run.names, model, nodeId, source],
+    [run.data, model, nodeId, source],
   );
   if (run.none) return null;
 

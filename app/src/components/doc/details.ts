@@ -1,31 +1,25 @@
-import { compactIri, isIri, type GraphTriple, type NodeValue, type OntologyModel } from '@/api';
-
-const LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
+import { isBlankId, type HrtRow, type NodeValue } from '@/api';
 
 export interface DetailGroup {
+  /** ?r of its rows. */
   predicate: string;
-  /** The predicate's rdfs:label in the query's output, else its CURIE. */
+  /** The rows' ?label, else ?r. */
   label: string;
   values: NodeValue[];
 }
 
-/**
- * The details query's output for one thing as Overview rows: its triples grouped by predicate, in output order
- * (the query's ORDER BY). A blank-node value is the model's expression of that id.
- */
-export function detailGroups(model: OntologyModel, id: string, triples: GraphTriple[]): DetailGroup[] {
-  const names = new Map(triples.filter((t) => t.predicate === LABEL && t.literal && t.subject !== id).map((t) => [t.subject, t.object]));
+/** A row's ?t as a value: a literal (with its language), an anonymous node, or an IRI. */
+export const valueOf = (row: HrtRow): NodeValue =>
+  row.literal ? { type: 'literal', value: row.t!, ...(row.language ? { language: row.language } : {}) } : isBlankId(row.t!) ? { type: 'expression', id: row.t! } : { type: 'iri', iri: row.t! };
+
+/** The details query's rows about one thing (h = the thing) as Overview rows: grouped by ?r, in row order. */
+export function detailGroups(id: string, rows: HrtRow[]): DetailGroup[] {
   const groups = new Map<string, DetailGroup>();
-  for (const t of triples) {
-    if (t.subject !== id) continue;
-    const value: NodeValue = t.literal
-      ? { type: 'literal', value: t.object, ...(t.language ? { language: t.language } : {}) }
-      : isIri(t.object)
-        ? { type: 'iri', iri: t.object }
-        : { type: 'expression', id: t.object };
-    const group = groups.get(t.predicate);
-    if (group) group.values.push(value);
-    else groups.set(t.predicate, { predicate: t.predicate, label: names.get(t.predicate) ?? compactIri(t.predicate, model.prefixes), values: [value] });
+  for (const row of rows) {
+    if (row.h !== id || row.r === undefined || row.t === undefined) continue;
+    const group = groups.get(row.r);
+    if (group) group.values.push(valueOf(row));
+    else groups.set(row.r, { predicate: row.r, label: row.label ?? row.r, values: [valueOf(row)] });
   }
   return [...groups.values()];
 }

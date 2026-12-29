@@ -5,8 +5,8 @@
  *   node[kind = "class"]          { background-color: #2A4CDF; shape: ellipse; }
  *   edge[relation = "subClassOf"] { line-color: #555; line-style: dotted; }
  *
- * Element data that selectors can use: nodes `kind`, `label`, `types` (rdf:type IRIs, space-separated),
- * `external`, `blank`, `deprecated`; links `relation`, `predicate` (IRI), `label`. The file comes from any repository, so only known
+ * Element data that selectors can use (the view's draw query, h r t): nodes `kind`, `label`, `external`, `blank`,
+ * `deprecated` and the query's ?flags; links `relation`, `predicate` (?r), `label`. The file comes from any repository, so only known
  * visual properties are kept, at-rules (@import, …) are refused and nothing loads a URL.
  */
 

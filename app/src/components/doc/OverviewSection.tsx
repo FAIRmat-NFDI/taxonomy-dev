@@ -32,8 +32,8 @@ export function OverviewSection({ model, text, source, nodeId, ontologyId, view,
   const canShowCode = !!(text && codeNode);
   const codeOpen = showCode && canShowCode;
 
-  const details = useViewDetails(model, text, `${source.branch}@${source.commit ?? ''}`, nodeId);
-  const annotations = nodeId && details.data ? detailGroups(model, nodeId, details.data) : [];
+  const details = useViewDetails(text, `${source.branch}@${source.commit ?? ''}`, nodeId);
+  const annotations = nodeId && details.data ? detailGroups(nodeId, details.data) : [];
   const annotationRows: PropertyRow[] = annotations.map((group) => ({
     label: group.label,
     value: (

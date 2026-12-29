@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, Chip, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { graphRootFor, queryErrorMessage, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
+import { graphRootFor, runSparql, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
 import { GraphCanvas } from '@/components/doc/graph/GraphCanvas';
 import { GraphControls } from '@/components/doc/graph/GraphControls';
 import { GraphLegend } from '@/components/doc/graph/GraphLegend';
@@ -90,11 +90,11 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
     setRunning(true);
     setQueryError(null);
     try {
-      const next = await runSparql(text, version, withPrefixes(query, model.prefixes));
+      const next = await runSparql(text, version, query);
       setSubRoot(null);
       setResult(next);
     } catch (e) {
-      setQueryError(queryErrorMessage((e as Error).message, Object.keys(model.prefixes).length > 0));
+      setQueryError((e as Error).message);
     } finally {
       setRunning(false);
     }

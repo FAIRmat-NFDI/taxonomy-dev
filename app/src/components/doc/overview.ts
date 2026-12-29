@@ -1,17 +1,15 @@
-import { compactIri, type OntologyGraph, type OntologyModel, type SelectRow } from '@/api';
+import type { OntologyGraph, OntologyModel, SelectRow } from '@/api';
 
 /**
  * View model of the Overview tree (pure).
  *
- *  Metadata             the ontology itself (the view's ontology query), the file's namespaces
- *  <the tree query>     the view's tree query rows (SELECT ?item ?parent ?group ?label): items without a ?group at
- *                       the top level, then one group per ?group (row order; "A/B" is group B inside group A),
- *                       each a tree along ?parent
+ *  the view's tree query rows (SELECT ?item ?parent ?group ?label), in row order: items without a ?group at the
+ *  top level, one group per ?group ("A/B" is group B inside group A), each a tree along ?parent
  *
  * A thing with several parents appears under each of them (WebProtégé style), so item
  * ids are paths; `target` is the node id that goes into the URL (`?node=`).
  */
-export type OverviewKind = 'group' | 'ontology' | 'namespace' | 'import' | 'thing' | 'expression' | 'axiom' | 'more';
+export type OverviewKind = 'group' | 'thing' | 'more';
 
 export interface OverviewItem {
   id: string;
@@ -44,10 +42,8 @@ const MAX_ITEMS = 20_000;
 export interface OverviewRows {
   rows: SelectRow[];
   graph: OntologyGraph;
-  /** Every name the view's queries gave (also of things they did not draw, e.g. anonymous expressions). */
+  /** What the view's labels query calls things (also those it does not draw, e.g. anonymous expressions). */
   labels?: Record<string, string>;
-  /** The ontology itself (the view's ontology query). */
-  ontology?: { id: string; label: string | null } | null;
   /** Icon colour of a node kind (its look in the graph). */
   colorOf: (kind: string, order?: number) => string;
 }
@@ -98,8 +94,8 @@ const group = (id: string, label: string, children: OverviewItem[]): OverviewIte
   children,
 });
 
-/** The tree query's rows as tree items: the top level (no ?group), then one group per ?group in row order. */
-function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, hideDeprecated: boolean, budget: { left: number }): { top: OverviewItem[]; groups: OverviewItem[] } {
+/** The tree query's rows as tree items, in row order: the top level (no ?group) and one group per ?group. */
+function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, hideDeprecated: boolean, budget: { left: number }): { items: OverviewItem[]; top: OverviewItem[] } {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const names = new Map<string, string>();
   const groups = new Map<string, { members: Set<string>; parents: Map<string, Set<string>> }>();
@@ -112,7 +108,7 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
     g.members.add(row.item);
     if (row.parent && row.parent !== row.item) g.parents.set(row.item, (g.parents.get(row.item) ?? new Set()).add(row.parent));
   }
-  const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? labels[id] ?? compactIri(id, model.prefixes);
+  const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? labels[id] ?? id;
   const sorted = (ids: Iterable<string>) => [...ids].sort((a, b) => label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b));
   const deprecated = (id: string) => !!nodes.get(id)?.deprecated;
   const node = (id: string): TreeNode => {
@@ -124,7 +120,7 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
   };
 
   const top: OverviewItem[] = [];
-  const grouped: OverviewItem[] = [];
+  const ordered: OverviewItem[] = [];
   for (const [key, { members, parents }] of groups) {
     // Parents within the same group only.
     const parentsOf = (id: string) => [...(parents.get(id) ?? [])].filter((p) => members.has(p));
@@ -143,51 +139,36 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
       mark(more);
       items.push(...more);
     }
-    if (!key) top.push(...items);
-    else if (items.length) {
-      // "Axioms/Disjoint classes": group "Disjoint classes" inside group "Axioms".
+    if (!key) {
+      top.push(...items);
+      ordered.push(...items);
+    } else if (items.length) {
+      // "Axioms/Disjoint classes": group "Disjoint classes" inside group "Axioms" (one group per path).
       const path = key.split('/');
-      let level = grouped;
-      path.slice(0, -1).forEach((part, i) => {
-        const id = `group>${path.slice(0, i + 1).join('/')}>`;
-        let folder = level.find((g) => g.id === id);
+      let level = ordered;
+      let folder: OverviewItem | undefined;
+      path.forEach((part, i) => {
+        const id = `group>${path.slice(0, i + 1).join('/')}`;
+        folder = level.find((g) => g.id === id);
         if (!folder) level.push((folder = group(id, part, [])));
         level = folder.children!;
       });
-      level.push(group(groupId, path[path.length - 1]!, items));
+      level.push(...items);
     }
   }
   const recount = (list: OverviewItem[]) => list.forEach((g) => g.children && (recount(g.children), g.kind === 'group' && (g.count = countLeaves(g.children))));
-  recount(grouped);
-  return { top, groups: grouped };
+  recount(ordered);
+  return { items: ordered, top };
 }
 
 /**
- * The Overview: Metadata, then the view's tree query rows (null = still running or none).
+ * The Overview: the view's tree query rows (null = still running or none).
  * `hideDeprecated`: leave deprecated things out; the children of a hidden thing take its place.
  */
 export function buildOverview(model: OntologyModel, view: OverviewRows | null, { hideDeprecated = false } = {}): Overview {
   const budget = { left: MAX_ITEMS };
-
-  // Metadata
-  const metadata: OverviewItem[] = [];
-  const ontology = view?.ontology;
-  if (ontology) metadata.push({ id: 'meta>ontology', label: ontology.label ?? compactIri(ontology.id, model.prefixes), kind: 'ontology', target: ontology.id });
-  const prefixes = Object.entries(model.prefixes).sort(([a], [b]) => a.localeCompare(b));
-  if (prefixes.length) {
-    metadata.push(
-      group(
-        'meta>namespaces',
-        'Namespaces',
-        prefixes.map(([prefix, iri]) => ({ id: `meta>ns>${prefix}`, label: `${prefix || '(default)'}: ${iri}`, kind: 'namespace' })),
-      ),
-    );
-  }
-  const top: OverviewItem[] = [];
-  if (metadata.length) top.push(group('metadata', 'Metadata', metadata));
-
-  const listed = view ? rowItems(model, view, hideDeprecated, budget) : { top: [], groups: [] };
-  top.push(...listed.top, ...listed.groups);
+  const listed = view ? rowItems(model, view, hideDeprecated, budget) : { items: [], top: [] };
+  const top = listed.items;
 
   // Index: first occurrence of every target (depth-first, top to bottom)
   const locate: Overview['locate'] = new Map();
@@ -201,7 +182,9 @@ export function buildOverview(model: OntologyModel, view: OverviewRows | null, {
   };
   walk(top, []);
 
-  return { items: top, locate, targetOf, defaultExpanded: ['metadata', ...listed.top.map((i) => i.id)] };
+  // Open at first: the top-level things and the first group.
+  const firstGroup = top.find((i) => i.kind === 'group');
+  return { items: top, locate, targetOf, defaultExpanded: [...(firstGroup ? [firstGroup.id] : []), ...listed.top.map((i) => i.id)] };
 }
 
 function countLeaves(items: OverviewItem[]): number {

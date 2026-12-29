@@ -16,11 +16,10 @@ views/*.json            the views (chips); 10-owl.json (default), 20-taxonomy.js
 style/*.css             the look; 10-owl.css: one rule per kind (e.g. owl:Class) and relation (e.g. rdfs:subClassOf)
 ```
 
-- **`queries/`**: SPARQL 1.1 queries (CONSTRUCT for the graph and details, SELECT for the tree and chips), each
-  with its own `PREFIX` lines. A view names them by their path in `queries/` (`owl/labels.rq`). Open and run them
+- **`queries/`**: SPARQL 1.1 queries (CONSTRUCT for a view's chain, SELECT for everything shown), each
+  with its own `PREFIX` lines: the app adds none (the SPARQL panel neither). A view names them by their path in `queries/` (`owl/labels.rq`). Open and run them
   in any SPARQL tool, or paste them into the playground's SPARQL panel.
-- **`views/*.json`** are read in file-name order. A later file's view with the same `id` replaces the earlier one;
-  `names` and `hierarchy` add up.
+- **`views/*.json`** are read in file-name order. A later file's view with the same `id` replaces the earlier one.
 - **`style/*.css`** are joined in file-name order, so a later rule wins, as in CSS.
 - The OWL and Taxonomy views use no FAIRmat terms, so they work on any ontology; a test keeps it so.
 
@@ -30,11 +29,11 @@ style/*.css             the look; 10-owl.css: one rule per kind (e.g. owl:Class)
 { "views": [
   { "id": "owl", "title": "OWL", "description": "…", "default": true,
     "graph": ["owl/labels.rq", "owl/entities.rq", "owl/kinds.rq"],
+    "draw": "owl/draw.rq", "labels": "owl/names.rq",
     "tree": "owl/tree.rq", "chips": "owl/chips.rq", "details": "owl/annotations.rq", "relations": "owl/relations.rq" },
   { "id": "nomad", "title": "NOMAD",
     "graph": ["owl/labels.rq", "owl/entities.rq", "owl/kinds.rq", "fairmat/nomad-signal.rq"] },
-  { "id": "flat", "title": "Flat", "hidden": true, "graph": ["owl/labels.rq", "taxonomy/taxonomy.rq"] } ],
-  "names": { "skos:Concept": "Concept" } }
+  { "id": "flat", "title": "Flat", "hidden": true, "graph": ["owl/labels.rq", "taxonomy/taxonomy.rq"] } ] }
 ```
 
 - **`id`**: the view's name in the URL (`?view=nomad`).
@@ -43,51 +42,46 @@ style/*.css             the look; 10-owl.css: one rule per kind (e.g. owl:Class)
 - **`default: true`**: the view shown when none is selected. Exactly one view has it.
 - **`hidden: true`**: the view is listed behind the "+N" chip.
 - **`show`**: the node kinds the legend starts with (e.g. `["owl:Class"]`); without it, every kind is shown.
-- **`names`** (top level, optional): legend names of the kinds (see below). Their order is the legend order.
-- **`hierarchy`** (top level, optional): the link kinds that point up a hierarchy (e.g. `rdfs:subClassOf`). The
-  layout stacks the graph along them.
 - **`graph`**: the query files, run in order as one chain. Each query also sees the triples of the queries
   before it.
   - A view whose list starts with all of the default view's queries adds to the default view; the legend
     then starts with the default kinds plus what it adds.
   - Any other view replaces the default view.
-- **`tree`**, **`chips`**, **`details`**, **`relations`**, **`deprecated`**, **`ontology`**, **`summary`**: one query file each for the side panels, the deprecated things, the ontology itself and the summary (see below). A view without
-  its own uses the default view's.
+- **`draw`**: the SELECT that turns the chain's output into nodes and links (h r t rows, see below). The default
+  view needs one.
+- **`labels`**, **`tree`**, **`chips`**, **`details`**, **`relations`**, **`deprecated`**, **`ontology`**, **`summary`**:
+  one query file each for names and kinds, the side panels, the deprecated things, the ontology itself and the summary
+  (see below). A view without its own uses the default view's.
 
 Unknown keys, a missing file or a refused query are errors, and they name the view and the file.
 
-## What the queries return
+## What the queries return: h r t
 
-The graph is read from the queries' output alone (h r t), with no OWL logic:
+The app knows no vocabulary. A view's `graph` queries build its output (CONSTRUCT, one chain: each query sees the
+file and what the queries before it made); then its SELECT queries read the file and that output. They see the
+output alone as `GRAPH ?out { … }`. The graph is the rows of the `draw` query, h r t:
 
-- **Links:** a triple `h r t` is a link from h to t, named after r.
-  - A labelled link is an `rdf:Statement` (`rdf:subject`, `rdf:predicate`, `rdf:object`, `rdfs:label`).
-- **Node kind:** a node's kind is the CURIE of its `rdf:type` in the output (e.g. `owl:Class`, `skos:Concept`).
-  - With several types, the first one listed in `"names"` wins.
-  - A node without a type is an "Other resource".
-- **Link kind:** a link's kind is the CURIE of its predicate (e.g. `rdfs:subClassOf`).
-- The app itself knows no vocabulary: names, order and look of every kind come from `views/*.json` and `style/*.css`.
-- **Names:** the output's `rdfs:label` literals (`owl/labels.rq` adds them), else the end of the IRI.
-- **Legend names:** from `"names"` in `views/*.json` (by CURIE or IRI), else the type's or predicate's name:
+| Variable | A node row (`?h` alone) | A link row (`?h ?r ?t`) |
+|---|---|---|
+| `?h` | the node (IRI or blank) | the source |
+| `?r`, `?t` | | the predicate and the target (literals and self links are skipped) |
+| `?label` | its name (else its IRI) | its name |
+| `?kind` | its kind for the legend and style (`node[kind = "owl:Class"]`; else "resource") | its kind (else `?r`) |
+| `?kindName`, `?order` | the kind's legend name and order | the same |
+| `?up` | | `true`: points up a hierarchy, the layout stacks along it |
+| `?flags` | words that style sheets select on (`"core draft"` → `node[?core]`) | |
 
-  ```json
-  "names": { "skos:Concept": "Concept", "skos:broader": "Broader" }
-  ```
-- **Types and vocabulary:**
-  - `x rdf:type T` draws x. T, and the "type" link to it, are drawn only when T is a node of the view anyway
-    (typed or linked).
-  - Vocabulary IRIs (`rdf:`, `rdfs:`, `owl:`, `xsd:`) and literals are not nodes.
-- **Blank nodes** are drawn smaller (`node[?blank]` in the style). `owl/labels.rq` names anonymous OWL expressions by
-  their text, one level deep: "has part some atom", "A or B", "{a, b}", "not A", "decimal[>= 0]", "[instrument: spare]";
-  a nested expression shows as "…". It runs first in the chain, so it sees the file as written (the later OWL
-  queries flatten nested expressions).
+- Several rows for one node: the one with the lowest `?order` names it (its kind, label).
 - **External:** a node with no triples about it in the file (only pointed at) is drawn with a dashed outline
-  (`node[?external]`).
+  (`node[?external]`); **blank** nodes are drawn smaller (`node[?blank]`).
+- The graph draws every IRI the draw query outputs: leave out what should not be a node yourself.
 
-So a view states what things are in its own output. The default OWL views do it with `owl/kinds.rq`, which
-gives each entity its OWL 2 type: declared, or implied by its axioms. A test keeps the default graph from
-changing unnoticed (`../rdf/presetBase.test.ts`). If the default view's queries fail, the error is shown and
-nothing is drawn: the app has no graph of its own.
+The OWL view's `owl/draw.rq` draws every triple of the output (`rdf:Statement` = a labelled link; `x a T` only when T
+is drawn anyway) and names the kinds with a table (`VALUES`): edit that table to rename a kind or change the legend
+order. `owl/labels.rq` names anonymous OWL expressions by their text, one level deep ("has part some atom",
+"A or B", "{a, b}", "not A"; nested = "…"); `owl/kinds.rq` gives each entity its OWL 2 type, declared or implied.
+A test keeps the default graph from changing unnoticed (`../rdf/presetBase.test.ts`). If the default view's queries
+fail, the error is shown and nothing is drawn: the app has no graph of its own.
 
 ## The side panels
 
@@ -97,21 +91,22 @@ Each panel is one query, and its result variables are the contract:
 |---|---|---|
 | `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). A `/` nests groups: `"Axioms/Disjoint classes"` is a group inside the group "Axioms". |
 | `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
-| Overview rows (`details`) | `CONSTRUCT { $this ?p ?o }` | One row per predicate, in output order (`ORDER BY`); `$this` is the selected IRI. A predicate's `rdfs:label` in the output names its row. |
+| Names (`labels`) | `SELECT ?item ?label ?kind` | Names and kind names of things for node pages, value links and issues, also of things the graph does not draw. |
+| Overview rows (`details`) | `SELECT ?h ?r ?t ?label` | One row per `?r`, in row order (`ORDER BY`), named by `?label`; `$this` is the selected IRI. |
 | Deprecated things (`deprecated`) | `SELECT ?item` | These things are hidden from the graph, the tree and the chips unless "Show deprecated" is on (`node[?deprecated]` in the style). |
 | The ontology itself (`ontology`) | `SELECT ?item ?label` | The summary's title, and what an issue is about when nothing is selected. Over the file alone. |
 | Summary (`summary`) | `SELECT ?label ?count` | The "Contents" rows of the summary, in row order. Over the file alone (so it counts what the file says, not what the view infers). |
-| Relations (`relations`) | `CONSTRUCT { $this ?p ?o . ?s ?q $this }` | The thing's own links by predicate, then the links pointing to it ("← name"), in `"names"` order. An anonymous value opens inline with what it says (its triples in the thing's `DESCRIBE`, blank nodes followed to the end); an RDF list shows as its items. |
+| Relations (`relations`) | `SELECT ?h ?r ?t ?label ?order` | Rows with `?h = $this`: its own links, by `?r` in row order. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
-- The tree and chips queries run after the graph queries, in the same chain, so they also see what the view
-  drew (e.g. the types from `owl/kinds.rq`). So does the deprecated query. The details query runs over the file alone.
+- The draw, labels, tree, chips and deprecated queries run after the graph queries, in the same chain, so they also
+  see what the view made (e.g. the types from `owl/kinds.rq`). The details and relations queries run over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
-- The tree's Metadata group shows the ontology (the `ontology` query) and the file's namespaces. Imports, Axioms and
-  Expressions are rows of `owl/tree.rq`; an item without a `?label` is named by the view's labels query.
+- Every tree group is a row of `owl/tree.rq` (Metadata with the ontology and its imports, Axioms, Expressions); an
+  item without a `?label` is named by the view's labels query.
 - **Node pages** (the Overview's IRI, kind and lines), value links, issues and `/vocab` read the view and the file:
-  a thing's name and kind come from the view's graph (its labels query, its kind's legend name), else from the
-  file (`rdfs:label`, the CURIE of its `rdf:type`); its lines and what points at it come from the file.
+  a thing's name and kind come from the view (the draw query, else the labels query), else it shows its IRI; its
+  lines and what points at it come from the file.
 
 ## Look: `style/*.css`
 
@@ -123,8 +118,9 @@ edge[relation = "rdfs:subClassOf"] { line-color: #424242; target-arrow-fill: hol
 edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSignal"] { width: 3; }
 ```
 
-- **Node selectors** can use `kind` (a CURIE), `label`, `types`, `external`, `blank` and `deprecated`.
-- **Link selectors** can use `relation` (a CURIE), `predicate` (an IRI) and `label`.
+- **Node selectors** can use `kind` (the draw query's `?kind`), `label`, `external`, `blank`, `deprecated` and the
+  query's `?flags`.
+- **Link selectors** can use `relation` (`?kind`, else the predicate IRI), `predicate` (`?r`) and `label`.
 - **Without a rule**, a kind gets a neutral colour by its legend order and a rounded rectangle.
 - **Kept**: only visual properties: colours, shapes, borders, line and arrow styles, labels and sizes.
 - **Refused, with a warning**: at-rules (`@import`, `@media`) and anything that loads a URL.
@@ -159,9 +155,9 @@ presets/
 
 ## Limits
 
-- Graph, details and relations queries must be CONSTRUCT queries; tree and chips queries must be SELECT queries.
+- A view's `graph` queries must be CONSTRUCT queries; all its other queries must be SELECT queries.
 - They may not use `SERVICE`, also not in comments or strings.
-- The graph draws every IRI a graph query outputs: leave out what should not be a node yourself, e.g. the RDF / OWL
+- The graph draws every IRI the draw query outputs: leave out what should not be a node yourself, e.g. the RDF / OWL
   vocabulary (`FILTER(!REGEX(STR(?x), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))`).
 - Each query may run for at most 20 s.
 - A view may return at most 100,000 triples.

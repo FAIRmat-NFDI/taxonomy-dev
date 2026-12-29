@@ -1,9 +1,9 @@
 import { isGraphQuery } from './sparqlResult';
 
 /**
- * A graph view (preset): how the graph renders, as SPARQL 1.1 CONSTRUCT queries whose output triples (h r t)
- * are the links to draw. Declared in `presets/views/*.json`, with its queries as plain `.rq` files in
- * `presets/queries/` (see presets/README.md).
+ * A graph view (preset): SPARQL 1.1 only. Its CONSTRUCT queries build what it shows (one chain), and its draw query
+ * (SELECT) turns that into h r t rows: the nodes and links to draw. Declared in `presets/views/*.json`, with its
+ * queries as plain `.rq` files in `presets/queries/` (see presets/README.md).
  */
 export interface GraphPreset {
   id: string;
@@ -11,13 +11,17 @@ export interface GraphPreset {
   description: string;
   /** In the chip row; otherwise listed behind the "+N" chip ("hidden": true). */
   shown: boolean;
-  /** Node kinds (CURIEs) the legend starts with ("show"); empty = every kind it draws. */
+  /** Node kinds (the draw query's ?kind) the legend starts with ("show"); empty = every kind it draws. */
   show: string[];
   /** Its own CONSTRUCT queries, in order (after the base's, if it adds to the base). */
   rules: string[];
   /** The default view it adds to: its query list starts with all of the default view's queries. */
   base?: GraphPreset;
-  /** Widget queries (its own, else the default view's): the /doc tree and the /graph chips (SELECT, run after the graph queries in the same chain), the Overview rows of the selected thing (CONSTRUCT with $this). */
+  /** The draw query (SELECT h r t, run at the end of the chain): its rows are the graph. */
+  draw?: string;
+  /** Names (SELECT ?item ?label ?kind, at the end of the chain): what node pages and links call things the graph does not draw. */
+  labels?: string;
+  /** Widget queries (its own, else the default view's): the /doc tree and the /graph chips (SELECT, run after the graph queries in the same chain), the Overview rows of the selected thing (SELECT h r t with $this). */
   tree?: string;
   chips?: string;
   details?: string;
@@ -26,7 +30,7 @@ export interface GraphPreset {
   /** Over the file alone (SELECT): the ontology itself (?item ?label), and the summary's rows (?label ?count). */
   ontology?: string;
   summary?: string;
-  /** The Relations section of the selected thing (CONSTRUCT with $this); anonymous values open with their DESCRIBE closure. */
+  /** The Relations section of the selected thing (SELECT h r t with $this; rows of its anonymous values too). */
   relations?: string;
 }
 

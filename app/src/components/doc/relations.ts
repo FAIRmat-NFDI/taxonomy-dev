@@ -1,74 +1,49 @@
-import { compactIri, isIri, type GraphTriple, type NodeValue, type OntologyModel } from '@/api';
+import { isBlankId, type HrtRow, type NodeValue, type OntologyModel } from '@/api';
+import { valueOf } from './details';
 
-const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
-
-/** One value of a row: a plain value (IRI or literal), an anonymous thing with its own rows, or an RDF list. */
-export type RelationValue =
-  | { kind: 'value'; value: NodeValue; line?: number }
-  | { kind: 'blank'; id: string; rows: RelationRow[]; line?: number }
-  | { kind: 'list'; items: RelationValue[]; line?: number };
+/** One value of a row: a plain value (IRI or literal), or an anonymous thing with its own rows. */
+export type RelationValue = { kind: 'value'; value: NodeValue; line?: number } | { kind: 'blank'; id: string; rows: RelationRow[]; line?: number };
 
 export interface RelationRow {
   predicate: string;
-  /** views/*.json name (by CURIE or IRI), else the CURIE; "← …" for links that point to the thing. */
+  /** The rows' ?label, else ?r; "← …" for links that point to the thing. */
   label: string;
   incoming?: true;
   values: RelationValue[];
 }
 
 /**
- * The relations query's output for one thing as nested rows (h r t): its own triples by predicate, then the
- * triples pointing to it by predicate; an anonymous value opens with its triples from `closure` (an RDF list
- * as its items). Rows in views/*.json "names" order, then in output order.
+ * The relations query's rows for one thing as nested rows (h r t, in row order): its own rows (h = the thing) by
+ * ?r, then the rows pointing to it (t = the thing) by ?r. An anonymous value opens with its own rows (h = it).
+ * The file gives the line of each of the thing's own values.
  */
-export function relationRows(model: OntologyModel, id: string, triples: GraphTriple[], closure: GraphTriple[], names: Record<string, string>): RelationRow[] {
-  const bySubject = new Map<string, GraphTriple[]>();
-  for (const t of closure) bySubject.set(t.subject, [...(bySubject.get(t.subject) ?? []), t]);
-  const name = (p: string) => names[compactIri(p, model.prefixes)] ?? names[p] ?? compactIri(p, model.prefixes);
-  const order = Object.keys(names);
-  const rank = (p: string) => {
-    const i = order.findIndex((k) => k === p || k === compactIri(p, model.prefixes));
-    return i === -1 ? order.length : i;
+export function relationRows(model: OntologyModel, id: string, rows: HrtRow[]): RelationRow[] {
+  const byHead = new Map<string, HrtRow[]>();
+  for (const row of rows) if (row.r !== undefined && row.t !== undefined) byHead.set(row.h, [...(byHead.get(row.h) ?? []), row]);
+
+  const value = (row: HrtRow, seen: Set<string>): RelationValue => {
+    const t = row.t!;
+    if (row.literal || !isBlankId(t) || seen.has(t) || !byHead.has(t)) return { kind: 'value', value: valueOf(row) };
+    return { kind: 'blank', id: t, rows: group(byHead.get(t)!, (r) => value(r, new Set(seen).add(t))) };
   };
 
-  const value = (term: string, literal: boolean | undefined, language: string | undefined, seen: Set<string>): RelationValue => {
-    if (literal) return { kind: 'value', value: { type: 'literal', value: term, ...(language ? { language } : {}) } };
-    if (isIri(term) || seen.has(term) || !bySubject.has(term)) return { kind: 'value', value: isIri(term) ? { type: 'iri', iri: term } : { type: 'expression', id: term } };
-    const inner = new Set(seen).add(term);
-    const own = bySubject.get(term)!;
-    const first = own.find((t) => t.predicate === `${RDF}first`);
-    if (first) {
-      const items: RelationValue[] = [];
-      for (let node: string | undefined = term, guard = 0; node && node !== `${RDF}nil` && guard < 10_000; guard++) {
-        const cell: GraphTriple[] = bySubject.get(node) ?? [];
-        const head = cell.find((t) => t.predicate === `${RDF}first`);
-        if (head) items.push(value(head.object, head.literal, head.language, inner));
-        node = cell.find((t) => t.predicate === `${RDF}rest`)?.object;
-        if (node && inner.has(node)) break;
-        if (node) inner.add(node);
-      }
-      return { kind: 'list', items };
+  function group(list: HrtRow[], val: (row: HrtRow) => RelationValue, incoming = false): RelationRow[] {
+    const out = new Map<string, RelationRow>();
+    for (const row of list) {
+      const label = row.label ?? row.r!;
+      const entry = out.get(row.r!) ?? { predicate: row.r!, label: incoming ? `← ${label}` : label, values: [], ...(incoming ? { incoming: true as const } : {}) };
+      out.set(row.r!, entry);
+      entry.values.push(val(row));
     }
-    return { kind: 'blank', id: term, rows: group(own, (t) => t.predicate, (t) => value(t.object, t.literal, t.language, inner)) };
-  };
-
-  function group(list: GraphTriple[], key: (t: GraphTriple) => string, val: (t: GraphTriple) => RelationValue, incoming = false): RelationRow[] {
-    const rows = new Map<string, RelationRow>();
-    for (const t of list) {
-      const p = key(t);
-      const row = rows.get(p) ?? { predicate: p, label: incoming ? `← ${name(p)}` : name(p), values: [], ...(incoming ? { incoming: true as const } : {}) };
-      rows.set(p, row);
-      row.values.push(val(t));
-    }
-    return [...rows.values()].sort((a, b) => rank(a.predicate) - rank(b.predicate));
+    return [...out.values()];
   }
 
   const written = model.document.nodes[id]?.triples ?? [];
-  const lineOf = (t: GraphTriple) => written.find((s) => s.predicate === t.predicate && s.object === t.object)?.line;
-  const own = triples.filter((t) => t.subject === id);
-  const pointing = triples.filter((t) => t.object === id && t.subject !== id);
+  const lineOf = (row: HrtRow) => written.find((s) => s.predicate === row.r && s.object === row.t)?.line;
+  const own = byHead.get(id) ?? [];
+  const pointing = rows.filter((row) => row.t === id && row.h !== id && row.r !== undefined);
   return [
-    ...group(own, (t) => t.predicate, (t) => ({ ...value(t.object, t.literal, t.language, new Set()), line: lineOf(t) })),
-    ...group(pointing, (t) => t.predicate, (t) => ({ kind: 'value', value: { type: 'iri', iri: t.subject } }), true),
+    ...group(own, (row) => ({ ...value(row, new Set([id])), line: lineOf(row) })),
+    ...group(pointing, (row) => ({ kind: 'value', value: { type: 'iri', iri: row.h } }), true),
   ];
 }

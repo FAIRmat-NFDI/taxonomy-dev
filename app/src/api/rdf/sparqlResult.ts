@@ -1,11 +1,13 @@
 /** What a SPARQL query returned, reduced to what the graph needs. Plain data (crosses the worker boundary). */
 export type SparqlResult =
-  | { kind: 'select'; rows: number; variables: string[]; iris: string[]; table: SelectRow[] }
+  | { kind: 'select'; rows: number; variables: string[]; iris: string[]; table: SelectRow[]; literals: SelectLiterals[] }
   | { kind: 'construct'; rows: number; iris: string[]; triples: GraphTriple[] }
   | { kind: 'ask'; value: boolean };
 
 /** One SELECT row: each bound variable's value (an IRI, a blank-node id or a literal's text). */
 export type SelectRow = Record<string, string>;
+/** Per SELECT row, its variables bound to a literal: their language tag ('' = none). */
+export type SelectLiterals = Record<string, string>;
 
 /**
  * A CONSTRUCT triple (h r t), e.g. from a graph preset. Terms are IRIs or blank-node ids (the model's ids,
@@ -65,31 +67,18 @@ export function toSparqlResult(output: unknown, query?: string): SparqlResult {
   }
   const variables = new Set<string>();
   const table: SelectRow[] = [];
+  const literals: SelectLiterals[] = [];
   for (const row of output as Map<string, Term>[]) {
     const values: SelectRow = {};
+    const literal: SelectLiterals = {};
     for (const [name, term] of row) {
       variables.add(name);
       add(term);
       if (term) values[name] = term.value;
+      if (term?.termType === 'Literal') literal[name] = term.language ?? '';
     }
     table.push(values);
+    literals.push(literal);
   }
-  return { kind: 'select', rows: output.length, variables: [...variables], iris: [...iris], table };
-}
-
-/**
- * Prepends the ontology's prefixes on one line, so queries can use them without declaring them
- * (declarations in the query win). One line keeps error positions easy to map back (see `queryErrorMessage`).
- */
-export function withPrefixes(query: string, prefixes: Record<string, string>): string {
-  const head = Object.entries(prefixes)
-    .map(([p, iri]) => `PREFIX ${p}: <${iri}>`)
-    .join(' ');
-  return head ? `${head}\n${query}` : query;
-}
-
-/** Engine error with "at line:column" pointing into the user's query (the prefix line is not counted). */
-export function queryErrorMessage(message: string, prefixed: boolean): string {
-  if (!prefixed) return message;
-  return message.replace(/(\d+):(\d+)/, (match, line: string, col: string) => (Number(line) > 1 ? `${Number(line) - 1}:${col}` : match));
+  return { kind: 'select', rows: output.length, variables: [...variables], iris: [...iris], table, literals };
 }

@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { EMPTY_STYLE, graphFromTriples, isIri, nodeFacts, presetsApi, RDFS, type GraphLook, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
-import type { PresetSet } from '@/api/presets';
+import { EMPTY_STYLE, graphFromRows, hrtRows, isIri, nodeFacts, presetsApi, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
 import { useOntology } from './useOntology';
 
 /**
@@ -36,37 +35,37 @@ export function useSelectedView(): [string | null, (id: string | null) => void] 
   return [params.get('view'), select];
 }
 
-/** The look every graph of a view uses (views/*.json names and hierarchy); the same object content = one shared run. */
-export function useViewLook(presets: PresetSet | undefined): GraphLook {
-  return useMemo(() => ({ names: presets?.names, hierarchy: presets?.hierarchy }), [presets]);
-}
-
 /**
  * The graph a view draws for one file version: its base's queries (if it adds to the base) and its own CONSTRUCT
- * queries run in order (SPARQL worker, with limits); their triples become the graph. Then, in the same chain, its
- * tree and chips queries (SELECT rows; null = none). `ownKinds`: node kinds of what its own queries draw. Disabled
- * for no view or no text.
+ * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (h r t rows: the graph),
+ * its labels, tree, chips and deprecated queries (SELECT rows; null = none). `ownKinds`: node kinds of what its own
+ * queries made. Disabled for no view or no text.
  */
-export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string, look: GraphLook = {}) {
+export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
   return useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.tree, preset?.chips, preset?.deprecated, version, look],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.labels, preset?.tree, preset?.chips, preset?.deprecated, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
       // One chain: the base's queries first, so the view's own queries also see what the base produced.
       const baseRules = preset!.base?.rules ?? [];
-      const lists = [preset!.tree, preset!.chips, preset!.deprecated];
-      const { perRule, tables } = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, model.prefixes, lists.filter((q) => q !== undefined));
-      const [tree, chips, deprecated] = lists.map((q) => (q === undefined ? null : tables.shift()!));
-      const graph = graphFromTriples(model, perRule.flat(), look, new Set((deprecated ?? []).map((row) => row.item!).filter(Boolean)));
-      // Kinds as the whole output says (its own queries may only add links between things the base typed).
-      const own = new Set(perRule.slice(baseRules.length).flat().flatMap((t) => [t.subject, t.object]));
+      const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips, preset!.deprecated];
+      const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, lists.filter((q) => q !== undefined));
+      const [draw, names, tree, chips, deprecated] = lists.map((q) => (q === undefined ? null : { table: run.tables.shift()!, literals: run.literals.shift()! }));
+      const graph = graphFromRows(model, draw ? hrtRows(draw.table, draw.literals) : [], new Set((deprecated?.table ?? []).map((row) => row.item!).filter(Boolean)));
+      // Kinds of what its own queries made (they may only add links between things the base typed).
+      const own = new Set(run.perRule.slice(baseRules.length).flat().flatMap((t) => [t.subject, t.object]));
       const ownKinds = [...new Set(graph.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];
-      // Every name the view's queries gave (also of things they did not draw), for node pages and links.
+      // What the labels query calls things (also those the graph does not draw), for node pages and links.
       const labels: Record<string, string> = {};
-      for (const t of perRule.flat()) if (t.predicate === RDFS.label && t.literal) labels[t.subject] ??= t.object;
-      return { graph, labels, ownKinds, tree: tree ?? null, chips: chips ?? null };
+      const kinds: Record<string, string> = {};
+      for (const row of names?.table ?? []) {
+        if (!row.item) continue;
+        if (row.label) labels[row.item] ??= row.label;
+        if (row.kind) kinds[row.item] ??= row.kind;
+      }
+      return { graph, labels, kinds, ownKinds, tree: tree?.table ?? null, chips: chips?.table ?? null };
     },
   });
 }
@@ -85,13 +84,12 @@ function useView() {
  */
 export function useViewRows(model: OntologyModel | null, text: string | null, version: string) {
   const { loaded, view } = useView();
-  const look = useViewLook(loaded.data);
-  const run = usePresetGraph(model ? view : null, model!, text, version, look);
+  const run = usePresetGraph(model ? view : null, model!, text, version);
   return { data: run.data ?? null, pending: loaded.isPending || (!!view && !!text && run.isPending), error: loaded.error ?? run.error, style: loaded.data?.style ?? EMPTY_STYLE };
 }
 
-/** The selected view's details query (CONSTRUCT with $this) for one thing: the triples about it and the names of their predicates. */
-export function useViewDetails(model: OntologyModel, text: string | null, version: string, iri: string | null) {
+/** The selected view's details query (SELECT h r t with $this) for one thing: its rows. */
+export function useViewDetails(text: string | null, version: string, iri: string | null) {
   const { view } = useView();
   const query = view?.details;
   return useQuery({
@@ -99,7 +97,7 @@ export function useViewDetails(model: OntologyModel, text: string | null, versio
     enabled: !!query && !!text && !!iri && isIri(iri),
     staleTime: Infinity,
     retry: false,
-    queryFn: () => presetsApi.runDetails(query!, iri!, text!, version, model.prefixes),
+    queryFn: () => presetsApi.runForThing(query!, iri!, text!, version),
   });
 }
 
@@ -118,7 +116,7 @@ export function useViewOntology(model: OntologyModel | null, text: string | null
     staleTime: Infinity,
     retry: false,
     queryFn: async (): Promise<{ ontology: OntologyNode | null; summary: SelectRow[] | null }> => {
-      const run = (query: string | undefined) => (query ? presetsApi.runSelect(query, text!, version, model!.prefixes) : Promise.resolve(null));
+      const run = (query: string | undefined) => (query ? presetsApi.runSelect(query, text!, version) : Promise.resolve(null));
       const [rows, summary] = await Promise.all([run(view!.ontology), run(view!.summary)]);
       const row = rows?.find((r) => r.item && isIri(r.item));
       return { ontology: row ? { id: row.item!, label: row.label ?? null } : null, summary };
@@ -134,18 +132,16 @@ export function useViewOntology(model: OntologyModel | null, text: string | null
 export function useNodeFacts() {
   const { model, text, source } = useOntology();
   const version = `${source?.branch}@${source?.commit ?? ''}`;
-  const { loaded } = useView();
   const rows = useViewRows(model, text, version);
   const file = useViewOntology(model, text, version);
   const data = rows.data;
-  const names = loaded.data?.names;
-  const view = useMemo<ViewFacts | null>(() => (data ? { graph: data.graph, labels: data.labels, names: names ?? {} } : names ? { graph: null, labels: {}, names } : null), [data, names]);
+  const view = useMemo<ViewFacts | null>(() => (data ? { graph: data.graph, labels: data.labels, kinds: data.kinds } : null), [data]);
   const facts = useCallback((id: string): NodeFacts | null => (model ? nodeFacts(model, id, view) : null), [model, view]);
   return { facts, ontology: file.data?.ontology ?? null, summary: file.data?.summary ?? null, tree: data?.tree ?? null };
 }
 
-/** The selected view's relations query for one thing (with the closure of its anonymous values), and the legend names. */
-export function useViewRelations(model: OntologyModel, text: string | null, version: string, iri: string | null) {
+/** The selected view's relations query (SELECT h r t with $this) for one thing: its rows, and those of its anonymous values. */
+export function useViewRelations(text: string | null, version: string, iri: string | null) {
   const { loaded, view } = useView();
   const query = view?.relations;
   const run = useQuery({
@@ -153,7 +149,7 @@ export function useViewRelations(model: OntologyModel, text: string | null, vers
     enabled: !!query && !!text && !!iri && isIri(iri),
     staleTime: Infinity,
     retry: false,
-    queryFn: () => presetsApi.runRelations(query!, iri!, text!, version, model.prefixes),
+    queryFn: () => presetsApi.runForThing(query!, iri!, text!, version),
   });
-  return { ...run, names: loaded.data?.names ?? {}, none: !!loaded.data && !query };
+  return { ...run, none: !!loaded.data && !query };
 }
