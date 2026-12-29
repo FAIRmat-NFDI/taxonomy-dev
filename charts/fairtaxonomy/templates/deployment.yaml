@@ -28,6 +28,11 @@ spec:
           ports:
             - name: http
               containerPort: 4000
+          {{- if .Values.brandingConfigMap }}
+          env:
+            - name: BRANDING_DIR
+              value: /branding
+          {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "fairtaxonomy.fullname" . }}
@@ -41,6 +46,16 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.brandingConfigMap }}
+            - name: branding                    # logo files at /branding/<file>
+              mountPath: /branding
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if .Values.brandingConfigMap }}
+        - name: branding
+          configMap:
+            name: {{ .Values.brandingConfigMap }}
+        {{- end }}

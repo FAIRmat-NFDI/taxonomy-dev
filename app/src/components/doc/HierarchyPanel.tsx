@@ -2,6 +2,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Box, List, ListItem, Skeleton, Typography } from '@mui/material';
 import { FolderIcon, TreeCollapsedIcon, TreeExpandedIcon } from '@/assets';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { useViewRows } from '@/hooks/usePresets';
+import { nodeStyle } from './graph/graphStyle';
 import { buildOverview, filterOverview } from './overview';
 import { OverviewTree } from './OverviewTree';
 import { PanelBody } from './PanelBody';
@@ -33,15 +35,22 @@ function TreeSkeleton() {
 }
 
 /**
- * Column 1: grouped hierarchy (pyLODE groups, WebProtégé-style tree).
+ * Column 1: grouped hierarchy (WebProtégé-style tree) from the selected view's tree query.
  * Rendered in the desktop column and in the mobile nav drawer, so it depends on nothing
- * but Redux (the model) and the URL (the selection).
+ * but Redux (the model), the view's run (shared with its graph) and the URL (the selection, the view).
  */
 export function HierarchyPanel() {
-  const { status, model, source, access, error } = useOntology();
+  const { status, model, source, text, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
   const [showDeprecated] = useShowDeprecated();
-  const overview = useMemo(() => (model ? buildOverview(model, { hideDeprecated: !showDeprecated }) : null), [model, showDeprecated]);
+  const version = `${source?.branch}@${source?.commit ?? ''}`;
+  const view = useViewRows(model, text, version);
+  const overview = useMemo(() => {
+    if (!model || view.pending) return null;
+    const colorOf = (kind: string, order?: number) => nodeStyle(kind, order, view.style.legend.nodes[kind]).color;
+    const rows = view.data ? { rows: view.data.tree ?? [], graph: view.data.graph, labels: view.data.labels, colorOf } : null;
+    return buildOverview(model, rows, { hideDeprecated: !showDeprecated });
+  }, [model, view.pending, view.data, view.style, showDeprecated]);
 
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -62,7 +71,12 @@ export function HierarchyPanel() {
             {filtered.matches === 0 ? 'No matches' : `${filtered.matches} match${filtered.matches === 1 ? '' : 'es'}`}
           </Typography>
         )}
-        {(status === 'idle' || status === 'loading') && <TreeSkeleton />}
+        {(status === 'idle' || status === 'loading' || (status === 'ready' && view.pending)) && <TreeSkeleton />}
+        {status === 'ready' && view.error && (
+          <Alert severity="error" sx={{ mx: 1 }}>
+            The view’s tree query failed: {view.error.message}
+          </Alert>
+        )}
         {status === 'login-required' && (
           <Alert severity="info" sx={{ mx: 1 }}>
             {access?.reason === 'protected-branch' ? `Branch ${source?.branch} is protected.` : 'This repository is not public.'} Sign in to load

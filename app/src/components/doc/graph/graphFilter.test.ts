@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementDefinition } from 'cytoscape';
-import type { EdgeRelation, GraphNodeKind } from '@/api';
-import { countKinds, filterElements } from './graphFilter';
+import type { LinkKind, NodeKind } from '@/api';
+import { countKinds, filterElements, legendOrder } from './graphFilter';
 
-const node = (id: string, kind: GraphNodeKind): ElementDefinition => ({ group: 'nodes', data: { id, kind } });
-const edge = (source: string, target: string, relation: EdgeRelation): ElementDefinition => ({ group: 'edges', data: { id: `${source}-${target}`, source, target, relation } });
+const node = (id: string, kind: NodeKind): ElementDefinition => ({ group: 'nodes', data: { id, kind } });
+const edge = (source: string, target: string, relation: LinkKind): ElementDefinition => ({ group: 'edges', data: { id: `${source}-${target}`, source, target, relation } });
 
 const elements = [
   node('A', 'class'),
@@ -27,7 +27,7 @@ describe('graph legend filter', () => {
   });
 
   it('hidden link kinds are dropped; forced nodes stay', () => {
-    const f = { kinds: new Set<GraphNodeKind>(['class']), hiddenRelations: new Set<EdgeRelation>(['subClassOf']) };
+    const f = { kinds: new Set<NodeKind>(['class']), hiddenRelations: new Set<LinkKind>(['subClassOf']) };
     expect(ids(filterElements(elements, f, ['i']))).toEqual(['A', 'B', 'i', 'i-A']);
   });
 
@@ -35,5 +35,19 @@ describe('graph legend filter', () => {
     const c = countKinds(elements);
     expect(c.kinds.get('class')).toBe(2);
     expect(c.relations.get('domain')).toBe(1);
+  });
+});
+
+describe('legendOrder', () => {
+  it('OWL 2 kinds in their fixed order (all of them, not only profile kinds), then profile kinds by sh:order', () => {
+    const builtIn = ['class', 'objectProperty', 'resource'];
+    const order: Record<string, number> = { concept: 2, scheme: 1 };
+    expect(legendOrder(['resource', 'class'], builtIn, () => undefined)).toEqual(['class', 'resource']);
+    expect(legendOrder(['concept', 'resource', 'scheme'], builtIn, (k) => order[k])).toEqual(['resource', 'scheme', 'concept']);
+  });
+
+  it('counts carry a profile kind its name and order', () => {
+    const { names } = countKinds([{ group: 'nodes', data: { id: 'x', kind: 'concept', kindName: 'Concept', kindOrder: 2 } }]);
+    expect(names.get('node:concept')).toEqual({ name: 'Concept', order: 2 });
   });
 });

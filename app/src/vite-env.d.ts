@@ -14,6 +14,12 @@ interface ImportMetaEnv {
   readonly VITE_GITHUB_RAW_URL?: string;
   readonly VITE_GITHUB_WEB_URL?: string;
   readonly VITE_PROTECTED_BRANCHES_PUBLIC?: string;
+  readonly VITE_APP_TITLE?: string;
+  readonly VITE_LOGO_URL?: string;
+  readonly VITE_ABOUT_URL?: string;
+  readonly VITE_PRIMARY_COLOR?: string;
+  readonly VITE_SECONDARY_COLOR?: string;
+  readonly VITE_FONT_FAMILY?: string;
 }
 
 interface ImportMeta {

@@ -1,39 +1,42 @@
-import type { EntityKind, OntologyModel } from '@/api';
+import type { OntologyGraph, SelectRow } from '@/api';
 
 export interface EntityChip {
   /** Entity IRI. */
   id: string;
   label: string;
-  curie: string;
 }
 
-export interface EntityGroups {
-  classes: EntityChip[];
-  objectProperties: EntityChip[];
-  dataProperties: EntityChip[];
+/** A titled group of chips (one per ?group of the chips query). */
+export interface ChipGroupData {
+  title: string;
+  items: EntityChip[];
 }
 
 const byLabel = (a: EntityChip, b: EntityChip) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
 
 /**
- * Entities declared in the file, by kind, sorted by label — the same set /doc counts.
- * Punned entities appear in each of their kinds. `hideDeprecated` leaves deprecated ones out.
+ * The chips query's rows (SELECT ?item ?group ?label) as chip groups, in row order, each sorted by label. Names
+ * come from ?label, else the view's graph. Things the file only references (external) are left out, and deprecated
+ * ones when `hideDeprecated`.
  */
-export function entityGroups(model: OntologyModel, hideDeprecated = false): EntityGroups {
-  const pick = (kind: EntityKind) =>
-    Object.values(model.entities)
-      .filter((e) => e.declared && e.kinds.includes(kind) && !(hideDeprecated && e.deprecated))
-      .map((e) => ({ id: e.iri, label: e.label, curie: e.curie }))
-      .sort(byLabel);
-  return { classes: pick('class'), objectProperties: pick('objectProperty'), dataProperties: pick('datatypeProperty') };
+export function chipGroups(rows: SelectRow[], graph: OntologyGraph, hideDeprecated = false): ChipGroupData[] {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  const groups = new Map<string, Map<string, EntityChip>>();
+  for (const { item, group = '', label } of rows) {
+    if (!item || nodes.get(item)?.external || (hideDeprecated && nodes.get(item)?.deprecated)) continue;
+    const chips = groups.get(group) ?? new Map<string, EntityChip>();
+    groups.set(group, chips);
+    if (!chips.has(item)) chips.set(item, { id: item, label: label ?? nodes.get(item)?.label ?? item });
+  }
+  return [...groups].map(([title, chips]) => ({ title, items: [...chips.values()].sort(byLabel) }));
 }
 
-/** Case-insensitive match on label, CURIE or IRI; an empty query keeps everything. */
-export function filterGroups(groups: EntityGroups, query: string): EntityGroups {
+/** Case-insensitive match on label, CURIE or IRI in every group; an empty query keeps everything. */
+export function filterChipGroups(groups: ChipGroupData[], query: string): ChipGroupData[] {
   const q = query.trim().toLowerCase();
   if (!q) return groups;
-  const hit = (c: EntityChip) => c.label.toLowerCase().includes(q) || c.curie.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
-  return { classes: groups.classes.filter(hit), objectProperties: groups.objectProperties.filter(hit), dataProperties: groups.dataProperties.filter(hit) };
+  const hit = (c: EntityChip) => c.label.toLowerCase().includes(q) || c.id.toLowerCase().includes(q);
+  return groups.map((g) => ({ ...g, items: g.items.filter(hit) }));
 }
 
-export const groupSize = (g: EntityGroups) => g.classes.length + g.objectProperties.length + g.dataProperties.length;
+export const chipCount = (groups: ChipGroupData[]) => groups.reduce((n, g) => n + g.items.length, 0);

@@ -7,6 +7,7 @@ import { EntityPanel, HierarchyPanel } from '@/components/doc';
 import { ExternalNodeDialog } from '@/components/vocab/ExternalNodeDialog';
 import { isWebIri, nodeOrigin } from '@/components/vocab/nodeOrigin';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { useNodeFacts } from '@/hooks/usePresets';
 import { useVocabSelection } from '@/hooks/useVocabSelection';
 import { layout } from '@/theme';
 
@@ -31,13 +32,14 @@ export default function VocabPage() {
   const [selected, select] = useSelectedNode(); // provided by the layout from the path (see useVocabSelection)
   const { localName } = useVocabSelection();
   const { model, vocabBase } = useOntology();
+  const { facts, ontology } = useNodeFacts();
   // Download links only for terms that exist (an unknown /vocab/<name> shows the whole vocabulary's).
-  const local = selected && model?.entities[selected] ? localName(selected) : null;
-  const origin = useMemo(() => (model && selected ? nodeOrigin(model, selected, vocabBase ?? '') : null), [model, selected, vocabBase]);
+  const local = selected && model && facts(selected) && !facts(selected)!.blank ? localName(selected) : null;
+  const origin = useMemo(() => (model && selected ? nodeOrigin(selected, vocabBase ?? '', ontology?.id ?? null, facts) : null), [model, selected, vocabBase, ontology, facts]);
   const foreign = origin && origin.kind !== 'own' ? origin : null;
   // The dialog shows once per opened node; the reminder stays.
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
-  const owner = foreign?.kind === 'anonymous' && foreign.owner ? model?.entities[foreign.owner] : undefined;
+  const owner = foreign?.kind === 'anonymous' && foreign.owner ? facts(foreign.owner) : undefined;
 
   const downloads = (
     <Stack

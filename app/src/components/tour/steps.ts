@@ -1,5 +1,5 @@
 import type { Step } from 'react-joyride';
-import type { OntologyModel } from '@/api';
+import { isBlankId, type SelectRow } from '@/api';
 
 export type TourView = 'doc' | 'graph';
 
@@ -52,9 +52,9 @@ const docSteps = (canWrite: boolean): Step[] => [
     content: 'Switch between the readable overview and the Turtle source of this entry.',
   },
   {
-    target: mark('axiom-view'),
-    title: 'Axioms & relations',
-    content: 'The logical statements about this entry. The menu shows them in Manchester syntax, in Description Logic or as a diagram.',
+    target: mark('relations'),
+    title: 'Relations',
+    content: 'The links of this entry, both ways. Anonymous parts (restrictions, lists) open inline.',
   },
   {
     target: mark('graph-controls'),
@@ -117,8 +117,12 @@ const graphSteps = (canWrite: boolean): Step[] => [
 export const tourSteps = (view: TourView, canWriteIssues: boolean): Step[] =>
   view === 'doc' ? docSteps(canWriteIssues) : graphSteps(canWriteIssues);
 
-/** Node opened for the /doc tour when none is selected: the axiom and graph steps need one with relations. */
-export function exampleNode(model: OntologyModel): string | null {
-  const classes = Object.values(model.entities).filter((e) => e.declared && !e.deprecated && e.kinds.includes('class'));
-  return (classes.find((e) => e.parents.length && e.children.length) ?? classes[0])?.iri ?? null;
+/**
+ * Node opened for the /doc tour when none is selected: the relations and graph steps need one with relations, so
+ * the first of the view's tree rows that has a parent and children, else the first row.
+ */
+export function exampleNode(tree: SelectRow[] | null): string | null {
+  const rows = (tree ?? []).filter((r) => r.item && !isBlankId(r.item));
+  const parents = new Set(rows.map((r) => r.parent));
+  return (rows.find((r) => r.parent && r.parent !== r.item && parents.has(r.item)) ?? rows[0])?.item ?? null;
 }

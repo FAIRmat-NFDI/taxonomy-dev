@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildOntologyGraph, graphRootFor, materialize, parseTurtle, type OntologyGraph, type OntologyModel } from '@/api';
+import { graphRootFor, type OntologyGraph, type OntologyModel } from '@/api';
+import { runView } from '@/api/rdf/runView.testing';
 import { createGraphIndex, fullGraph, neighbourhood, subgraphOf } from './neighbourhood';
 
 const NS = 'https://example.org/fairmat/playground#';
@@ -9,21 +10,22 @@ let graph: OntologyGraph;
 
 beforeAll(async () => {
   const text = readFileSync(new URL('../../../../../samples/example-main.ttl', import.meta.url), 'utf8');
-  model = materialize(await parseTurtle(text));
-  graph = buildOntologyGraph(model);
+  ({ model, graph } = await runView(text));
 });
 
 const ids = (elements: Array<{ group?: string; data: { id?: string } }>) => elements.filter((e) => e.group === 'nodes').map((e) => e.data.id);
 
-describe('buildOntologyGraph', () => {
+describe('the default view graph', () => {
   it('flattens simple restrictions into one labelled edge', () => {
     expect(graph.edges).toContainEqual(expect.objectContaining({ source: `${NS}CoatedSubstrate`, target: `${NS}Layer`, label: 'has component some' }));
     expect(graph.edges).toContainEqual(expect.objectContaining({ source: `${NS}Bilayer` }));
   });
 
   it('centres a flattened restriction on its owner', () => {
-    const restriction = Object.values(model.expressions).find((x) => x.text === 'has component some layer')!;
-    expect(graphRootFor(model, graph, restriction.id)).toBe(`${NS}CoatedSubstrate`);
+    const OWL = 'http://www.w3.org/2002/07/owl#';
+    const has = (id: string, p: string, o: string) => model.document.nodes[id]!.triples.some((t) => t.predicate === p && t.object === o);
+    const restriction = Object.keys(model.document.nodes).find((id) => !id.includes(':') && has(id, `${OWL}onProperty`, `${NS}hasComponent`) && has(id, `${OWL}someValuesFrom`, `${NS}Layer`))!;
+    expect(graphRootFor(model, graph, restriction)).toBe(`${NS}CoatedSubstrate`);
   });
 });
 

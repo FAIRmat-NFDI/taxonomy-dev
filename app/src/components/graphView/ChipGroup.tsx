@@ -47,7 +47,7 @@ export function ChipGroup({ title, level = 'header', items, selected, onToggle }
       ) : (
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75 }}>
           {shown.map((item) => (
-            <Tooltip key={item.id} title={item.curie} placement="top" describeChild>
+            <Tooltip key={item.id} title={item.id} placement="top" describeChild>
               <Chip
                 label={item.label}
                 size="small"

@@ -1,112 +1,56 @@
-import type { LoadedSource, OntologyModel } from '@/api';
+import type { ReactNode } from 'react';
+import type { LineSpan, LoadedSource, NodeFacts, OntologyModel, SelectRow } from '@/api';
+import type { OntologyNode } from '@/hooks/usePresets';
+import { LineLink } from './LineLink';
 import type { PropertyRow } from './PropertySection';
 
-const KIND_LABEL: Record<string, string> = {
-  class: 'Class',
-  objectProperty: 'Object property',
-  datatypeProperty: 'Data property',
-  annotationProperty: 'Annotation property',
-  individual: 'Individual',
-  datatype: 'Datatype',
-};
+const joinNodes = (nodes: ReactNode[]) => nodes.flatMap((n, i) => (i ? [', ', n] : [n]));
 
 export interface NodeView {
   title: string;
   sections: Array<{ title?: string; rows: PropertyRow[] }>;
 }
 
-/** Summary of whatever `?node=` points at (entity, expression, axiom, or the ontology header). */
-export function describeNode(model: OntologyModel, id: string): NodeView | null {
-  const name = (iri: string) => model.entities[iri]?.label ?? model.axioms[iri]?.text ?? iri;
-
-  if (model.header?.iri === id) {
-    const h = model.header;
-    return {
-      title: h.label,
-      sections: [
-        {
-          rows: [
-            { label: 'IRI', value: h.iri },
-            { label: 'Kind', value: 'Ontology' },
-          ],
-        },
-      ],
-    };
-  }
-
-  const entity = model.entities[id];
-  if (entity) {
-    const rows: PropertyRow[] = [
-      { label: 'IRI', value: entity.iri },
-      { label: 'Kind', value: entity.kinds.map((k) => KIND_LABEL[k]).join(', ') + (entity.declared ? '' : ' (not declared in this file)') },
-    ];
-    if (entity.deprecated) rows.push({ label: 'Status', value: 'Deprecated' });
-    return { title: entity.label, sections: [{ rows }] };
-  }
-
-  // A GCI's left-hand side is both an axiom and an expression; show it as the axiom.
-  const axiom = model.axioms[id];
-  if (axiom) {
-    return {
-      title: axiom.text,
-      sections: [
-        {
-          rows: [
-            { label: 'Axiom', value: axiom.text },
-            { label: 'Kind', value: axiom.kind },
-            { label: 'Members', value: axiom.members.map(name).join(', ') || '—' },
-          ],
-        },
-      ],
-    };
-  }
-  const expression = model.expressions[id];
-  if (expression) {
-    return {
-      title: expression.text,
-      sections: [
-        {
-          rows: [
-            { label: 'Expression', value: expression.text },
-            { label: 'Kind', value: expression.kind },
-            { label: 'Used by', value: expression.owners.map(name).join(', ') || '—' },
-          ],
-        },
-      ],
-    };
-  }
-
-  return null;
+/**
+ * Summary of whatever `?node=` points at, from the view (name, kind) and the file (lines, who points at it): the
+ * same for a class, an anonymous expression, an axiom or the ontology itself. Null when nothing has that id.
+ */
+export function describeNode(facts: NodeFacts | null, source: LoadedSource, nameOf: (id: string) => string, ontology: OntologyNode | null): NodeView | null {
+  if (!facts) return null;
+  const lines = (spans: LineSpan[]) => (spans.length ? joinNodes(spans.map((s) => <LineLink key={s.start} source={source} span={s} />)) : '—');
+  const rows: PropertyRow[] = [
+    { label: 'IRI', value: facts.blank ? 'anonymous (no IRI)' : facts.id },
+    { label: 'Kind', value: (facts.kind ?? '—') + (facts.external ? ' (not defined in this file)' : '') },
+    { label: 'Defined at', value: lines(facts.spans) },
+  ];
+  if (facts.deprecated) rows.push({ label: 'Status', value: 'Deprecated' });
+  if (facts.blank) rows.push({ label: 'Used by', value: facts.incoming.map(nameOf).join(', ') || '—' });
+  return { title: (ontology?.id === facts.id ? ontology.label : null) ?? facts.label, sections: [{ rows }] };
 }
 
-/** What /doc shows before anything is selected. */
-/** `accessLabel` replaces the default access text (e.g. for the published vocabulary). */
-export function describeOntology(model: OntologyModel, source: LoadedSource, readOnly: boolean, accessLabel?: string): NodeView {
-  const { stats } = model;
-  return {
-    title: model.header?.label ?? source.path,
-    sections: [
-      {
-        rows: [
-          { label: 'Source', value: `${source.owner}/${source.repo} · ${source.branch} · ${source.path}` },
-          { label: 'Access', value: accessLabel ?? (readOnly ? 'Public, read-only (sign in to comment)' : 'Signed in') },
-          { label: 'Size', value: `${stats.lines.toLocaleString()} lines · ${stats.triples.toLocaleString()} triples` },
-        ],
-      },
-      {
-        title: 'Contents',
-        rows: [
-          { label: 'Classes', value: stats.entities.class },
-          { label: 'Object properties', value: stats.entities.objectProperty },
-          { label: 'Data properties', value: stats.entities.datatypeProperty },
-          { label: 'Annotation properties', value: stats.entities.annotationProperty },
-          { label: 'Individuals', value: stats.entities.individual },
-          { label: 'Datatypes', value: stats.entities.datatype },
-          { label: 'Class expressions', value: stats.expressions },
-          { label: 'Axioms', value: stats.axioms },
-          { label: 'Cycles', value: model.cycles.length },
-        ],
-      },
-    ],
-  };
+/**
+ * What /doc shows before anything is selected: the ontology's name (the view's ontology query), the file's size,
+ * and the view's summary rows. `accessLabel` replaces the default access text (e.g. for the published vocabulary).
+ */
+export function describeOntology(
+  model: OntologyModel,
+  source: LoadedSource,
+  readOnly: boolean,
+  accessLabel: string | undefined,
+  ontology: OntologyNode | null,
+  summary: SelectRow[] | null,
+): NodeView {
+  const { lineCount, tripleCount } = model.document;
+  const sections: NodeView['sections'] = [
+    {
+      rows: [
+        { label: 'Source', value: `${source.owner}/${source.repo} · ${source.branch} · ${source.path}` },
+        { label: 'Access', value: accessLabel ?? (readOnly ? 'Public, read-only (sign in to comment)' : 'Signed in') },
+        { label: 'Size', value: `${lineCount.toLocaleString()} lines · ${tripleCount.toLocaleString()} triples` },
+      ],
+    },
+  ];
+  const contents = (summary ?? []).filter((r) => r.label);
+  if (contents.length) sections.push({ title: 'Contents', rows: contents.map((r) => ({ label: r.label!, value: r.count ?? '—' })) });
+  return { title: ontology?.label ?? source.path, sections };
 }

@@ -1,7 +1,7 @@
 import { config } from '@/config';
 import { request } from './http';
 import type { LoadedSource, OntologyLoadResult } from './ontology';
-import { materializeTurtle } from './rdf/engine';
+import { modelFromTurtle } from './rdf/engine';
 
 /** What the backend's /vocab serves (GET /vocab/_status). */
 export interface VocabStatus {
@@ -35,7 +35,7 @@ export async function loadVocabulary(): Promise<Extract<OntologyLoadResult, { st
     path: status.source?.path ?? config.source.path,
     commit: null,
   };
-  const model = await materializeTurtle(text);
+  const model = await modelFromTurtle(text);
   return {
     status: 'ready',
     source,

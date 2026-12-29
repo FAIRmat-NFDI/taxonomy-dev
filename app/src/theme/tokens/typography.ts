@@ -7,9 +7,6 @@
  */
 export const fontFamily = ['"Titillium Web"', 'sans-serif'].join(',');
 
-/** Description-logic formulas: system math / serif fonts with the logic symbols (⊑ ⊓ ∃ …). */
-export const mathFontFamily = ['"STIX Two Math"', '"Cambria Math"', '"Latin Modern Math"', '"DejaVu Serif"', 'serif'].join(',');
-
 /** Code (Turtle source); system monospace fonts, nothing extra to load. */
 export const monoFontFamily = ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', '"Liberation Mono"', 'monospace'].join(',');
 

@@ -1,13 +1,14 @@
-import type { CommentAnchor, LineSpan, LoadedSource, OntologyModel } from '@/api';
+import type { CommentAnchor, LineSpan, LoadedSource, NodeFacts } from '@/api';
+import type { OntologyNode } from '@/hooks/usePresets';
 import { config } from '@/config';
 
 /**
- * What an issue is about: the selected node (or, with nothing selected, the ontology header)
- * materialized to its place in the file — lines, branch and commit — so the issue links back
+ * What an issue is about: the selected node (or, with nothing selected, the ontology itself)
+ * at its place in the file — lines, branch and commit — so the issue links back
  * to exactly the Turtle it discusses.
  */
 export interface IssueReference {
-  /** Node id (entity IRI, expression / axiom id). */
+  /** Node id (an IRI, or an anonymous node's id). */
   nodeId: string;
   label: string;
   kind: string;
@@ -23,15 +24,6 @@ export interface IssueReference {
   markdown: string;
 }
 
-const KIND_LABEL: Record<string, string> = {
-  class: 'Class',
-  objectProperty: 'Object property',
-  datatypeProperty: 'Data property',
-  annotationProperty: 'Annotation property',
-  individual: 'Individual',
-  datatype: 'Datatype',
-};
-
 /** GitHub link to a line range of the ontology file. */
 export function sourceUrl(source: LoadedSource, span: LineSpan): string {
   const lines = span.start === span.end ? `L${span.start}` : `L${span.start}-L${span.end}`;
@@ -40,34 +32,17 @@ export function sourceUrl(source: LoadedSource, span: LineSpan): string {
 
 const linesText = (span: LineSpan) => (span.start === span.end ? `L${span.start}` : `L${span.start}–L${span.end}`);
 
-export function issueReference(model: OntologyModel, source: LoadedSource, nodeId: string | null): IssueReference | null {
-  const id = nodeId ?? model.header?.iri ?? null;
-  if (!id) return null;
-
-  let label: string;
-  let kind: string;
-  let iri: string | undefined;
-  let spans: LineSpan[];
-  const entity = model.entities[id];
-  if (model.header?.iri === id) {
-    label = model.header.label;
-    kind = 'Ontology';
-    iri = id;
-    spans = model.header.location ? [model.header.location] : [];
-  } else if (entity) {
-    label = entity.label;
-    kind = entity.kinds.map((k) => KIND_LABEL[k] ?? k).join(', ') || 'Entity';
-    iri = entity.iri;
-    spans = entity.locations;
-  } else if (model.axioms[id]) {
-    label = model.axioms[id]!.text;
-    kind = 'Axiom';
-    spans = [model.axioms[id]!.location];
-  } else if (model.expressions[id]) {
-    label = model.expressions[id]!.text;
-    kind = 'Class expression';
-    spans = [model.expressions[id]!.location];
-  } else return null;
+/**
+ * The reference for one node (its facts from the view and the file); the ontology's own name (its view query) for
+ * the ontology itself. Null for no node.
+ */
+export function issueReference(source: LoadedSource, node: NodeFacts | null, ontology: OntologyNode | null = null): IssueReference | null {
+  if (!node) return null;
+  const id = node.id;
+  const label = (ontology?.id === id ? ontology.label : null) ?? node.label;
+  const kind = node.kind ?? (node.blank ? 'Anonymous node' : 'Resource');
+  const iri = node.blank ? undefined : id;
+  const spans = node.spans;
 
   const ref = source.commit ?? source.branch;
   const first = spans[0];

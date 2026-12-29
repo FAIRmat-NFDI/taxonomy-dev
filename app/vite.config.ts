@@ -63,6 +63,8 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       include: ['src/**/*.test.ts'],
+      // The graph look (src/api/presets/style.css, read with ?raw) is real input in tests, not a page style.
+      css: { include: [/presets[\\/]style[\\/][^\\/]+\.css/] },
     },
   };
 });

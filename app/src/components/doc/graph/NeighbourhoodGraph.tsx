@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Box, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, withoutDeprecated, type OntologyModel } from '@/api';
+import { graphRootFor, type LoadedSource, type OntologyModel } from '@/api';
 import { CloseIcon, FullscreenIcon } from '@/assets';
 import { GraphCanvas } from './GraphCanvas';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, type Direction } from './neighbourhood';
+import { usePresetView } from './usePresetView';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 interface NeighbourhoodGraphProps {
   model: OntologyModel;
+  /** File text and source, for the graph presets (their rules query the file). */
+  text: string | null;
+  source: LoadedSource;
   /** Selected node (entity IRI or expression id). */
   nodeId: string;
   onSelect: (id: string) => void;
@@ -20,13 +24,22 @@ interface NeighbourhoodGraphProps {
  * Graph block under the details / code view: the selected node and its neighbours up to N steps,
  * following inward, outward, or all edges. Opens in a large dialog for exploring.
  * Click a node to see its full name; double-click it to open that node (and its neighbourhood).
+ * A view chip draws the neighbourhood in that view's graph instead of the default view's.
  */
-export default function NeighbourhoodGraph({ model, nodeId, onSelect }: NeighbourhoodGraphProps) {
+export default function NeighbourhoodGraph({ model, text, source, nodeId, onSelect }: NeighbourhoodGraphProps) {
   const [showDeprecated] = useShowDeprecated();
-  const whole = useMemo(() => buildOntologyGraph(model), [model]);
-  // A deprecated node opened directly keeps its own graph.
-  const keep = model.entities[nodeId]?.deprecated ? nodeId : null;
-  const graph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole, keep)), [model, whole, showDeprecated, keep]);
+  // The node opened always stays (also when it is deprecated).
+  const keep = nodeId;
+  // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
+  const legendFilter = useGraphFilter();
+  const { graph, loading, preset, presetRow, presetError, style } = usePresetView({
+    model,
+    text,
+    version: `${source.branch}@${source.commit ?? ''}`,
+    showDeprecated,
+    keep,
+    legendFilter,
+  });
   const index = useMemo(() => createGraphIndex(graph), [graph]);
   const rootId = graphRootFor(model, graph, nodeId);
 
@@ -41,10 +54,28 @@ export default function NeighbourhoodGraph({ model, nodeId, onSelect }: Neighbou
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
 
   const view = useMemo(() => (rootId ? neighbourhood(index, rootId, direction, depth) : null), [index, rootId, direction, depth]);
-  // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
-  const legendFilter = useGraphFilter();
   const elements = useMemo(() => (view ? filterElements(view.elements, legendFilter.filter, [rootId]) : []), [view, legendFilter.filter, rootId]);
-  if (!rootId || !view) return null;
+  // Not in the base graph: no block. Not in the preset's graph: say so, keep the chips to switch back.
+  if (loading)
+    return (
+      <Paper sx={{ borderRadius: 2, p: 3 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }} role="status">
+          Drawing the graph…
+        </Typography>
+      </Paper>
+    );
+  if (!rootId && !preset && !presetError) return null;
+  const chipsOnly = presetRow && <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>{presetRow}</Box>;
+  if (!rootId || !view)
+    return (
+      <Paper sx={{ borderRadius: 2, overflow: 'hidden' }}>
+        {presetError}
+        <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
+          This node is not part of the {preset?.title} graph.
+        </Typography>
+        {chipsOnly}
+      </Paper>
+    );
   const nodeCount = elements.filter((e) => e.group === 'nodes').length;
   const edgeCount = elements.length - nodeCount;
 
@@ -57,6 +88,7 @@ export default function NeighbourhoodGraph({ model, nodeId, onSelect }: Neighbou
 
   return (
     <Paper sx={{ borderRadius: 2, overflow: 'hidden' }}>
+      {presetError}
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
         <Box sx={{ flexGrow: 1, minWidth: 120 }}>
           <Typography variant="subtitle2">Graph</Typography>
@@ -73,13 +105,16 @@ export default function NeighbourhoodGraph({ model, nodeId, onSelect }: Neighbou
       </Stack>
 
       {empty ? (
-        <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
-          No {direction === 'in' ? 'inward' : direction === 'out' ? 'outward' : ''} links from this node.
-        </Typography>
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
+            No {direction === 'in' ? 'inward' : direction === 'out' ? 'outward' : ''} links from this node.
+          </Typography>
+          {chipsOnly}
+        </>
       ) : (
         <>
-          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} height={360} />}
-          <GraphLegend elements={view.elements} controls={legendFilter} />
+          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={style.rules} height={360} />}
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
         </>
       )}
 
@@ -110,9 +145,9 @@ export default function NeighbourhoodGraph({ model, nodeId, onSelect }: Neighbou
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>
-            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} height="100%" />}
+            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={style.rules} height="100%" />}
           </Box>
-          {!empty && <GraphLegend elements={view.elements} controls={legendFilter} />}
+          {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />}
         </DialogContent>
       </Dialog>
     </Paper>

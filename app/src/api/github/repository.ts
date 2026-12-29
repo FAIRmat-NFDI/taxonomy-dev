@@ -34,6 +34,12 @@ export async function listFiles(directory = '', ref = config.source.branch): Pro
     .map((e) => ({ path: e.path, name: e.name, sha: e.sha }));
 }
 
+/** Every file of a commit or branch with its size: one request (GitHub's git trees API, recursive). */
+export async function listTree(ref: string): Promise<Array<{ path: string; size: number }>> {
+  const data = await gh.get<{ tree: Array<{ path: string; type: string; size?: number }> }>(`${repo()}/git/trees/${encodeURIComponent(ref)}`, { recursive: 1 });
+  return data.tree.filter((e) => e.type === 'blob').map((e) => ({ path: e.path, size: e.size ?? 0 }));
+}
+
 /** GitHub REST without any credentials — what a signed-out visitor can see. */
 const anonymous = { baseUrl: config.githubApiUrl, headers: { Accept: 'application/vnd.github+json' } };
 

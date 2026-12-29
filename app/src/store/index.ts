@@ -5,12 +5,12 @@ import { ontologyReducer } from './ontologySlice';
 import { sourceReducer } from './sourceSlice';
 import { uiReducer } from './uiSlice';
 
-/** The materialized model and source text can be large and is replaced as a whole — skip the dev-only deep checks on it. */
+/** The model (the file as RDF) and source text can be large and is replaced as a whole — skip the dev-only deep checks on it. */
 const LARGE_PATHS = ['ontology.model', 'ontology.text'];
 
 /**
  * Redux holds app state: who is signed in, which branch is selected, and the
- * loaded ontology (access decision + materialized node model).
+ * loaded ontology (access decision + the file as RDF).
  * Other GitHub data (branch list, issues) is cached by React Query (see hooks/).
  */
 export function makeStore() {

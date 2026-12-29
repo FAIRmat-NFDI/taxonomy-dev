@@ -3,6 +3,7 @@ import { useMediaQuery, useTheme } from '@mui/material';
 import { ACTIONS, EVENTS, Joyride, type EventHandler } from 'react-joyride';
 import { useIssuePermission } from '@/hooks/useIssues';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { useNodeFacts } from '@/hooks/usePresets';
 import { tourEnded, useAppDispatch, useAppSelector } from '@/store';
 import { exampleNode, tourSteps, type TourView } from './steps';
 import { TourCard } from './TourCard';
@@ -18,6 +19,7 @@ export function GuidedTour({ view }: { view: TourView }) {
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
   const { status, model, access } = useOntology();
   const [selected, select] = useSelectedNode();
+  const { facts, tree } = useNodeFacts();
   const requested = useAppSelector((s) => s.ui.tourRequested);
   const [seen, setSeen] = useState(() => isTourSeen(view));
 
@@ -25,10 +27,12 @@ export function GuidedTour({ view }: { view: TourView }) {
   const steps = useMemo(() => tourSteps(view, canWrite), [view, canWrite]);
 
   if (!isDesktop || status !== 'ready' || !model || (seen && !requested)) return null;
+  // /doc opens an example node from the view's tree rows: wait for them (unless a node is open already).
+  if (view === 'doc' && !selected && !tree) return null;
 
   const onEvent: EventHandler = ({ type, action }, controls) => {
-    if (view === 'doc' && type === EVENTS.TOUR_START && !(selected && model.entities[selected])) {
-      const example = exampleNode(model);
+    if (view === 'doc' && type === EVENTS.TOUR_START && !(selected && facts(selected))) {
+      const example = exampleNode(tree);
       if (example) select(example);
     }
     if (type === EVENTS.STEP_AFTER && action === ACTIONS.CLOSE) controls.skip(); // Escape ends the tour

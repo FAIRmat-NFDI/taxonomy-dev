@@ -2,12 +2,13 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Box, IconButton, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation } from 'react-router';
 import { OpenInViewIcon, PaneCollapseIcon } from '@/assets';
-import { AxiomSection, CommentsPanel, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, DEFAULT_AXIOM_VIEW, describeNode, describeOntology, type AxiomView } from '@/components/doc';
+import { CommentsPanel, RelationsSection, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
 import { paths } from '@/routes/paths';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
-import { entityGroups, filterGroups, groupSize } from './entityGroups';
+import { chipCount, chipGroups, filterChipGroups } from './entityGroups';
+import { useNodeFacts, useViewRows } from '@/hooks/usePresets';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /* /graph panes. Each pane = PanelHeader (stays) + PanelBody (scrolls), exactly like /doc. */
@@ -27,19 +28,20 @@ function ChipsSkeleton() {
 }
 
 /**
- * Column 1 (div_1): classes and properties (object / data) of the loaded ontology as chips,
+ * Column 1 (div_1): the selected view's chips query as chip groups (e.g. classes, object / data properties),
  * with one search that filters all groups. In the nav drawer on small screens.
  */
 export function GraphSidebarPanel() {
-  const { status, model, source, access, error } = useOntology();
+  const { status, model, source, text, access, error } = useOntology();
   // One selected entity at a time, in the URL like /doc (?node=…); shared with the issues block.
   const [selected, select] = useSelectedNode();
   const toggle = (id: string) => select(id === selected ? null : id);
   const [showDeprecated] = useShowDeprecated();
-  const groups = useMemo(() => (model ? entityGroups(model, !showDeprecated) : null), [model, showDeprecated]);
+  const view = useViewRows(model, text, `${source?.branch}@${source?.commit ?? ''}`);
+  const groups = useMemo(() => (model && view.data ? chipGroups(view.data.chips ?? [], view.data.graph, !showDeprecated) : null), [model, view.data, showDeprecated]);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const filtered = useMemo(() => (groups ? filterGroups(groups, deferredQuery) : null), [groups, deferredQuery]);
+  const filtered = useMemo(() => (groups ? filterChipGroups(groups, deferredQuery) : null), [groups, deferredQuery]);
   const searching = !!deferredQuery.trim();
 
   return (
@@ -53,7 +55,7 @@ export function GraphSidebarPanel() {
         searchLabel="Search entities"
       />
       <PanelBody>
-        {(status === 'idle' || status === 'loading') && (
+        {(status === 'idle' || status === 'loading' || (status === 'ready' && view.pending)) && (
           <Stack spacing={3}>
             <ChipsSkeleton />
             <ChipsSkeleton />
@@ -65,22 +67,18 @@ export function GraphSidebarPanel() {
           </Alert>
         )}
         {status === 'error' && <Alert severity="error">{error?.message}</Alert>}
+        {status === 'ready' && view.error && <Alert severity="error">The view’s chips query failed: {view.error.message}</Alert>}
         {status === 'ready' && filtered && (
           // Keyed by the query: a new search starts again at 15 chips per group.
           <Stack key={deferredQuery} spacing={3}>
             {searching && (
               <Typography variant="caption" color="text.secondary" role="status">
-                {groupSize(filtered) === 0 ? 'No matches' : `${groupSize(filtered)} match${groupSize(filtered) === 1 ? '' : 'es'}`}
+                {chipCount(filtered) === 0 ? 'No matches' : `${chipCount(filtered)} match${chipCount(filtered) === 1 ? '' : 'es'}`}
               </Typography>
             )}
-            <ChipGroup title="Classes" items={filtered.classes} selected={selected} onToggle={toggle} />
-            <Stack spacing={2}>
-              <Typography variant="subtitle1" component="h3">
-                Properties ({filtered.objectProperties.length + filtered.dataProperties.length})
-              </Typography>
-              <ChipGroup title="Object properties" level="subheader" items={filtered.objectProperties} selected={selected} onToggle={toggle} />
-              <ChipGroup title="Data properties" level="subheader" items={filtered.dataProperties} selected={selected} onToggle={toggle} />
-            </Stack>
+            {filtered.map((g) => (
+              <ChipGroup key={g.title} title={g.title} items={g.items} selected={selected} onToggle={toggle} />
+            ))}
           </Stack>
         )}
       </PanelBody>
@@ -123,12 +121,14 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const { status, model, source, text, access } = useOntology();
   const [selected] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
-  const [axiomView, setAxiomView] = useState<AxiomView>(DEFAULT_AXIOM_VIEW);
   const location = useLocation();
 
+  const { facts, ontology, summary } = useNodeFacts();
   const ready = status === 'ready' && model && source;
-  const view = ready ? (selected ? describeNode(model, selected) : describeOntology(model, source, !access?.canComment)) : null;
-  const iri = selected ? (model?.entities[selected]?.iri ?? (model?.header?.iri === selected ? selected : undefined)) : model?.header?.iri;
+  const nameOf = (id: string) => facts(id)?.label ?? id;
+  const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, undefined, ontology, summary)) : null;
+  const selectedFacts = selected ? facts(selected) : null;
+  const iri = selected ? (selectedFacts && !selectedFacts.blank ? selected : undefined) : ontology?.id;
   // Keep the branch when jumping to /doc.
   const docParams = new URLSearchParams(location.search);
   docParams.delete('node');
@@ -170,19 +170,13 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
               text={text}
               source={source}
               nodeId={selected}
+              ontologyId={ontology?.id ?? null}
               view={view}
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}
             />
-            {/* Same section as /doc: logical axioms both ways, the menu switches the notation */}
-            {selected && model.header?.iri !== selected && (
-              <AxiomSection
-                model={model}
-                nodeId={selected}
-                view={axiomView}
-                onViewChange={setAxiomView}
-              />
-            )}
+            {/* Same section as /doc: the view's relations query, both ways */}
+            {selected && ontology?.id !== selected && <RelationsSection model={model} text={text} source={source} nodeId={selected} />}
           </Stack>
         )}
       </PanelBody>

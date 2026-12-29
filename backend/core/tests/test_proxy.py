@@ -23,6 +23,18 @@ def test_mirrors_github_paths_with_an_installation_token(app_token, github):
     assert forwarded["headers"]["authorization"] == "Bearer ghs_installation"
 
 
+def test_lists_a_commits_files_for_the_repository_presets(app_token, github):
+    client, auth = app_token
+    sha = "6f32bbe62375ad0b7fd275972203c7789558ab77"
+    res = client.get(f"/github/repos/FAIRmat-NFDI/ontology/git/trees/{sha}?recursive=1", headers=auth)
+    assert res.status_code == 200
+    assert github.calls[-1]["url"] == f"https://api.github.com/repos/FAIRmat-NFDI/ontology/git/trees/{sha}?recursive=1"
+    proxy = client.app.state.services.github_proxy
+    assert proxy.match("GET", "/repos/FAIRmat-NFDI/ontology/git/trees/feature%2Fx") is not None
+    assert proxy.match("GET", "/repos/FAIRmat-NFDI/ontology/git/trees/a/b") is None
+    assert proxy.match("POST", "/repos/FAIRmat-NFDI/ontology/git/trees/x") is None
+
+
 def test_creates_issues_with_attribution_and_only_allowed_fields(app_token, github):
     client, auth = app_token
     res = client.post("/github/repos/FAIRmat-NFDI/ontology/issues", json={"title": "Typo", "body": "Fix label", "assignees": ["x"]}, headers=auth)

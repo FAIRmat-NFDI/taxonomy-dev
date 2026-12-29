@@ -18,7 +18,7 @@ export function IssueReferenceCard({ reference, source, text }: IssueReferenceCa
   const snippet = useMemo(() => (text && first ? text.split('\n').slice(first.start - 1, first.end).join('\n') : null), [text, first]);
 
   return (
-    <Paper variant="outlined" sx={{ borderRadius: 2, bgcolor: 'nomad.backgroundPrimary' }}>
+    <Paper variant="outlined" sx={{ borderRadius: 2, bgcolor: 'background.default' }}>
       <Stack spacing={1} sx={{ p: 2 }}>
         <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.5 }}>
           Reference

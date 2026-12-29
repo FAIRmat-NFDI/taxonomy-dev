@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { materialize, parseTurtle } from '@/api';
+import { runView } from '@/api/rdf/runView.testing';
 import { exampleNode, tourSteps, type TourView } from './steps';
 
 const VIEWS = ['doc', 'graph'] as const;
@@ -17,11 +17,12 @@ describe('guided tour', () => {
     expect(issuesText(view, true)).not.toContain('Login');
   });
 
-  it('opens a class with parents and children as the example', async () => {
-    const model = materialize(await parseTurtle(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')));
-    const entity = model.entities[exampleNode(model)!]!;
-    expect(entity.kinds).toContain('class');
-    expect(entity.parents.length).toBeGreaterThan(0);
-    expect(entity.children.length).toBeGreaterThan(0);
+  it('opens a tree row with a parent and children as the example (the view\'s tree query)', async () => {
+    const { tree, facts } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
+    const id = exampleNode(tree)!;
+    expect(facts(id)?.kind).toBe('Class');
+    expect(tree.some((r) => r.item === id && r.parent && r.parent !== id)).toBe(true);
+    expect(tree.some((r) => r.parent === id)).toBe(true);
+    expect(exampleNode([])).toBeNull();
   });
 });

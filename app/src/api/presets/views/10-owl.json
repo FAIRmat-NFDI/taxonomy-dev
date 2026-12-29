@@ -1,0 +1,30 @@
+{
+  "views": [
+    {
+      "id": "owl",
+      "title": "OWL",
+      "description": "Every OWL 2 construct of the ontology.",
+      "default": true,
+      "graph": [
+        "owl/labels.rq",
+        "owl/entities.rq",
+        "owl/lists.rq",
+        "owl/restrictions.rq",
+        "owl/expressions.rq",
+        "owl/kinds.rq"
+      ],
+      "show": [
+        "owl:Class"
+      ],
+      "draw": "owl/draw.rq",
+      "labels": "owl/names.rq",
+      "tree": "owl/tree.rq",
+      "chips": "owl/chips.rq",
+      "details": "owl/annotations.rq",
+      "relations": "owl/relations.rq",
+      "deprecated": "owl/deprecated.rq",
+      "ontology": "owl/ontology.rq",
+      "summary": "owl/summary.rq"
+    }
+  ]
+}

@@ -2,8 +2,9 @@ import { lazy, Suspense, useState } from 'react';
 import { Alert, LinearProgress, Skeleton, Stack } from '@mui/material';
 import { LoadingBackdrop } from '@/components/common';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
-import { AxiomSection } from './AxiomSection';
-import { DEFAULT_AXIOM_VIEW, type AxiomView } from './axioms/views';
+import { config } from '@/config';
+import { useNodeFacts } from '@/hooks/usePresets';
+import { RelationsSection } from './RelationsSection';
 import { describeNode, describeOntology } from './nodeView';
 import { OverviewSection } from './OverviewSection';
 import { PanelBody } from './PanelBody';
@@ -22,7 +23,7 @@ const SKELETON_SECTIONS: Array<{ title?: string; rows: PropertyRow[] }> = [
 /**
  * Column 2 for the selected node (`?node=`):
  *   1 Overview             identity + annotations      (`<>` → Turtle source)
- *   2 Axioms & relations   logical axioms, both ways   (menu → other notations)
+ *   2 Relations            the view's relations query, both ways (anonymous values inline)
  *   3 Graph                neighbourhood
  * With nothing selected: an ontology summary. View toggles persist while browsing.
  */
@@ -30,15 +31,17 @@ export function EntityPanel() {
   const { status, model, text, source, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
-  const [axiomView, setAxiomView] = useState<AxiomView>(DEFAULT_AXIOM_VIEW);
+  const { facts, ontology, summary } = useNodeFacts();
 
   const ready = status === 'ready' && model && source;
-  const view = ready ? (selected ? describeNode(model, selected) : describeOntology(model, source, !access?.canComment, access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined)) : null;
-  const isHeader = !!selected && model?.header?.iri === selected;
+  const nameOf = (id: string) => facts(id)?.label ?? id;
+  const accessLabel = access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined;
+  const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, accessLabel, ontology, summary)) : null;
+  const isHeader = !!selected && ontology?.id === selected;
 
   return (
     <>
-      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : 'FAIRTaxonomy')} />
+      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : config.branding.title)} />
       {status === 'loading' && <LinearProgress />}
       <PanelBody>
         <Stack spacing={2}>
@@ -59,22 +62,18 @@ export function EntityPanel() {
               text={text}
               source={source}
               nodeId={selected}
+              ontologyId={ontology?.id ?? null}
               view={view}
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}
             />
           )}
           {ready && view && selected && !isHeader && (
-            <AxiomSection
-              model={model}
-              nodeId={selected}
-              view={axiomView}
-              onViewChange={setAxiomView}
-            />
+            <RelationsSection model={model} text={text} source={source} nodeId={selected} />
           )}
           {ready && view && selected && (
             <Suspense fallback={<LoadingBackdrop label="Loading graph view…" />}>
-              <NeighbourhoodGraph model={model} nodeId={selected} onSelect={select} />
+              <NeighbourhoodGraph model={model} text={text} source={source} nodeId={selected} onSelect={select} />
             </Suspense>
           )}
 

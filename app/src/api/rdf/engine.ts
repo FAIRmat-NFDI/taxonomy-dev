@@ -1,17 +1,17 @@
 import { AppError, type AppErrorCode } from '../errors';
 import type { OntologyModel } from '../types';
-import { materialize } from './materialize';
+import { ontologyModel } from './document';
 import { parseTurtle } from './parser';
 
-export interface MaterializeRequest {
+export interface ModelRequest {
   id: number;
   text: string;
   baseIRI?: string;
 }
-export type MaterializeResponse = { id: number; model: OntologyModel } | { id: number; error: { code: AppErrorCode; message: string } };
+export type ModelResponse = { id: number; model: OntologyModel } | { id: number; error: { code: AppErrorCode; message: string } };
 
 /**
- * Turtle text → OntologyModel.
+ * Turtle text → OntologyModel (the file as RDF).
  *
  * Runs in a dedicated Web Worker (one, reused) when the platform has workers, and on the
  * calling thread otherwise (tests, SSR). The engine is a seam: a WASM parser/store such as
@@ -23,8 +23,8 @@ const pending = new Map<number, { resolve: (m: OntologyModel) => void; reject: (
 
 function getWorker(): Worker {
   if (worker) return worker;
-  worker = new Worker(new URL('./materialize.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }: MessageEvent<MaterializeResponse>) => {
+  worker = new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }: MessageEvent<ModelResponse>) => {
     const request = pending.get(data.id);
     if (!request) return;
     pending.delete(data.id);
@@ -41,11 +41,11 @@ function getWorker(): Worker {
   return worker;
 }
 
-export async function materializeTurtle(text: string, baseIRI?: string): Promise<OntologyModel> {
-  if (typeof Worker === 'undefined') return materialize(await parseTurtle(text, baseIRI));
+export async function modelFromTurtle(text: string, baseIRI?: string): Promise<OntologyModel> {
+  if (typeof Worker === 'undefined') return ontologyModel(await parseTurtle(text, baseIRI));
   const id = nextId++;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    getWorker().postMessage({ id, text, baseIRI } satisfies MaterializeRequest);
+    getWorker().postMessage({ id, text, baseIRI } satisfies ModelRequest);
   });
 }

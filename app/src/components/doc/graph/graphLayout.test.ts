@@ -3,7 +3,7 @@ import type { ElementDefinition } from 'cytoscape';
 import { forcePositions, pin, positionsOf, rest, restingForces, wake } from './graphLayout';
 
 const node = (id: string): ElementDefinition => ({ group: 'nodes', data: { id, kind: 'class' } });
-const sub = (child: string, parent: string): ElementDefinition => ({ group: 'edges', data: { id: `${child}>${parent}`, source: child, target: parent, relation: 'subClassOf' } });
+const sub = (child: string, parent: string): ElementDefinition => ({ group: 'edges', data: { id: `${child}>${parent}`, source: child, target: parent, relation: 'rdfs:subClassOf', up: true } });
 const dist = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
 
 describe('WebVOWL-style force positions', () => {

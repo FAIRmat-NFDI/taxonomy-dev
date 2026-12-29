@@ -1,6 +1,6 @@
 import { DataFactory, Parser, type Quad, type Term } from 'n3';
 import { AppError } from '../errors';
-import type { LineSpan, LocatedTriple, ObjectTerm, ParsedOntology, PrefixMap, Subject } from '../types';
+import type { LineSpan, LocatedTriple, ObjectTerm, ParsedOntology, Subject } from '../types';
 
 function toObjectTerm(term: Term): ObjectTerm {
   switch (term.termType) {
@@ -38,7 +38,7 @@ type ParseWithTokens = (
   input: string,
   callbacks: {
     onQuad: (error: Error | null, quad: Quad | null) => void;
-    onPrefix: (prefix: string, iri: Term | string) => void;
+    onPrefix?: (prefix: string, iri: Term | string) => void;
     onToken: (token: LexToken) => void;
     onTokenEnd: (token: LexToken) => void;
   },
@@ -48,7 +48,7 @@ const OPEN = new Set(['[', '(']);
 const CLOSE = new Set([']', ')']);
 
 /**
- * Turtle → plain triples + prefixes, with source positions (N3.js).
+ * Turtle → plain triples, with source positions (N3.js).
  *
  * Positions come from the token stream: every triple gets the line of the token
  * that completed it, and the index of the top-level statement (`subject … .`)
@@ -56,7 +56,6 @@ const CLOSE = new Set([']', ')']);
  */
 export function parseTurtle(source: string, baseIRI?: string): Promise<ParsedOntology> {
   const parser = new Parser({ format: 'text/turtle', baseIRI, factory: stableFactory(), blankNodePrefix: '_:l' });
-  const prefixes: PrefixMap = {};
   const triples: LocatedTriple[] = [];
   const statements: LineSpan[] = [];
 
@@ -69,9 +68,6 @@ export function parseTurtle(source: string, baseIRI?: string): Promise<ParsedOnt
   return new Promise((resolve, reject) => {
     try {
       (parser.parse as unknown as ParseWithTokens).call(parser, source, {
-        onPrefix: (prefix, iri) => {
-          prefixes[prefix] = typeof iri === 'string' ? iri : iri.value;
-        },
         onToken: (token) => {
           line = token.line;
           if (token.type === 'eof') return;
@@ -93,7 +89,7 @@ export function parseTurtle(source: string, baseIRI?: string): Promise<ParsedOnt
         },
         onQuad: (error, quad) => {
           if (error) return reject(new AppError('PARSE_ERROR', error.message, error));
-          if (!quad) return resolve({ triples, prefixes, statements, lineCount: source.split('\n').length });
+          if (!quad) return resolve({ triples, statements, lineCount: source.split('\n').length });
           triples.push({
             subject: toObjectTerm(quad.subject) as Subject,
             predicate: { termType: 'NamedNode', value: quad.predicate.value },

@@ -1,68 +1,45 @@
-import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
-import { compactIri } from './materialize';
-import { OWL, RDF, RDFS } from './vocab';
+import type { OntologyModel } from '../types';
+import type { SelectLiterals, SelectRow } from './sparqlResult';
 
 /**
- * The model as a directed graph (plain data, for any graph library), typed by OWL 2 construct:
- *
- *  entity ──relation──▶ entity             subClassOf, type, domain, range, inverse, assertions, …
- *  class ──"p some"───▶ filler             simple restrictions become one labelled link
- *  entity ──relation──▶ (expression) ──▶   other anonymous expressions are nodes of their own
- *
- * Every node and link carries its OWL 2 kind; the view gives each kind its own colour / shape.
- * Literals and vocabulary IRIs (owl:, rdfs:, xsd:) are not nodes.
+ * A graph as plain data (for any graph library): the rows of a view's draw query, h r t. The core knows no
+ * vocabulary: kinds, names, legend order and which links point up all come from the query (see presets/README.md).
  */
-export type GraphNodeKind =
-  | 'class'
-  | 'objectProperty'
-  | 'datatypeProperty'
-  | 'annotationProperty'
-  | 'individual'
-  | 'datatype'
-  | 'restriction'
-  | 'booleanExpression'
-  | 'enumeration'
-  | 'dataRange'
-  | 'inverseProperty'
-  | 'anonymousIndividual'
-  | 'expression';
+/** A node kind as the query names it (?kind, e.g. "owl:Class"), or "resource" (none given). */
+export type NodeKind = string;
+/** A link kind as the query names it (?kind, else ?r). */
+export type LinkKind = string;
 
 export interface GraphNode {
   id: string;
   label: string;
-  kind: GraphNodeKind;
-  /** Referenced, but not declared in this file. */
+  kind: NodeKind;
+  /** Legend name and order of its kind (?kindName, ?order). */
+  kindName?: string;
+  kindOrder?: number;
+  /** Referenced, but not defined in this file (no triples about it). */
   external: boolean;
+  /** One of the view's deprecated things (its "deprecated" query). */
+  deprecated?: true;
+  /** An anonymous (blank) node (for style sheets: node[?blank]). */
+  blank?: boolean;
+  /** The query's own ?flags, each a true value for style sheets (node[?flag]). */
+  [flag: string]: unknown;
 }
-
-/** OWL 2 kind of a link; its label (the exact predicate / restriction) shows on demand. */
-export type EdgeRelation =
-  | 'subClassOf'
-  | 'subPropertyOf'
-  | 'type'
-  | 'equivalent'
-  | 'disjoint'
-  | 'inverse'
-  | 'sameAs'
-  | 'differentFrom'
-  | 'domain'
-  | 'range'
-  | 'some'
-  | 'only'
-  | 'value'
-  | 'cardinality'
-  | 'assertion'
-  | 'annotation'
-  | 'operand'
-  | 'other';
 
 export interface GraphEdge {
   id: string;
   source: string;
   target: string;
   label: string;
-  relation: EdgeRelation;
-  line: number;
+  relation: LinkKind;
+  /** Legend name and order of its kind (?kindName, ?order). */
+  relationName?: string;
+  relationOrder?: number;
+  /** Points up a hierarchy (?up): the layout stacks along it. */
+  up?: boolean;
+  /** ?r as the query gave it (e.g. a predicate IRI). */
+  predicate: string;
 }
 
 export interface OntologyGraph {
@@ -70,159 +47,121 @@ export interface OntologyGraph {
   edges: GraphEdge[];
 }
 
-const QUANTIFIERS: Array<[string, string, EdgeRelation]> = [
-  [OWL.someValuesFrom, 'some', 'some'],
-  [OWL.allValuesFrom, 'only', 'only'],
-  [OWL.hasValue, 'value', 'value'],
-  [OWL.qualifiedCardinality, 'exactly', 'cardinality'],
-  [OWL.minQualifiedCardinality, 'min', 'cardinality'],
-  [OWL.maxQualifiedCardinality, 'max', 'cardinality'],
-];
+/**
+ * One row of an h r t query: a node row (?h alone) or a link row (?h ?r ?t), with what the query says about it.
+ * The draw query's rows are the graph; a details or relations query's rows are the selected thing's rows.
+ */
+export interface HrtRow {
+  h: string;
+  r?: string;
+  t?: string;
+  /** The node's or the link's name. */
+  label?: string;
+  kind?: string;
+  kindName?: string;
+  order?: number;
+  up?: boolean;
+  /** Space-separated words that style sheets can select on (node[?word]). */
+  flags?: string;
+  /** ?t is a literal (its language tag, if any). */
+  literal?: true;
+  language?: string;
+}
 
-const RELATION: Record<string, EdgeRelation> = {
-  [RDFS.subClassOf]: 'subClassOf',
-  [RDFS.subPropertyOf]: 'subPropertyOf',
-  [RDF.type]: 'type',
-  [OWL.equivalentClass]: 'equivalent',
-  [OWL.equivalentProperty]: 'equivalent',
-  [OWL.disjointWith]: 'disjoint',
-  [OWL.propertyDisjointWith]: 'disjoint',
-  [OWL.disjointUnionOf]: 'disjoint',
-  [OWL.inverseOf]: 'inverse',
-  [OWL.sameAs]: 'sameAs',
-  [OWL.differentFrom]: 'differentFrom',
-  [RDFS.domain]: 'domain',
-  [RDFS.range]: 'range',
-  // Inside anonymous expressions
-  [OWL.someValuesFrom]: 'some',
-  [OWL.allValuesFrom]: 'only',
-  [OWL.hasValue]: 'value',
-  [OWL.onClass]: 'cardinality',
-  [OWL.onDataRange]: 'cardinality',
-  [OWL.onProperty]: 'operand',
-  [OWL.unionOf]: 'operand',
-  [OWL.intersectionOf]: 'operand',
-  [OWL.complementOf]: 'operand',
-  [OWL.datatypeComplementOf]: 'operand',
-  [OWL.oneOf]: 'operand',
-  [OWL.onDatatype]: 'operand',
-};
-
-const EXPRESSION_NODE: Record<ExpressionKind, GraphNodeKind> = {
-  restriction: 'restriction',
-  union: 'booleanExpression',
-  intersection: 'booleanExpression',
-  complement: 'booleanExpression',
-  oneOf: 'enumeration',
-  dataRange: 'dataRange',
-  inverse: 'inverseProperty',
-  anonymousIndividual: 'anonymousIndividual',
-  other: 'expression',
-};
+/** SELECT rows as h r t rows (rows without ?h are skipped). */
+export function hrtRows(table: SelectRow[], literals: SelectLiterals[] = []): HrtRow[] {
+  const out: HrtRow[] = [];
+  table.forEach((row, i) => {
+    if (!row.h) return;
+    const literal = literals[i]?.t;
+    const order = row.order !== undefined && row.order !== '' ? Number(row.order) : NaN;
+    out.push({
+      h: row.h,
+      ...(row.r ? { r: row.r } : {}),
+      ...(row.t !== undefined ? { t: row.t } : {}),
+      ...(row.label ? { label: row.label } : {}),
+      ...(row.kind ? { kind: row.kind } : {}),
+      ...(row.kindName ? { kindName: row.kindName } : {}),
+      ...(Number.isFinite(order) ? { order } : {}),
+      ...(row.up === 'true' || row.up === '1' ? { up: true } : {}),
+      ...(row.flags ? { flags: row.flags } : {}),
+      ...(literal !== undefined ? { literal: true as const, ...(literal ? { language: literal } : {}) } : {}),
+    });
+  });
+  return out;
+}
 
 const MAX_LABEL = 40;
+const isBlank = (id: string) => !id.includes(':');
 
-export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
+/**
+ * The graph of a view's draw rows: a node row names and styles a node, a link row draws a link from ?h to ?t
+ * (literals are not nodes). What the file says only marks a node `external` (no triples about it) and `blank`.
+ */
+export function graphFromRows(model: OntologyModel, rows: HrtRow[], deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
   const nodes = new Map<string, GraphNode>();
+  // Legend order: the query's ?order, else first appearance after the ordered kinds.
+  const appearance = new Map<string, number>();
+  const orderOf = (kind: string, row: HrtRow) => row.order ?? appearance.get(kind) ?? appearance.set(kind, 1_000_000 + appearance.size).get(kind)!;
+  const node = (id: string) => {
+    let n = nodes.get(id);
+    if (!n) {
+      const blank = isBlank(id);
+      n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !model.document.nodes[id]?.triples.length, ...(blank ? { blank: true } : {}), ...(deprecated.has(id) ? { deprecated: true as const } : {}) };
+      nodes.set(id, n);
+    }
+    return n;
+  };
+  // A node with several node rows (e.g. several kinds) takes the one with the lowest ?order (rows without it last).
+  const rank = new Map<string, number>();
   const edges = new Map<string, GraphEdge>();
-  const isEntity = (iri: string) => !!model.entities[iri];
-  const nameOf = (iri: string) => model.entities[iri]?.label ?? compactIri(iri, model.prefixes);
-  const predicateLabel = (p: string) => (p === RDF.type ? 'type' : isEntity(p) ? nameOf(p) : compactIri(p, model.prefixes).replace(/^[^:]*:/, ''));
-
-  const relationOf = (predicate: string): EdgeRelation => {
-    const known = RELATION[predicate];
-    if (known) return known;
-    const kinds = model.entities[predicate]?.kinds ?? [];
-    if (kinds.includes('annotationProperty')) return 'annotation';
-    if (kinds.includes('objectProperty') || kinds.includes('datatypeProperty')) return 'assertion';
-    return 'other';
-  };
-
-  const addEdge = (source: string, target: string, label: string, predicate: string, line: number, relation = relationOf(predicate)) => {
-    const id = `${source}|${label}|${target}`;
-    if (!edges.has(id)) edges.set(id, { id, source, target, label, relation, line });
-  };
-
-  for (const e of Object.values(model.entities)) {
-    if (!e.kinds.length) continue;
-    nodes.set(e.iri, { id: e.iri, label: e.label, kind: e.kinds[0]!, external: !e.declared });
+  for (const row of rows) {
+    if (row.r === undefined || row.t === undefined) {
+      const n = node(row.h);
+      const own = row.order ?? Infinity;
+      if (rank.has(row.h) && rank.get(row.h)! <= own) continue;
+      rank.set(row.h, own);
+      if (row.label) n.label = n.blank && row.label.length > MAX_LABEL ? `${row.label.slice(0, MAX_LABEL - 1)}…` : row.label;
+      if (row.kind) Object.assign(n, { kind: row.kind, kindName: row.kindName ?? row.kind, kindOrder: orderOf(row.kind, row) });
+      for (const flag of row.flags?.split(/\s+/).filter(Boolean) ?? []) n[flag] = true;
+      continue;
+    }
+    if (row.literal || row.h === row.t) continue;
+    node(row.h);
+    node(row.t);
+    const label = row.label ?? row.r;
+    const id = `${row.h}|${label}|${row.t}`;
+    if (edges.has(id)) continue;
+    const relation = row.kind ?? row.r;
+    edges.set(id, { id, source: row.h, target: row.t, label, relation, relationName: row.kindName ?? label, relationOrder: orderOf(relation, row), predicate: row.r, ...(row.up ? { up: true } : {}) });
   }
-
-  /** "p some C" for a restriction with a named property and a named filler; null otherwise. */
-  const flatRestriction = (statements: NodeStatement[]): { label: string; target: string; relation: EdgeRelation } | null => {
-    const property = statements.find((s) => s.predicate === OWL.onProperty)?.value;
-    if (property?.type !== 'iri') return null;
-    for (const [p, word, relation] of QUANTIFIERS) {
-      const filler = statements.find((s) => s.predicate === p)?.value;
-      if (!filler) continue;
-      // "some C" / "only C" / "value x" name the target directly; qualified cardinalities carry it in owl:onClass.
-      const onClass = statements.find((s) => s.predicate === OWL.onClass)?.value;
-      const target = filler.type === 'iri' ? filler.iri : filler.type === 'literal' && onClass?.type === 'iri' ? onClass.iri : null;
-      const count = filler.type === 'literal' ? ` ${filler.value}` : '';
-      return target && isEntity(target) ? { label: `${nameOf(property.iri)} ${word}${count}`, target, relation } : null;
-    }
-    return null;
-  };
-
-  /** Named entities mentioned anywhere inside an anonymous expression (nested blanks / lists flattened). */
-  const mentions = (value: NodeValue, via: string, out: Array<{ iri: string; predicate: string }>, seen: Set<string>) => {
-    if (value.type === 'iri' && isEntity(value.iri)) out.push({ iri: value.iri, predicate: via });
-    else if (value.type === 'list') value.items.forEach((v) => mentions(v, via, out, seen));
-    else if (value.type === 'expression' && !seen.has(value.id)) {
-      seen.add(value.id);
-      for (const s of model.blankNodes[value.id] ?? []) if (s.predicate !== RDF.type) mentions(s.value, s.predicate, out, seen);
-    }
-  };
-
-  for (const e of Object.values(model.entities)) {
-    if (!nodes.has(e.iri)) continue;
-    for (const s of e.statements) {
-      const v = s.value;
-      if (v.type === 'iri' && isEntity(v.iri) && v.iri !== e.iri) addEdge(e.iri, v.iri, predicateLabel(s.predicate), s.predicate, s.line);
-      else if (v.type === 'list') {
-        for (const item of v.items) if (item.type === 'iri' && isEntity(item.iri)) addEdge(e.iri, item.iri, predicateLabel(s.predicate), s.predicate, s.line);
-      } else if (v.type === 'expression') {
-        const statements = model.blankNodes[v.id] ?? [];
-        const flat = flatRestriction(statements);
-        if (flat) {
-          addEdge(e.iri, flat.target, flat.label, s.predicate, s.line, flat.relation);
-          continue;
-        }
-        const expression = model.expressions[v.id];
-        const text = expression?.text ?? '[ ]';
-        nodes.set(v.id, {
-          id: v.id,
-          label: text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text,
-          kind: EXPRESSION_NODE[expression?.kind ?? 'other'],
-          external: false,
-        });
-        addEdge(e.iri, v.id, predicateLabel(s.predicate), s.predicate, s.line);
-        const found: Array<{ iri: string; predicate: string }> = [];
-        mentions(v, s.predicate, found, new Set());
-        for (const m of found) if (m.iri !== e.iri) addEdge(v.id, m.iri, predicateLabel(m.predicate), m.predicate, s.line);
-      }
-    }
-  }
-
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
 /**
- * The graph without deprecated entities and their links (except `keep`, e.g. the node being viewed).
- * Anonymous expressions that only a hidden entity pointed at go too.
+ * The graph without its deprecated nodes and their links (except `keep`, e.g. the node being viewed).
+ * Anonymous nodes that only a hidden node pointed at go too.
  */
-export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null): OntologyGraph {
-  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && model.entities[n.id]?.deprecated).map((n) => n.id));
+export function withoutDeprecated(graph: OntologyGraph, keep: string | null = null): OntologyGraph {
+  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && n.deprecated).map((n) => n.id));
   if (!hidden.size) return graph;
   const visible = graph.edges.filter((e) => !hidden.has(e.source) && !hidden.has(e.target));
   const targets = new Set(visible.map((e) => e.target));
-  for (const n of graph.nodes) if (!model.entities[n.id] && !targets.has(n.id)) hidden.add(n.id);
+  for (const n of graph.nodes) if (n.blank && !targets.has(n.id)) hidden.add(n.id);
   return { nodes: graph.nodes.filter((n) => !hidden.has(n.id)), edges: visible.filter((e) => !hidden.has(e.source)) };
 }
 
-/** Graph node to centre on for a selected node id (a flattened restriction centres on its owner). */
+/**
+ * Graph node to centre on for a selected node id: itself, else for an anonymous node the nearest drawn node that
+ * points at it in the file, through anonymous nodes only (a flattened restriction centres on the thing it belongs to).
+ */
 export function graphRootFor(model: OntologyModel, graph: OntologyGraph, id: string): string | null {
-  if (graph.nodes.some((n) => n.id === id)) return id;
-  const owner = model.expressions[id]?.owners.find((o) => !!model.entities[o]);
-  return owner ?? null;
+  const drawn = new Set(graph.nodes.map((n) => n.id));
+  const seen = new Set([id]);
+  for (let level = [id]; level.length; ) {
+    const hit = level.find((n) => drawn.has(n));
+    if (hit) return hit;
+    level = level.filter(isBlank).flatMap((n) => model.document.nodes[n]?.incoming ?? []).filter((n) => !seen.has(n) && !!seen.add(n));
+  }
+  return null;
 }

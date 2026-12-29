@@ -15,7 +15,6 @@ import EmailSvg from './email.svg?react';
 import ExternalLinkSvg from './external-link.svg?react';
 import FitViewSvg from './fit-view.svg?react';
 import FolderSvg from './folder.svg?react';
-import FormulaSvg from './formula.svg?react';
 import FullscreenSvg from './fullscreen.svg?react';
 import GitHubSvg from './github.svg?react';
 import GraphViewSvg from './graph-view.svg?react';
@@ -51,8 +50,6 @@ export const EmailIcon = createAssetIcon(EmailSvg, 'EmailIcon');
 export const ExternalLinkIcon = createAssetIcon(ExternalLinkSvg, 'ExternalLinkIcon');
 /** Fit a graph / canvas to its view. */
 export const FitViewIcon = createAssetIcon(FitViewSvg, 'FitViewIcon');
-/** Toggle formal (Description Logic) notation. */
-export const FormulaIcon = createAssetIcon(FormulaSvg, 'FormulaIcon');
 export const FolderIcon = createAssetIcon(FolderSvg, 'FolderIcon');
 /** Open a view in a large dialog. */
 export const FullscreenIcon = createAssetIcon(FullscreenSvg, 'FullscreenIcon');

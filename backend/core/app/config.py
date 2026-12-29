@@ -55,6 +55,12 @@ APP_RUNTIME_KEYS = [
     "VITE_GH_ISSUES_OWNER",
     "VITE_GH_ISSUES_REPO",
     "VITE_API_BASE_URL",
+    "VITE_APP_TITLE",  # branding: title, logo (/branding/… or https URL), About link, colours, font
+    "VITE_LOGO_URL",
+    "VITE_ABOUT_URL",
+    "VITE_PRIMARY_COLOR",
+    "VITE_SECONDARY_COLOR",
+    "VITE_FONT_FAMILY",
 ]
 
 
@@ -94,6 +100,7 @@ class Config:
     session_ttl_seconds: int
     github: GitHubConfig
     vocab: VocabConfig
+    branding_dir: str = ""  # optional folder of logo files served at /branding/
     warnings: list[str] = field(default_factory=list)
 
 
@@ -134,6 +141,7 @@ def load_config(env: dict[str, str] | None = None) -> Config:
         public_url=public_url,
         frontend_origins=list(dict.fromkeys(origins)),
         static_dir=static_dir,
+        branding_dir=env.get("BRANDING_DIR", ""),
         app_runtime=runtime,
         session_secret=session_secret,
         session_ttl_seconds=int(env.get("SESSION_TTL_SECONDS", str(8 * 3600))),

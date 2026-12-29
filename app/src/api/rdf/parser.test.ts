@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { parseTurtle } from './parser';
-import { OWL, RDF, RDFS } from './vocab';
 
 const TTL = `
 @prefix : <https://example.org/onto#> .
@@ -12,18 +11,17 @@ const TTL = `
 `;
 
 describe('parseTurtle', () => {
-  it('parses turtle into plain triples with prefixes', async () => {
+  it('parses turtle into plain triples', async () => {
     const result = await parseTurtle(TTL);
 
-    expect(result.prefixes.owl).toBe('http://www.w3.org/2002/07/owl#');
     expect(result.triples).toHaveLength(4);
     expect(result.triples).toContainEqual(
       expect.objectContaining({
         subject: { termType: 'NamedNode', value: 'https://example.org/onto#Specimen' },
-        predicate: { termType: 'NamedNode', value: RDFS.subClassOf },
+        predicate: { termType: 'NamedNode', value: 'http://www.w3.org/2000/01/rdf-schema#subClassOf' },
       }),
     );
-    expect(result.triples.filter((t) => t.predicate.value === RDF.type && t.object.value === OWL.Class)).toHaveLength(2);
+    expect(result.triples.filter((t) => t.predicate.value === 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type' && t.object.value === 'http://www.w3.org/2002/07/owl#Class')).toHaveLength(2);
   });
 
   it('records the line of every triple and the span of every statement', async () => {

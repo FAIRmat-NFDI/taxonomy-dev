@@ -1,20 +1,15 @@
-import { compactIri, type AxiomKind, type EntityKind, type ExpressionKind, type HierarchyKind, type OntologyModel } from '@/api';
+import type { OntologyGraph, OntologyModel, SelectRow } from '@/api';
 
 /**
- * View model of the Overview tree (pure; built from the materialized model).
+ * View model of the Overview tree (pure).
  *
- *  Metadata             ontology header, namespaces, imports
- *  <root classes>       class hierarchy, one top-level item per root (cycles marked, not repeated)
- *  Individuals
- *  Axioms               by kind (disjointness, GCIs, negative assertions, …)
- *  Properties           object / data / annotation property hierarchies
- *  Datatypes
- *  Expressions          anonymous class expressions, by kind
+ *  the view's tree query rows (SELECT ?item ?parent ?group ?label), in row order: items without a ?group at the
+ *  top level, one group per ?group ("A/B" is group B inside group A), each a tree along ?parent
  *
- * A class with several parents appears under each of them (WebProtégé style), so item
+ * A thing with several parents appears under each of them (WebProtégé style), so item
  * ids are paths; `target` is the node id that goes into the URL (`?node=`).
  */
-export type OverviewKind = 'group' | 'ontology' | 'namespace' | 'import' | EntityKind | 'expression' | 'axiom' | 'more';
+export type OverviewKind = 'group' | 'thing' | 'more';
 
 export interface OverviewItem {
   id: string;
@@ -22,6 +17,8 @@ export interface OverviewItem {
   kind: OverviewKind;
   /** Selectable node: entity IRI, expression id, or axiom id. */
   target?: string;
+  /** Icon colour: the look of the thing's kind in the view's graph. */
+  color?: string;
   /** Number of leaves below a group. */
   count?: number;
   /** cycle: this class is its own ancestor here (children not repeated). */
@@ -41,153 +38,137 @@ export interface Overview {
 /** Upper bound on tree items (multiple inheritance can multiply paths). */
 const MAX_ITEMS = 20_000;
 
-const AXIOM_GROUPS: Array<[AxiomKind, string]> = [
-  ['AllDisjointClasses', 'Disjoint classes'],
-  ['GeneralClassInclusion', 'General class axioms'],
-  ['AllDisjointProperties', 'Disjoint properties'],
-  ['AllDifferent', 'Different individuals'],
-  ['NegativePropertyAssertion', 'Negative assertions'],
-  ['AnnotatedAxiom', 'Annotated axioms'],
-];
+/** What the tree query lists, and the view's graph for names, kinds and looks. */
+export interface OverviewRows {
+  rows: SelectRow[];
+  graph: OntologyGraph;
+  /** What the view's labels query calls things (also those it does not draw, e.g. anonymous expressions). */
+  labels?: Record<string, string>;
+  /** Icon colour of a node kind (its look in the graph). */
+  colorOf: (kind: string, order?: number) => string;
+}
 
-const EXPRESSION_GROUPS: Array<[ExpressionKind, string]> = [
-  ['restriction', 'Restrictions'],
-  ['intersection', 'Intersections'],
-  ['union', 'Unions'],
-  ['complement', 'Complements'],
-  ['oneOf', 'Enumerations'],
-  ['dataRange', 'Data ranges'],
-  ['inverse', 'Inverse properties'],
-  ['anonymousIndividual', 'Anonymous individuals'],
-  ['other', 'Other'],
-];
 
-const PROPERTY_GROUPS: Array<[HierarchyKind, string]> = [
-  ['objectProperty', 'Object properties'],
-  ['datatypeProperty', 'Data properties'],
-  ['annotationProperty', 'Annotation properties'],
-];
+interface TreeNode {
+  label: string;
+  flags?: OverviewItem['flags'];
+  color?: string;
+  hidden?: boolean;
+}
 
-const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
-
-/** `hideDeprecated`: leave deprecated entities out; the children of a hidden class take its place. */
-export function buildOverview(model: OntologyModel, { hideDeprecated = false } = {}): Overview {
-  let budget = MAX_ITEMS;
-  const entity = (iri: string) => model.entities[iri]!;
-  const hidden = (iri: string) => hideDeprecated && entity(iri).deprecated;
-
-  const flagsOf = (iri: string): OverviewItem['flags'] => {
-    const e = entity(iri);
-    const flags: NonNullable<OverviewItem['flags']> = [];
-    if (!e.declared) flags.push('external');
-    if (e.deprecated) flags.push('deprecated');
-    return flags.length ? flags : undefined;
-  };
-
-  /** Hierarchy below `iris`; `path` holds the ancestors on this branch (cycle guard). */
-  function hierarchy(iris: string[], kind: HierarchyKind, parentId: string, path: Set<string>): OverviewItem[] {
+/** Tree items below `iris`: cycles marked (not repeated), hidden things leave their children in their place, a budget on items. */
+function treeBuilder(childrenOf: (iri: string) => string[], node: (iri: string) => TreeNode, budget: { left: number }) {
+  const tree = (iris: string[], parentId: string, path: Set<string>): OverviewItem[] => {
     const items: OverviewItem[] = [];
     for (const iri of iris) {
-      if (budget-- <= 0) {
+      if (budget.left-- <= 0) {
         items.push({ id: `${parentId}>…`, label: 'Too many items to show', kind: 'more' });
         break;
       }
-      const e = entity(iri);
+      const n = node(iri);
       const id = `${parentId}>${iri}`;
+      const look = n.color ? { color: n.color } : {};
       if (path.has(iri)) {
-        items.push({ id, label: e.label, kind, target: iri, flags: ['cycle'] });
+        items.push({ id, label: n.label, kind: 'thing', target: iri, flags: ['cycle'], ...look });
         continue;
       }
-      const childIris = e.children.filter((c) => model.entities[c]?.kinds.includes(kind));
       path.add(iri);
-      const children = hierarchy(childIris, kind, id, path);
+      const children = tree(childrenOf(iri), id, path);
       path.delete(iri);
-      if (hidden(iri)) {
+      if (n.hidden) {
         items.push(...children);
         continue;
       }
-      items.push({ id, label: e.label, kind, target: iri, flags: flagsOf(iri), children: children.length ? children : undefined });
+      items.push({ id, label: n.label, kind: 'thing', target: iri, flags: n.flags, ...look, children: children.length ? children : undefined });
     }
     return items;
-  }
+  };
+  return tree;
+}
 
-  const group = (id: string, label: string, children: OverviewItem[]): OverviewItem => ({
-    id,
-    label,
-    kind: 'group',
-    count: countLeaves(children),
-    children,
-  });
+const group = (id: string, label: string, children: OverviewItem[]): OverviewItem => ({
+  id,
+  label,
+  kind: 'group',
+  count: countLeaves(children),
+  children,
+});
 
-  // Metadata
-  const metadata: OverviewItem[] = [];
-  if (model.header) metadata.push({ id: 'meta>ontology', label: model.header.label, kind: 'ontology', target: model.header.iri });
-  const prefixes = Object.entries(model.prefixes).sort(([a], [b]) => a.localeCompare(b));
-  if (prefixes.length) {
-    metadata.push(
-      group(
-        'meta>namespaces',
-        'Namespaces',
-        prefixes.map(([prefix, iri]) => ({ id: `meta>ns>${prefix}`, label: `${prefix || '(default)'}: ${iri}`, kind: 'namespace' })),
-      ),
-    );
+/** The tree query's rows as tree items, in row order: the top level (no ?group) and one group per ?group. */
+function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, hideDeprecated: boolean, budget: { left: number }): { items: OverviewItem[]; top: OverviewItem[] } {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  const names = new Map<string, string>();
+  const groups = new Map<string, { members: Set<string>; parents: Map<string, Set<string>> }>();
+  for (const row of rows) {
+    if (!row.item) continue;
+    if (row.label && !names.has(row.item)) names.set(row.item, row.label);
+    const key = row.group ?? '';
+    const g = groups.get(key) ?? { members: new Set(), parents: new Map() };
+    groups.set(key, g);
+    g.members.add(row.item);
+    if (row.parent && row.parent !== row.item) g.parents.set(row.item, (g.parents.get(row.item) ?? new Set()).add(row.parent));
   }
-  if (model.header?.imports.length) {
-    metadata.push(
-      group(
-        'meta>imports',
-        'Imports',
-        model.header.imports.map((iri) => ({ id: `meta>import>${iri}`, label: compactIri(iri, model.prefixes), kind: 'import' })),
-      ),
-    );
-  }
+  const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? labels[id] ?? id;
+  const sorted = (ids: Iterable<string>) => [...ids].sort((a, b) => label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b));
+  const deprecated = (id: string) => !!nodes.get(id)?.deprecated;
+  const node = (id: string): TreeNode => {
+    const n = nodes.get(id);
+    const flags: NonNullable<OverviewItem['flags']> = [];
+    if (n ? n.external : !model.document.nodes[id]?.triples.length) flags.push('external');
+    if (deprecated(id)) flags.push('deprecated');
+    return { label: label(id), flags: flags.length ? flags : undefined, color: n ? colorOf(n.kind, n.kindOrder) : undefined, hidden: hideDeprecated && deprecated(id) };
+  };
 
   const top: OverviewItem[] = [];
-  if (metadata.length) top.push(group('metadata', 'Metadata', metadata));
+  const ordered: OverviewItem[] = [];
+  for (const [key, { members, parents }] of groups) {
+    // Parents within the same group only.
+    const parentsOf = (id: string) => [...(parents.get(id) ?? [])].filter((p) => members.has(p));
+    const children = new Map<string, string[]>();
+    for (const id of members) for (const p of parentsOf(id)) children.set(p, [...(children.get(p) ?? []), id]);
+    const tree = treeBuilder((id) => sorted(children.get(id) ?? []), node, budget);
+    const groupId = key ? `group>${key}` : 'top';
+    const items = tree(sorted([...members].filter((id) => !parentsOf(id).length)), groupId, new Set());
+    // Things only reachable through a cycle (A under B, B under A) have no root: enter each such cycle once.
+    const reached = new Set<string>();
+    const mark = (list: OverviewItem[]) => list.forEach((i) => (i.target && reached.add(i.target), mark(i.children ?? [])));
+    mark(items);
+    for (const id of sorted(members)) {
+      if (reached.has(id) || (hideDeprecated && deprecated(id))) continue;
+      const more = tree([id], groupId, new Set());
+      mark(more);
+      items.push(...more);
+    }
+    if (!key) {
+      top.push(...items);
+      ordered.push(...items);
+    } else if (items.length) {
+      // "Axioms/Disjoint classes": group "Disjoint classes" inside group "Axioms" (one group per path).
+      const path = key.split('/');
+      let level = ordered;
+      let folder: OverviewItem | undefined;
+      path.forEach((part, i) => {
+        const id = `group>${path.slice(0, i + 1).join('/')}`;
+        folder = level.find((g) => g.id === id);
+        if (!folder) level.push((folder = group(id, part, [])));
+        level = folder.children!;
+      });
+      level.push(...items);
+    }
+  }
+  const recount = (list: OverviewItem[]) => list.forEach((g) => g.children && (recount(g.children), g.kind === 'group' && (g.count = countLeaves(g.children))));
+  recount(ordered);
+  return { items: ordered, top };
+}
 
-  // Class hierarchy roots, directly at the top level
-  const classRoots = hierarchy(model.roots.class, 'class', 'classes', new Set());
-  top.push(...classRoots);
-
-  // Individuals
-  const individuals = Object.values(model.entities)
-    .filter((e) => e.kinds.includes('individual') && !hidden(e.iri))
-    .map((e) => ({ id: `individuals>${e.iri}`, label: e.label, kind: 'individual' as const, target: e.iri, flags: flagsOf(e.iri) }))
-    .sort(byLabel);
-  if (individuals.length) top.push(group('individuals', 'Individuals', individuals));
-
-  // Axioms
-  const axiomGroups = AXIOM_GROUPS.map(([kind, label]) => {
-    const items = Object.values(model.axioms)
-      .filter((a) => a.kind === kind)
-      .map((a) => ({ id: `axioms>${a.id}`, label: a.text, kind: 'axiom' as const, target: a.id }));
-    return items.length ? group(`axioms>${kind}`, label, items) : null;
-  }).filter((g): g is OverviewItem => !!g);
-  if (axiomGroups.length) top.push(group('axioms', 'Axioms', axiomGroups));
-
-  // Properties
-  const propertyGroups = PROPERTY_GROUPS.map(([kind, label]) => {
-    const items = hierarchy(model.roots[kind], kind, `properties>${kind}`, new Set());
-    return items.length ? group(`properties>${kind}`, label, items) : null;
-  }).filter((g): g is OverviewItem => !!g);
-  if (propertyGroups.length) top.push(group('properties', 'Properties', propertyGroups));
-
-  // Datatypes
-  const datatypes = Object.values(model.entities)
-    .filter((e) => e.kinds.includes('datatype') && !hidden(e.iri))
-    .map((e) => ({ id: `datatypes>${e.iri}`, label: e.label, kind: 'datatype' as const, target: e.iri, flags: flagsOf(e.iri) }))
-    .sort(byLabel);
-  if (datatypes.length) top.push(group('datatypes', 'Datatypes', datatypes));
-
-  // Expressions (top-level only; nested ones are part of their parent's text)
-  const expressionGroups = EXPRESSION_GROUPS.map(([kind, label]) => {
-    const items = Object.values(model.expressions)
-      .filter((x) => x.kind === kind && !x.nested)
-      .map((x) => ({ id: `expressions>${x.id}`, label: x.text, kind: 'expression' as const, target: x.id }))
-      .sort(byLabel);
-    return items.length ? group(`expressions>${kind}`, label, items) : null;
-  }).filter((g): g is OverviewItem => !!g);
-  if (expressionGroups.length) top.push(group('expressions', 'Expressions', expressionGroups));
+/**
+ * The Overview: the view's tree query rows (null = still running or none).
+ * `hideDeprecated`: leave deprecated things out; the children of a hidden thing take its place.
+ */
+export function buildOverview(model: OntologyModel, view: OverviewRows | null, { hideDeprecated = false } = {}): Overview {
+  const budget = { left: MAX_ITEMS };
+  const listed = view ? rowItems(model, view, hideDeprecated, budget) : { items: [], top: [] };
+  const top = listed.items;
 
   // Index: first occurrence of every target (depth-first, top to bottom)
   const locate: Overview['locate'] = new Map();
@@ -201,7 +182,9 @@ export function buildOverview(model: OntologyModel, { hideDeprecated = false } =
   };
   walk(top, []);
 
-  return { items: top, locate, targetOf, defaultExpanded: ['metadata', ...classRoots.map((i) => i.id)] };
+  // Open at first: the top-level things and the first group.
+  const firstGroup = top.find((i) => i.kind === 'group');
+  return { items: top, locate, targetOf, defaultExpanded: [...(firstGroup ? [firstGroup.id] : []), ...listed.top.map((i) => i.id)] };
 }
 
 function countLeaves(items: OverviewItem[]): number {

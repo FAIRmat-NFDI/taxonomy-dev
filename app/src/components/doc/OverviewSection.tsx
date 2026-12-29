@@ -1,7 +1,9 @@
 import { Fragment } from 'react';
 import { Box, Fade, IconButton, Stack, Tooltip } from '@mui/material';
-import { annotationsOf, type LoadedSource, type OntologyModel } from '@/api';
+import type { LoadedSource, OntologyModel } from '@/api';
 import { SourceViewIcon } from '@/assets';
+import { useViewDetails } from '@/hooks/usePresets';
+import { detailGroups } from './details';
 import type { NodeView } from './nodeView';
 import { PropertySection, type PropertyRow } from './PropertySection';
 import { SectionCard } from './SectionCard';
@@ -14,21 +16,24 @@ interface OverviewSectionProps {
   source: LoadedSource;
   /** Selected node, or null for the ontology summary. */
   nodeId: string | null;
+  /** The ontology itself (its Turtle is shown with the summary). */
+  ontologyId: string | null;
   view: NodeView;
   showCode: boolean;
   onToggleCode: () => void;
 }
 
 /**
- * Section 1 — identity and annotations of the node (IRI, kind, lines, labels, definitions, …).
+ * Section 1 — identity of the node (IRI, kind, lines) and the view's details query rows (labels, definitions, …).
  * The `<>` button swaps it for the node's Turtle (read-only).
  */
-export function OverviewSection({ model, text, source, nodeId, view, showCode, onToggleCode }: OverviewSectionProps) {
-  const codeNode = nodeId ?? model.header?.iri ?? null;
+export function OverviewSection({ model, text, source, nodeId, ontologyId, view, showCode, onToggleCode }: OverviewSectionProps) {
+  const codeNode = nodeId ?? ontologyId;
   const canShowCode = !!(text && codeNode);
   const codeOpen = showCode && canShowCode;
 
-  const annotations = nodeId ? annotationsOf(model, nodeId) : [];
+  const details = useViewDetails(text, `${source.branch}@${source.commit ?? ''}`, nodeId);
+  const annotations = nodeId && details.data ? detailGroups(nodeId, details.data) : [];
   const annotationRows: PropertyRow[] = annotations.map((group) => ({
     label: group.label,
     value: (

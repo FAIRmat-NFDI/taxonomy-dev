@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, Chip, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, queryErrorMessage, withoutDeprecated, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
+import { graphRootFor, runSparql, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
 import { GraphCanvas } from '@/components/doc/graph/GraphCanvas';
 import { GraphControls } from '@/components/doc/graph/GraphControls';
 import { GraphLegend } from '@/components/doc/graph/GraphLegend';
@@ -9,6 +9,7 @@ import { createGraphIndex, fullGraph, MAX_NODES, neighbourhood, subgraphOf, type
 import { CloseIcon, FullscreenIcon } from '@/assets';
 import { useSelectedNode } from '@/hooks/useOntology';
 import { monoFontFamily } from '@/theme';
+import { usePresetView } from '@/components/doc/graph/usePresetView';
 import { SparqlBar } from './SparqlBar';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
@@ -26,13 +27,26 @@ interface GraphExplorerProps {
  * /graph main view: the whole ontology graph (same canvas, styles and legend as /doc).
  *  - chip / node selected (?node=) → camera centres and zooms on it, no new layout;
  *  - double-click a node → its neighbourhood (degree 2 by default, adjustable, like /doc);
- *  - SPARQL → only the nodes the query returns (and the links between them).
+ *  - SPARQL → only the nodes the query returns (and the links between them);
+ *  - view chip → the graph its CONSTRUCT queries draw (views/*.json).
  * A neighbourhood is shown on top of a SPARQL result; closing it returns to the result.
  */
 export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const [showDeprecated] = useShowDeprecated();
-  const whole = useMemo(() => buildOntologyGraph(model), [model]);
-  const graph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole)), [model, whole, showDeprecated]);
+  const version = `${source.branch}@${source.commit ?? ''}`;
+  // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
+  const legendFilter = useGraphFilter();
+  const { graph, loading, presetRow, presetError, style } = usePresetView({
+    model,
+    text,
+    version,
+    showDeprecated,
+    legendFilter,
+    onChange: () => {
+      setSubRoot(null);
+      setResult(null);
+    },
+  });
   const index = useMemo(() => createGraphIndex(graph), [graph]);
   const [selected, select] = useSelectedNode();
   const focusId = selected ? graphRootFor(model, graph, selected) : null;
@@ -62,8 +76,6 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const sparqlView = useMemo(() => (result && result.kind !== 'ask' ? subgraphOf(index, result.iris) : null), [index, result]);
   const subView = useMemo(() => (subRoot ? neighbourhood(index, subRoot, direction, Math.round(degree)) : null), [index, subRoot, direction, degree]);
   const view = subView ?? sparqlView ?? full;
-  // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
-  const legendFilter = useGraphFilter();
   // The selected node is forced in only when the legend would hide it — otherwise selecting a node must
   // not change the elements (that would lay the graph out again and swallow a double-click).
   const kindOf = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n.kind])), [graph]);
@@ -78,11 +90,11 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
     setRunning(true);
     setQueryError(null);
     try {
-      const next = await runSparql(text, `${source.branch}@${source.commit ?? ''}`, withPrefixes(query, model.prefixes));
+      const next = await runSparql(text, version, query);
       setSubRoot(null);
       setResult(next);
     } catch (e) {
-      setQueryError(queryErrorMessage((e as Error).message, Object.keys(model.prefixes).length > 0));
+      setQueryError((e as Error).message);
     } finally {
       setRunning(false);
     }
@@ -115,7 +127,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const canvas = (height: number | string) =>
     nodeCount === 0 ? (
       <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
-        {sparqlView ? 'The query returned no nodes of this graph.' : 'Nothing to draw.'}
+        {loading ? 'Drawing the graph…' : sparqlView ? 'The query returned no nodes of this graph.' : 'Nothing to draw.'}
       </Typography>
     ) : (
       <GraphCanvas
@@ -131,6 +143,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
         onEdge={setEdge}
         height={height}
         label="Ontology graph"
+        extraStyle={style.rules}
       />
     );
 
@@ -155,6 +168,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
 
   return (
     <Stack spacing={1} sx={{ height: isDesktop ? '100%' : 'auto', minHeight: 0, px: 2, pb: 2 }}>
+      {presetError}
       {status}
       {/* The graph card: canvas (+ full-screen button) and legend */}
       <Paper variant="outlined" sx={{ flexGrow: 1, minHeight: isDesktop ? 0 : 480, display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden' }}>
@@ -167,7 +181,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
           </Tooltip>
         </Box>
         <Box sx={{ flexShrink: 0, maxHeight: isDesktop ? 140 : undefined, overflowY: 'auto' }}>
-          <GraphLegend elements={view.elements} controls={legendFilter} />
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
         </Box>
       </Paper>
       <Box sx={{ flexShrink: 0 }}>{sparqlBlock}</Box>
@@ -196,7 +210,7 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>{dialogReady && canvas('100%')}</Box>
-          <GraphLegend elements={view.elements} controls={legendFilter} />
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
           <Box sx={{ p: 2, pt: 1 }}>{sparqlBlock}</Box>
         </DialogContent>
       </Dialog>

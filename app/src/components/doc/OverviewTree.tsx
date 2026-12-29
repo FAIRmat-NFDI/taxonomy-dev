@@ -4,25 +4,14 @@ import { RichTreeView } from '@mui/x-tree-view/RichTreeView';
 import { TreeItem, treeItemClasses, type TreeItemProps } from '@mui/x-tree-view/TreeItem';
 import { useRichTreeViewApiRef, useTreeItemModel } from '@mui/x-tree-view/hooks';
 import { FolderIcon, TreeCollapsedIcon, TreeExpandedIcon, TreeLeafIcon } from '@/assets';
-import { entityColors } from '@/theme';
-import type { Overview, OverviewFilter, OverviewItem, OverviewKind } from './overview';
-
-/** Icon colour per kind (official palettes only, see theme/tokens/semantic). */
-const KIND_COLOR: Partial<Record<OverviewKind, string>> = {
-  class: entityColors.class,
-  objectProperty: entityColors.objectProperty,
-  datatypeProperty: entityColors.datatypeProperty,
-  annotationProperty: entityColors.annotationProperty,
-  individual: entityColors.individual,
-  datatype: entityColors.datatypeProperty,
-};
+import type { Overview, OverviewFilter, OverviewItem } from './overview';
 
 function OverviewLabel({ item }: { item: OverviewItem }) {
   const Icon = item.children?.length || item.kind === 'group' ? FolderIcon : TreeLeafIcon;
   const external = item.flags?.includes('external');
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-      <Icon fontSize="small" sx={{ color: KIND_COLOR[item.kind] ?? 'text.secondary', flexShrink: 0 }} />
+      <Icon fontSize="small" sx={{ color: item.color ?? 'text.secondary', flexShrink: 0 }} />
       <Typography
         variant="body2"
         noWrap
