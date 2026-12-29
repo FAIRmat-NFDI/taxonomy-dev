@@ -23,6 +23,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -103,6 +104,18 @@ def best_type(accept: str | None, offered: list[str]) -> str | None:
     scored = [(quality(t), -i, t) for i, t in enumerate(offered)]
     q, _, t = max(scored)
     return t if q > 0 else None
+
+
+BRANDING_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon"}
+
+
+def branding_file(folder: str, name: str) -> Path | None:
+    """An image directly in the branding folder, or None (no folder, other file types, hidden files, ../)."""
+    if not folder or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", name) or Path(name).suffix.lower() not in BRANDING_TYPES:
+        return None
+    root = Path(folder).resolve()
+    file = (root / name).resolve()
+    return file if file.parent == root and file.is_file() else None
 
 
 def content_security_policy(config: Config) -> str:
@@ -227,6 +240,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(20, connect=5))
     services = Services(config, http)
     shell = AppShell(config.static_dir) if config.static_dir else None
+    vocab_title = f"{config.app_runtime.get('VITE_APP_TITLE') or 'Ontology'} vocabulary"  # browser tab of /vocab pages
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -500,7 +514,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         return FROM_TYPE[chosen]
 
     def minimal_page(meta: dict[str, Any] | None, path: str) -> str:
-        title = html.escape((meta or {}).get("label") or "FAIRTaxonomy vocabulary")
+        title = html.escape((meta or {}).get("label") or vocab_title)
         iri = f"<p><code>{html.escape(meta['iri'])}</code></p>" if meta and meta.get("iri") else ""
         desc = f"<p>{html.escape(meta['description'])}</p>" if meta and meta.get("description") else ""
         links = " · ".join(f'<a href="{html.escape(path)}.{f["ext"]}">{f["ext"]}</a>' for f in FORMATS.values())
@@ -521,7 +535,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             if shell:
                 return HTMLResponse(
                     shell.render(
-                        title=f"{meta['label']} · FAIRTaxonomy vocabulary" if meta else "FAIRTaxonomy vocabulary",
+                        title=f"{meta['label']} · {vocab_title}" if meta else vocab_title,
                         description=meta.get("description") if meta else None,
                         alternates=[{"type": f["type"], "href": f"{path}.{f['ext']}"} for f in FORMATS.values()],
                         json_ld=await v.render_term(iri, "jsonld") if iri else None,
@@ -575,11 +589,20 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             # Browsers get a page (the app shows its own "not found"); machines get JSON.
             if not has_ext and best_type(req.headers.get("accept"), ["application/json", "text/html"]) == "text/html":
                 if shell:
-                    page = shell.render(title="Not found · FAIRTaxonomy vocabulary", description=message)
+                    page = shell.render(title=f"Not found · {vocab_title}", description=message)
                     return HTMLResponse(page, status_code=404, headers={"Vary": "Accept"})
                 return HTMLResponse(minimal_page({"label": "Not found", "description": message}, vocab_base), status_code=404)
             raise ApiError(404, "unknown_term", message)
         return await send(req, v, pick_format(req, ext if has_ext else None), f"{vocab_base}/{quote(key)}", key, iri, v.meta(iri))
+
+    # ── an institute's logo files (BRANDING_DIR), e.g. VITE_LOGO_URL=/branding/logo.svg ──
+    @app.get("/branding/{name}")
+    async def branding(name: str) -> Response:
+        file = branding_file(config.branding_dir, name)
+        if not file:
+            raise ApiError(404, "not_found", f"GET /branding/{name} does not exist.")
+        # An SVG opened on its own runs no script (it is shown through <img> in the app anyway).
+        return FileResponse(file, media_type=BRANDING_TYPES[file.suffix.lower()], headers={"Cache-Control": "public, max-age=3600", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
     # ── the web app (client-side routes: /doc, /graph, /auth/callback, …) ──
     if shell:

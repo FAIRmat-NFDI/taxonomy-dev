@@ -9,6 +9,42 @@
 const runtime = ((globalThis as { __FAIRTAXONOMY__?: Record<string, string> }).__FAIRTAXONOMY__ ?? {}) as Partial<Record<keyof ImportMetaEnv, string>>;
 const env = { ...import.meta.env, ...runtime };
 
+/** How an institute brands the app (all optional; invalid values fall back to the defaults). */
+export interface Branding {
+  /** App name: header, browser tab, /vocab title. */
+  title: string;
+  /** Header logo: a file served by the app ("/branding/logo.svg") or an https URL; null = the bundled FAIRmat logo. */
+  logoUrl: string | null;
+  /** Target of the "About" button (https); null = no button. */
+  aboutUrl: string | null;
+  /** MUI palette primary.main / secondary.main (#rgb or #rrggbb); null = FAIRmat red / Area D. */
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  /** MUI typography.fontFamily (a bundled or system font); null = Titillium Web. */
+  fontFamily: string | null;
+}
+
+const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const HTTPS = /^https:\/\/[^\s"'<>]+$/i;
+/** A path on this site ("/branding/logo.svg"), not "//host" (another site). */
+const LOCAL = /^\/(?!\/)[^\s"'<>]*$/;
+
+/** Branding from VITE_* values (build-time .env or runtime config). */
+export function readBranding(values: Partial<Record<keyof ImportMetaEnv, string>>): Branding {
+  const pick = (value: string | undefined, ok: (v: string) => boolean) => {
+    const v = value?.trim();
+    return v && ok(v) ? v : null;
+  };
+  return {
+    title: values.VITE_APP_TITLE?.trim() || 'Ontology',
+    logoUrl: pick(values.VITE_LOGO_URL, (v) => HTTPS.test(v) || LOCAL.test(v)),
+    aboutUrl: pick(values.VITE_ABOUT_URL, (v) => HTTPS.test(v)),
+    primaryColor: pick(values.VITE_PRIMARY_COLOR, (v) => COLOR.test(v)),
+    secondaryColor: pick(values.VITE_SECONDARY_COLOR, (v) => COLOR.test(v)),
+    fontFamily: pick(values.VITE_FONT_FAMILY, (v) => /^[\w\s"',-]+$/.test(v)),
+  };
+}
+
 const owner = env.VITE_GH_OWNER ?? '';
 const repo = env.VITE_GH_REPO ?? '';
 const stripSlash = (url: string) => url.replace(/\/+$/, '');
@@ -17,6 +53,8 @@ const stripSlash = (url: string) => url.replace(/\/+$/, '');
 export const AUTH_CALLBACK_PATH = '/auth/callback';
 
 export const config = Object.freeze({
+  /** Title, logo, About link, colours and font of this deployment. */
+  branding: readBranding(env),
   /** Repository that holds the ontology. */
   source: {
     owner,

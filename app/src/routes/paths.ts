@@ -1,3 +1,5 @@
+import { config } from '@/config';
+
 export const paths = {
   doc: '/doc',
   graph: '/graph',
@@ -22,7 +24,7 @@ export interface RouteHandle {
 }
 
 export const routeHandles = {
-  doc: { title: 'FAIRTaxonomy', switchTo: { label: 'Graph', to: paths.graph }, sidebar: 'hierarchy' },
-  graph: { title: 'FAIRTaxonomy', switchTo: { label: 'Doc', to: paths.doc }, sidebar: 'graph' },
-  vocab: { title: 'FAIRTaxonomy vocabulary', sidebar: 'hierarchy', public: true },
+  doc: { title: config.branding.title, switchTo: { label: 'Graph', to: paths.graph }, sidebar: 'hierarchy' },
+  graph: { title: config.branding.title, switchTo: { label: 'Doc', to: paths.doc }, sidebar: 'graph' },
+  vocab: { title: `${config.branding.title} vocabulary`, sidebar: 'hierarchy', public: true },
 } satisfies Record<string, RouteHandle>;

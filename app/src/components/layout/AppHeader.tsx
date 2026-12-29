@@ -3,12 +3,11 @@ import { Link as RouterLink } from 'react-router';
 import { images } from '@/assets';
 import { AuthButton } from '@/components/auth/AuthButton';
 import { BranchSwitcher } from '@/components/BranchSwitcher';
+import { config } from '@/config';
 import { logoRules } from '@/theme';
-import { navMenus } from './navMenus';
 import { paths } from '@/routes/paths';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { sidebarPanels } from './sidebarPanels';
-import { NavMenuButton } from './NavMenuButton';
 import { useRouteHandle } from './useRouteHandle';
 import { useBranchQuery } from '@/hooks/useBranch';
 import { useShowDeprecated } from '@/hooks/useShowDeprecated';
@@ -33,7 +32,7 @@ export function AppHeader() {
     <AppBar position="relative">
       <Toolbar sx={{ py: { xs: 0.5, md: 1 }, gap: { xs: 1, md: 3 } }}>
         {!isDesktop && (
-          <MobileNavDrawer switchTo={handle?.switchTo} sidebar={handle?.sidebar && sidebarPanels[handle.sidebar]} />
+          <MobileNavDrawer switchTo={handle?.switchTo} isPublic={handle?.public} sidebar={handle?.sidebar && sidebarPanels[handle.sidebar]} />
         )}
 
         {/* LOGO — ≥ 36px tall online (§2.3), clear space around it (§2.4) */}
@@ -45,7 +44,7 @@ export function AppHeader() {
         >
           <Box
             component="img"
-            src={images.logo}
+            src={config.branding.logoUrl ?? images.logo}
             alt=""
             sx={{ height: { xs: logoRules.minHeightPx, md: logoRules.appBarHeightPx }, width: 'auto' }}
           />
@@ -60,14 +59,21 @@ export function AppHeader() {
                   {handle.switchTo.label}
                 </Button>
               )}
-              {navMenus.map((menu) => (
-                <NavMenuButton key={menu.label} menu={menu} />
-              ))}
+              {!handle?.public && (
+                <Button component={RouterLink} to={paths.vocab} variant="nav">
+                  Vocab
+                </Button>
+              )}
+              {config.branding.aboutUrl && (
+                <Button component="a" href={config.branding.aboutUrl} target="_blank" rel="noreferrer" variant="nav">
+                  About
+                </Button>
+              )}
             </Stack>
           )}
           {/* Guideline "Title" role; titles stay on one line (§5.2) */}
           <Typography variant="h1" noWrap sx={{ px: { md: 1 } }}>
-            {handle?.title ?? 'FAIRTaxonomy'}
+            {handle?.title ?? config.branding.title}
           </Typography>
         </Stack>
 

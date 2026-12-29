@@ -19,7 +19,7 @@ export interface BrandTokens {
   fontFamily: string;
 }
 
-/** NOMAD brand (guideline §3.2). Used by the app shell / AppBar. */
+/** NOMAD brand (guideline §3.2). */
 export const nomadBrand: BrandTokens = {
   name: 'NOMAD',
   primary: {
@@ -39,9 +39,9 @@ export const nomadBrand: BrandTokens = {
 };
 
 /**
- * FAIRmat brand (guideline §3.1): FAIRmat red with Area D as secondary.
+ * FAIRmat brand (guideline §3.1): FAIRmat red with Area D as secondary. Used by the app shell / AppBar.
  * Note: #FF0000 on white has a 4.0:1 contrast ratio — fine for large text and
- * graphics, below WCAG AA for body-size text. Prefer NOMAD for UI chrome.
+ * graphics, below WCAG AA for body-size text.
  */
 export const fairmatBrand: BrandTokens = {
   name: 'FAIRmat',
@@ -50,3 +50,23 @@ export const fairmatBrand: BrandTokens = {
   background: { default: neutralColors.pageBackground, paper: neutralColors.surface },
   fontFamily,
 };
+
+/** An institute's overrides (config.branding): colours and font; null keeps the brand's own. */
+export interface BrandOverrides {
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  fontFamily: string | null;
+}
+
+/**
+ * A brand with an institute's colours and font. An overridden colour drops the brand's fixed light/dark tints,
+ * so MUI derives them from the new main colour.
+ */
+export function withBranding(brand: BrandTokens, { primaryColor, secondaryColor, fontFamily: font }: BrandOverrides): BrandTokens {
+  return {
+    ...brand,
+    primary: primaryColor ? { main: primaryColor } : brand.primary,
+    secondary: secondaryColor ? { main: secondaryColor } : brand.secondary,
+    fontFamily: font ? `${font}, sans-serif` : brand.fontFamily,
+  };
+}

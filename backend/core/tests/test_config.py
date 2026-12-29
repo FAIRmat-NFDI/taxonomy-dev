@@ -20,3 +20,12 @@ def test_serving_the_app_adds_its_own_origin_only():
     config = load_config({"STATIC_DIR": "/x", "PUBLIC_URL": "https://Taxonomy.example.org/", "GITHUB_PROXY_REPOS": "a/b"})
     assert config.frontend_origins == ["https://taxonomy.example.org"]
     assert config.app_runtime["VITE_API_BASE_URL"] == "/"
+
+
+def test_branding_values_reach_the_app_at_runtime():
+    env = {"GITHUB_PROXY_REPOS": "a/b", "VITE_APP_TITLE": "Ontology X", "VITE_LOGO_URL": "/branding/logo.svg", "VITE_ABOUT_URL": "https://x.org",
+           "VITE_PRIMARY_COLOR": "#123456", "VITE_SECONDARY_COLOR": "#654321", "VITE_FONT_FAMILY": "Arial", "BRANDING_DIR": "/srv/branding"}
+    config = load_config(env)
+    assert {k: config.app_runtime[k] for k in env if k.startswith("VITE_")} == {k: v for k, v in env.items() if k.startswith("VITE_")}
+    assert config.branding_dir == "/srv/branding"
+    assert "BRANDING_DIR" not in config.app_runtime

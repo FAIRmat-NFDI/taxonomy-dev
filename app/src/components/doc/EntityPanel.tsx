@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Alert, LinearProgress, Skeleton, Stack } from '@mui/material';
 import { LoadingBackdrop } from '@/components/common';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { config } from '@/config';
 import { useNodeFacts } from '@/hooks/usePresets';
 import { RelationsSection } from './RelationsSection';
 import { describeNode, describeOntology } from './nodeView';
@@ -40,7 +41,7 @@ export function EntityPanel() {
 
   return (
     <>
-      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : 'FAIRTaxonomy')} />
+      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : config.branding.title)} />
       {status === 'loading' && <LinearProgress />}
       <PanelBody>
         <Stack spacing={2}>
