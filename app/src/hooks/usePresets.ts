@@ -82,7 +82,7 @@ const NO_IDS: string[] = [];
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
   const query = useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.hides, version],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.hides, preset?.panels, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
@@ -91,10 +91,13 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
       const baseRules = preset!.base?.rules ?? [];
       const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips];
       const hides = preset!.hides;
-      const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, [...lists.filter((q) => q !== undefined), ...hides.map((h) => h.query)]);
+      // The graph panels' own draw queries run at the end of the same chain (they see what the view made).
+      const drawQueries = [...new Set(preset!.panels.filter((p) => p.as === 'graph' && p.query).map((p) => p.query!))];
+      const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, [...lists.filter((q) => q !== undefined), ...hides.map((h) => h.query), ...drawQueries]);
       const [draw, names, tree, chips] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
       const hidden = Object.fromEntries(hides.map((h) => [h.id, run.tables.shift()!]));
-      return { draw: draw ?? [], names: names ?? [], tree: tree ?? null, chips: chips ?? null, hides: hidden, own: run.perRule.slice(baseRules.length).flat() };
+      const drawn = Object.fromEntries(drawQueries.map((q) => [q, run.tables.shift()!]));
+      return { draw: draw ?? [], names: names ?? [], tree: tree ?? null, chips: chips ?? null, hides: hidden, drawn, own: run.perRule.slice(baseRules.length).flat() };
     },
   });
   const choice = useNarrowChoice();

@@ -44,12 +44,15 @@ export interface GraphPreset {
 export const PANEL_RENDERERS = ['rows', 'graph', 'uml'] as const;
 export type PanelRenderer = (typeof PANEL_RENDERERS)[number];
 
-/** A node page section: its title, its renderer and its query (SELECT h r t with $this; none for "graph"). */
+/**
+ * A node page section: its title, its renderer and its query: for rows and uml a SELECT h r t with $this over the
+ * file; for graph its own draw query (run at the end of the view's chain, like the view's draw; none = the view's).
+ */
 export interface ViewPanel {
   title: string;
   as: PanelRenderer;
   query?: string;
-  /** Its own style files (style/*.css it names): the look of a drawn panel (uml). */
+  /** Its own style files (style/*.css it names): the look of a drawn panel (graph with its own query, uml). */
   style: GraphStyle;
 }
 

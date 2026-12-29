@@ -24,7 +24,8 @@
       "panels": [
         { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq" },
         { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
-        { "title": "Graph", "as": "graph" }
+        { "title": "Graph", "as": "graph" },
+        { "title": "Graphol", "as": "graph", "query": "base/owl/graphol.rq", "style": ["graphol.css"] }
       ],
       "ontology": "base/owl/ontology.rq",
       "summary": "base/owl/summary.rq",

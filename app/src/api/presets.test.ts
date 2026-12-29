@@ -55,7 +55,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
   });
 
   it('style/*.css: kept rules, what was dropped as a warning; a file no entry names is every view\'s look', async () => {
-    const set = await loadPresets({ style: { 'owl.css': APP_PRESET_FILES.style['owl.css']!, 'uml.css': APP_PRESET_FILES.style['uml.css']!, 'x.css': "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) } @import url(x.css);" } });
+    const set = await loadPresets({ style: { 'owl.css': APP_PRESET_FILES.style['owl.css']!, 'uml.css': APP_PRESET_FILES.style['uml.css']!, 'graphol.css': APP_PRESET_FILES.style['graphol.css']!, 'x.css': "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) } @import url(x.css);" } });
     for (const b of set.bases) expect(b.style.rules[0]).toEqual({ selector: "node[kind = 'class']", style: { 'background-color': '#123456' } });
     expect(set.warning).toMatch(/^style\/x\.css: .*background-image/);
   });
@@ -172,7 +172,9 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(base.style.rules.map((r) => r.selector)).toEqual(['edge']);
     const one = (p: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [p] }], queries, [], style));
     expect(one({ title: 'X', as: 'table', query: 'r.rq' })).toThrow(/a: panel 1: "as" must be "rows", "graph", "uml"/);
-    expect(one({ title: 'X', as: 'graph', query: 'r.rq' })).toThrow(/takes no "query"/);
+    expect(one({ title: 'X', as: 'graph', query: ['r.rq'] })).toThrow(/"query" must name one query file/);
+    expect(one({ title: 'X', as: 'graph', query: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
+    expect(parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [{ title: 'G', as: 'graph', query: 'r.rq', style: ['uml.css'] }] }], queries, [], style)).base.panels[0]).toMatchObject({ as: 'graph', query: R });
     expect(one({ title: 'X', as: 'rows' })).toThrow(/"query" must name one query file/);
     expect(one({ title: 'X', as: 'rows', query: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
     expect(one({ as: 'rows', query: 'r.rq' })).toThrow(/panel 1: "title" is missing/);

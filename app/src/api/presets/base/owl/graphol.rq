@@ -1,0 +1,141 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The Graphol panel: the ontology in the Graphol notation, as draw rows (h r t; presets/README.md). Runs at the end
+# of the view's chain: the OWL 2 types (base/owl/kinds.rq) and names (base/owl/labels.rq) are the view's, the axioms
+# the file's. Shapes and colours: style/graphol.css, by ?kind.
+#  nodes  concepts, roles, attributes, individuals, value domains; restriction boxes (exists, forall, (n,m));
+#         operators (or, and, not, oneOf, data: a datatype restriction); a domain and a range box per property (urn:graphol:domain:… / range:…)
+#  links  inclusion (?up), equivalence, disjointness, membership; inputs (dashed) into restrictions, operators and
+#         the domain / range boxes. A link the file does not write as such names where it comes from (?from).
+SELECT DISTINCT ?h ?r ?t ?label ?lang ?kind ?kindName ?order ?up ?from
+WHERE {
+  {
+    # Named entities by their OWL 2 type, named by the view (one row per language).
+    VALUES (?type ?kind ?kindName ?order) {
+      (owl:Class "graphol:Concept" "Concept" 0)
+      (owl:ObjectProperty "graphol:Role" "Role" 1)
+      (owl:DatatypeProperty "graphol:Attribute" "Attribute" 2)
+      (owl:NamedIndividual "graphol:Individual" "Individual" 3)
+      (rdfs:Datatype "graphol:ValueDomain" "Value domain" 4)
+    }
+    GRAPH ?out { ?h a ?type }
+    FILTER(isIRI(?h))
+    OPTIONAL { { SELECT ?h ?lang (MIN(?l) AS ?name) WHERE { GRAPH ?out { ?h rdfs:label ?l } FILTER(isLiteral(?l)) BIND(LANG(?l) AS ?lang) } GROUP BY ?h ?lang } }
+    BIND(COALESCE(?name, REPLACE(STR(?h), "^.*[/#]", "")) AS ?label)
+  }
+  UNION
+  {
+    # Things the file only points at, where a class or a data range goes: a datatype is a value domain, else a concept.
+    { ?x ?q ?h FILTER(?q IN (owl:someValuesFrom, owl:allValuesFrom, owl:onClass, owl:onDataRange, owl:onDatatype, rdfs:range, rdfs:domain, rdfs:subClassOf, owl:equivalentClass, owl:disjointWith)) }
+    UNION { ?x ?q ?list FILTER(?q IN (owl:unionOf, owl:intersectionOf)) ?list rdf:rest*/rdf:first ?h }
+    FILTER(isIRI(?h))
+    FILTER NOT EXISTS { GRAPH ?out { ?h a ?typed } }
+    FILTER(!REGEX(STR(?h), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl)#"))
+    BIND(STRSTARTS(STR(?h), "http://www.w3.org/2001/XMLSchema#") AS ?data)
+    BIND(IF(?data, "graphol:ValueDomain", "graphol:Concept") AS ?kind)
+    BIND(IF(?data, "Value domain", "Concept") AS ?kindName)
+    BIND(IF(?data, 4, 0) AS ?order)
+    BIND(REPLACE(STR(?h), "^.*[/#]", "") AS ?label)
+  }
+  UNION
+  {
+    # Restrictions: a box with the operator; "n" is the cardinality.
+    VALUES (?q ?kind ?kindName ?order ?form) {
+      (owl:someValuesFrom "graphol:Exists" "Existential restriction" 5 "exists")
+      (owl:hasValue "graphol:Exists" "Existential restriction" 5 "value")
+      (owl:hasSelf "graphol:Exists" "Existential restriction" 5 "self")
+      (owl:allValuesFrom "graphol:Forall" "Universal restriction" 6 "forall")
+      (owl:qualifiedCardinality "graphol:Cardinality" "Cardinality restriction" 7 "(n,n)")
+      (owl:cardinality "graphol:Cardinality" "Cardinality restriction" 7 "(n,n)")
+      (owl:minQualifiedCardinality "graphol:Cardinality" "Cardinality restriction" 7 "(n,-)")
+      (owl:minCardinality "graphol:Cardinality" "Cardinality restriction" 7 "(n,-)")
+      (owl:maxQualifiedCardinality "graphol:Cardinality" "Cardinality restriction" 7 "(-,n)")
+      (owl:maxCardinality "graphol:Cardinality" "Cardinality restriction" 7 "(-,n)")
+    }
+    ?h owl:onProperty ?p ; ?q ?n .
+    FILTER(isBlank(?h))
+    BIND(IF(isLiteral(?n), REPLACE(?form, "n", STR(?n)), ?form) AS ?label)
+  }
+  UNION
+  {
+    # Operators on classes and data ranges.
+    VALUES (?q ?kind ?kindName ?order ?label) {
+      (owl:unionOf "graphol:Union" "Union" 8 "or")
+      (owl:intersectionOf "graphol:Intersection" "Intersection" 9 "and")
+      (owl:complementOf "graphol:Complement" "Complement" 10 "not")
+      (owl:oneOf "graphol:Enumeration" "Enumeration" 11 "oneOf")
+      (owl:onDatatype "graphol:DatatypeRestriction" "Datatype restriction" 11 "data")
+    }
+    ?h ?q ?operand .
+    FILTER(isBlank(?h))
+  }
+  UNION
+  {
+    # A property's domain and range: a box each (the property is its input, the box is included in the class).
+    VALUES (?q ?side ?kind ?kindName ?order) {
+      (rdfs:domain "domain" "graphol:Domain" "Domain restriction" 12)
+      (rdfs:range "range" "graphol:Range" "Range restriction" 13)
+    }
+    ?p ?q ?c .
+    FILTER(isIRI(?p) && isIRI(?c))
+    FILTER EXISTS { ?p a ?pt FILTER(?pt IN (owl:ObjectProperty, owl:DatatypeProperty)) }
+    BIND(IRI(CONCAT("urn:graphol:", ?side, ":", STR(?p))) AS ?h)
+    BIND("exists" AS ?label)
+  }
+  UNION
+  {
+    # Axioms as the file writes them.
+    VALUES (?r ?kind ?kindName ?order ?up) {
+      (rdfs:subClassOf "graphol:Inclusion" "Inclusion" 20 true)
+      (rdfs:subPropertyOf "graphol:Inclusion" "Inclusion" 20 true)
+      (owl:equivalentClass "graphol:Equivalence" "Equivalence" 21 UNDEF)
+      (owl:equivalentProperty "graphol:Equivalence" "Equivalence" 21 UNDEF)
+      (owl:disjointWith "graphol:Disjoint" "Disjointness" 22 UNDEF)
+      (rdf:type "graphol:Membership" "Membership" 23 UNDEF)
+    }
+    ?h ?r ?t .
+    FILTER(!isLiteral(?t) && ?h != ?t)
+    FILTER(isBlank(?t) || !REGEX(STR(?t), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl)#"))
+    FILTER(?r != rdf:type || EXISTS { GRAPH ?out { ?t a owl:Class } })
+    BIND(?kindName AS ?label)
+  }
+  UNION
+  {
+    # Inputs: a restriction's property and filler, an operator's operands (they flow into the box).
+    VALUES (?kind ?kindName ?order) { ("graphol:Input" "Input" 24) }
+    {
+      ?t ?r ?h .
+      FILTER(?r IN (owl:onProperty, owl:someValuesFrom, owl:allValuesFrom, owl:onClass, owl:onDataRange, owl:hasValue, owl:complementOf, owl:onDatatype))
+    }
+    UNION
+    {
+      ?t ?r ?list .
+      FILTER(?r IN (owl:unionOf, owl:intersectionOf, owl:oneOf))
+      ?list rdf:rest*/rdf:first ?h .
+    }
+    FILTER(isBlank(?t) && !isLiteral(?h))
+    BIND(?t AS ?from)
+    BIND("" AS ?label)
+  }
+  UNION
+  {
+    # The domain and range boxes: the property flows in, the box is included in the class.
+    VALUES (?q ?side) { (rdfs:domain "domain") (rdfs:range "range") }
+    ?p ?q ?c .
+    FILTER(isIRI(?p) && isIRI(?c))
+    FILTER EXISTS { ?p a ?pt FILTER(?pt IN (owl:ObjectProperty, owl:DatatypeProperty)) }
+    BIND(IRI(CONCAT("urn:graphol:", ?side, ":", STR(?p))) AS ?box)
+    VALUES ?end { "in" "out" }
+    BIND(IF(?end = "in", ?p, ?box) AS ?h)
+    BIND(IF(?end = "in", ?box, ?c) AS ?t)
+    BIND(IF(?end = "in", ?q, rdfs:subClassOf) AS ?r)
+    BIND(IF(?end = "in", "graphol:Input", "graphol:Inclusion") AS ?kind)
+    BIND(IF(?end = "in", "Input", "Inclusion") AS ?kindName)
+    BIND(IF(?end = "in", 24, 20) AS ?order)
+    BIND(IF(?end = "in", ?none, true) AS ?up)
+    BIND(?p AS ?from)
+    BIND("" AS ?label)
+  }
+}

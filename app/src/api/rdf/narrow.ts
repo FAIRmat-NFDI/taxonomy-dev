@@ -72,14 +72,16 @@ export interface ViewRun {
   chips: SelectRow[] | null;
   /** By filter id. */
   hides: Record<string, SelectRow[]>;
+  /** The graph panels' own draw queries' rows, by query. */
+  drawn: Record<string, SelectRow[]>;
   own: Array<{ subject: string; object: string }>;
 }
 
 /**
  * A view's run narrowed for every widget: `graph` without the hidden things, `full` with them (marks as node
  * flags); names and kinds of things; the tree rows (a hidden thing's children take its place: `hidden`, `struck`
- * for buildOverview) and the chips rows; the languages found and the one in effect. `ownKinds`: node kinds of what
- * the view's own queries made.
+ * for buildOverview) and the chips rows; the languages found and the one in effect; each graph panel's own graph
+ * (`panels`, by its draw query). `ownKinds`: node kinds of what the view's own queries made.
  */
 export function narrowedView(model: OntologyModel, preset: GraphPreset, raw: ViewRun, choice: NarrowChoice) {
   const marks = marksOf(Object.values(raw.hides).flat());
@@ -112,6 +114,12 @@ export function narrowedView(model: OntologyModel, preset: GraphPreset, raw: Vie
     labels,
     kinds,
     ownKinds,
+    panels: Object.fromEntries(
+      Object.entries(raw.drawn).map(([query, rows]) => {
+        const own = graphFromRows(model, narrowRows(rows, none, lang), DEFAULT_MAP, marks);
+        return [query, { full: own, graph: withoutItems(own, hidden), hidden }];
+      }),
+    ),
     tree: raw.tree && narrowRows(raw.tree, none, lang),
     chips: raw.chips && narrowRows(raw.chips, hidden, lang, ['item']),
   };

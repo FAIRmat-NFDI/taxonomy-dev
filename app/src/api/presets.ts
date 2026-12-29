@@ -176,8 +176,7 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
       if (typeof p.title !== 'string' || !p.title) fail(`${at}: "title" is missing.`);
       const as = p.as as ViewPanel['as'];
       if (!PANEL_RENDERERS.includes(as)) fail(`${at}: "as" must be ${PANEL_RENDERERS.map((r) => `"${r}"`).join(', ')}.`);
-      if (as === 'graph' && p.query !== undefined) fail(`${at}: a "graph" panel draws the view's graph, it takes no "query".`);
-      if (as !== 'graph' && typeof p.query !== 'string') fail(`${at}: "query" must name one query file.`);
+      if (as === 'graph' ? p.query !== undefined && typeof p.query !== 'string' : typeof p.query !== 'string') fail(`${at}: "query" must name one query file.`);
       if (p.style !== undefined && !isTextList(p.style)) fail(`${at}: "style" must list style files.`);
       for (const s of (p.style as string[] | undefined) ?? []) if (!looks.has(s)) fail(`${at}: no style file style/${s}.`);
       return { title: p.title as string, as, ...(typeof p.query === 'string' ? { query: read(p.query, 'SELECT') } : {}), style: lookOf((p.style as string[] | undefined) ?? []) };

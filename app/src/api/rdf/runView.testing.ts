@@ -36,6 +36,7 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
   const tree = select(preset.tree).table;
   const chips = select(preset.chips).table;
   const hides = Object.fromEntries(preset.hides.map((h) => [h.id, select(h.query).table]));
+  const drawn = Object.fromEntries(preset.panels.filter((p) => p.as === 'graph' && p.query).map((p) => [p.query!, select(p.query).table]));
   endChain(store, 'test', { namedNode });
   const fileRows = (query: string | undefined): SelectRow[] => {
     const r = query ? toSparqlResult(store.query(query) as ReturnType<Store['query']>, query) : null;
@@ -48,7 +49,7 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
   const rows = draw.table;
   // As usePresetGraph / useNodeFacts: the rows narrowed (`narrowed`); `graph` with every thing drawn.
   const hiding = choice.hiding ?? preset.hides.filter((h) => h.default).map((h) => h.id);
-  const narrowed = narrowedView(model, preset, { draw: rows, names, tree, chips, hides, own: [] }, { hiding, lang: choice.lang });
+  const narrowed = narrowedView(model, preset, { draw: rows, names, tree, chips, hides, drawn, own: [] }, { hiding, lang: choice.lang });
   const { full: graph, labels, kinds } = narrowed;
   const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds, marks: narrowed.marks });
   const ontologyRow = fileRows(preset.ontology)[0];

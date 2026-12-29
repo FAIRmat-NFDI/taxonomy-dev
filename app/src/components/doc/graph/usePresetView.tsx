@@ -17,6 +17,8 @@ interface PresetViewOptions {
   legendFilter: GraphFilterControls;
   /** Called when the failed view's alert goes back to the default view (e.g. to close a neighbourhood). */
   onChange?: () => void;
+  /** A graph panel's own draw query: its graph instead of the view's (same chain, same filters). */
+  draw?: string;
 }
 
 export interface PresetView {
@@ -40,14 +42,14 @@ export interface PresetView {
  */
 const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 
-export function usePresetView({ model, text, version, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
+export function usePresetView({ model, text, version, keep = null, legendFilter, onChange, draw }: PresetViewOptions): PresetView {
   const dispatch = useAppDispatch();
   // The selection is in the URL (?view= the base, ?with= its filters): every graph on the page shows it.
   const { loaded, selection, selectFilters } = useSelection();
   // The base: drawn from its queries (views/*.json); nothing drawn when they fail (the error says why).
   const ownBase = selection?.base ?? null;
   const baseQuery = usePresetGraph(ownBase, model, text, version);
-  const ownBaseGraph = useMemo(() => (baseQuery.data ? shown(baseQuery.data, keep) : null), [baseQuery.data, keep]);
+  const ownBaseGraph = useMemo(() => (baseQuery.data ? shown(own(baseQuery.data, draw), keep) : null), [baseQuery.data, keep, draw]);
   const waiting = !!text && (loaded.isPending || (!!ownBase && !ownBaseGraph && !baseQuery.error));
   const base = ownBaseGraph ?? EMPTY;
   const [warningClosed, setWarningClosed] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function usePresetView({ model, text, version, keep = null, legendFilter,
   // Filters on: the base's queries and theirs, as one view.
   const preset = selection && selection.view !== selection.base ? selection.view : null;
   const query = usePresetGraph(preset, model, text, version);
-  const drawn = useMemo(() => (preset && query.data ? shown(query.data, keep) : null), [preset, query.data, keep]);
+  const drawn = useMemo(() => (preset && query.data ? shown(own(query.data, draw), keep) : null), [preset, query.data, keep, draw]);
   const graph = drawn ?? base;
 
   // Back to the base: its kinds. Filters on: the base's kinds plus what they add. (A base keeps one key, so a
@@ -64,7 +66,8 @@ export function usePresetView({ model, text, version, keep = null, legendFilter,
   const [legendFor, setLegendFor] = useState<OntologyGraph | string | null>(null);
   if (legendKey && legendKey !== legendFor) {
     setLegendFor(legendKey);
-    const ownStart = { baseShow: ownBase?.show ?? [], show: preset?.show ?? [], addsToBase: !!preset, ownKinds: query.data?.ownKinds ?? [] };
+    // A panel's own drawing has its own kinds: all of them at first.
+    const ownStart = draw ? { baseShow: [], show: [], addsToBase: false, ownKinds: [] } : { baseShow: ownBase?.show ?? [], show: preset?.show ?? [], addsToBase: !!preset, ownKinds: query.data?.ownKinds ?? [] };
     legendFilter.showKinds(legendStartKinds({ graph, base, ...ownStart }));
   }
 
@@ -105,7 +108,13 @@ export function usePresetView({ model, text, version, keep = null, legendFilter,
   return { graph, loading: waiting && graph === base, chosen, presetRow, presetError, style: selection?.view.style ?? EMPTY_STYLE };
 }
 
+type Drawn = { graph: OntologyGraph; full: OntologyGraph; hidden: ReadonlySet<string> };
+const NONE_DRAWN: Drawn = { graph: EMPTY, full: EMPTY, hidden: new Set() };
+
+/** The view's graph, or a graph panel's own (by its draw query). */
+const own = (data: Drawn & { panels: Record<string, Drawn> }, draw: string | undefined): Drawn => (draw ? (data.panels[draw] ?? NONE_DRAWN) : data);
+
 /** The graph to draw: without the things filters hide, but `keep` (e.g. the node being viewed) stays. */
-function shown(data: { graph: OntologyGraph; full: OntologyGraph; hidden: ReadonlySet<string> }, keep: string | null): OntologyGraph {
+function shown(data: Drawn, keep: string | null): OntologyGraph {
   return keep && data.hidden.has(keep) ? withoutItems(data.full, new Set([...data.hidden].filter((id) => id !== keep))) : data.graph;
 }

@@ -26,7 +26,10 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
     version: `${source.branch}@${source.commit ?? ''}`,
     keep: nodeId,
     legendFilter,
+    draw: panel.query,
   });
+  // A panel with its own drawing has its own look (else the view's).
+  const look = panel.query ? panel.style : style;
   const index = useMemo(() => createGraphIndex(graph), [graph]);
   const rootId = graphRootFor(model, graph, nodeId);
 
@@ -100,8 +103,8 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </>
       ) : (
         <>
-          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={style.rules} height={360} />}
-          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />
+          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={look.rules} height={360} />}
+          <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />
         </>
       )}
 
@@ -132,9 +135,9 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>
-            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={style.rules} height="100%" />}
+            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={onSelect} onEdge={setEdge} extraStyle={look.rules} height="100%" />}
           </Box>
-          {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={style.legend} />}
+          {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />}
         </DialogContent>
       </Dialog>
     </Paper>

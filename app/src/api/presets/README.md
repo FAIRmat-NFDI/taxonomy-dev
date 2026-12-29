@@ -12,13 +12,13 @@ switched on or off on top of it (any number, each naming the bases it fits). A f
 pages all show the one view they make.
 
 ```
-base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml
+base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml, graphol
 base/taxonomy/*.rq      the Taxonomy base (the class tree only)
 base/rdf/draw.rq        the RDF base: every triple as it is, no rules
 filters/owl/*.rq        Hide deprecated (owl:deprecated true)
 filters/fairmat/*.rq    FAIRmat's own filters (NOMAD representation and signal): the only files with FAIRmat terms
 views/*.json            the bases and filters; 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json, 40-rdf.json
-style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) and relation (e.g. rdfs:subClassOf)
+style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) and relation (e.g. rdfs:subClassOf); uml.css, graphol.css: the panels'
 ```
 
 - **`.rq` files**: SPARQL 1.1 queries (CONSTRUCT for a view's chain, SELECT for everything shown), each
@@ -42,7 +42,8 @@ style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) an
       "chips": "base/owl/chips.rq", "details": "base/owl/annotations.rq",
       "panels": [ { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq" },
                   { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
-                  { "title": "Graph", "as": "graph" } ] },
+                  { "title": "Graph", "as": "graph" },
+                  { "title": "Graphol", "as": "graph", "query": "base/owl/graphol.rq", "style": ["graphol.css"] } ] },
     { "id": "taxonomy", "title": "Taxonomy", "graph": ["base/owl/labels.rq", "base/taxonomy/taxonomy.rq"] } ],
   "filters": [
     { "id": "signal", "title": "HasSignal", "description": "…",
@@ -196,10 +197,13 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 - **`title`**: the section's heading.
 - **`as`**: the renderer:
   - `rows`: nested rows (the Relations table above);
-  - `graph`: the base's graph around the thing (no `query`: it is the view's own graph);
+  - `graph`: a graph around the thing: the view's own, or, with a `query`, the rows of that draw query (h r t, like
+    `draw`, run at the end of the view's chain, with the same filters and language), e.g. Graphol (below);
   - `uml`: a class diagram (below).
-- **`query`**: a SELECT with `$this`, over the file alone; its rows are narrowed like every widget's.
-- **`style`** (optional): style files for a drawn panel (`uml`); a file a panel names is that panel's look only.
+- **`query`**: for `rows` and `uml` a SELECT with `$this`, over the file alone; for `graph` its draw query. Its rows
+  are narrowed like every widget's.
+- **`style`** (optional): style files for a drawn panel (`uml`, `graph` with a `query`); a file a panel names is that
+  panel's look only.
 
 **`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?lang ?up`):
 
@@ -212,6 +216,21 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 Each box is named like everywhere else (the view's names) and sized to its text; at most 40 boxes, the thing first.
 `base/owl/uml.rq` gives a class's named super and sub classes, the classes its object properties (domain / range,
 or a restriction) lead to or come from, and its data properties with their type.
+
+**Graphol** is config only: a `graph` panel whose draw query, `base/owl/graphol.rq`, gives the OWL 2 constructs
+Graphol kinds (`?kind`), and whose look, `style/graphol.css`, gives each kind its Graphol shape:
+
+| Kind | Drawn as |
+|---|---|
+| `graphol:Concept`, `Role`, `Attribute`, `Individual`, `ValueDomain` | rectangle, diamond, circle, octagon, rounded rectangle |
+| `graphol:Exists`, `Forall`, `Cardinality` | a small box ("exists", "forall", "(n,m)") per restriction |
+| `graphol:Union`, `Intersection`, `Complement`, `Enumeration`, `DatatypeRestriction` | a hexagon ("or", "and", "not", "oneOf", "data") |
+| `graphol:Domain`, `Range` | a box per property's domain / range (white / black), `urn:graphol:domain:…` |
+| `graphol:Inclusion` (`?up`), `Equivalence`, `Disjoint`, `Membership` | the axioms as the file writes them |
+| `graphol:Input` | dashed: a restriction's property and filler, an operator's operands, a property into its domain / range box |
+
+Links the file does not write as such (inputs, the domain / range boxes) name their file node in `?from`, so the
+reverse lookup shows where they are written; a test checks every link of the sample ontology.
 
 ## Look: `style/*.css`
 
