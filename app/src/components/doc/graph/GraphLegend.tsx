@@ -3,7 +3,7 @@ import { Chip, Stack, SvgIcon, Tooltip, Typography } from '@mui/material';
 import type { ElementDefinition } from 'cytoscape';
 import type { LegendOverrides, LinkKind, NodeKind } from '@/api';
 import { countKinds, legendOrder, type GraphFilterControls } from './graphFilter';
-import { EDGE_STYLES, edgeStyle, NODE_STYLES, nodeStyle, type EdgeStyle, type NodeShape } from './graphStyle';
+import { edgeStyle, nodeStyle, type EdgeStyle, type NodeShape } from './graphStyle';
 
 /** Legend glyphs drawn with MUI SvgIcon, matching the Cytoscape node shapes. */
 const SHAPE_PATH: Record<NodeShape, string> = {
@@ -27,19 +27,19 @@ const DASH: Record<EdgeStyle['line'], string | undefined> = { solid: undefined, 
 const shapeOf = (shape: string | undefined, fallback: NodeShape) => (shape && shape in SHAPE_PATH ? (shape as NodeShape) : fallback);
 
 function NodeGlyph({ kind, order, override }: { kind: NodeKind; order?: number; override?: LegendOverrides['nodes'][string] }) {
-  const style = nodeStyle(kind, order);
+  const style = nodeStyle(kind, order, override);
   return (
-    <SvgIcon fontSize="small" sx={{ color: override?.color ?? style.color, opacity: style.opacity ?? 1 }}>
-      <path d={SHAPE_PATH[shapeOf(override?.shape, style.shape)]} />
+    <SvgIcon fontSize="small" sx={{ color: style.color, opacity: style.opacity ?? 1 }}>
+      <path d={SHAPE_PATH[shapeOf(style.shape, 'round-rectangle')]} />
     </SvgIcon>
   );
 }
 
 function LinkGlyph({ relation, override }: { relation: LinkKind; override?: LegendOverrides['edges'][string] }) {
-  const style = edgeStyle(relation);
-  const line = override?.line && override.line in DASH ? (override.line as EdgeStyle['line']) : style.line;
+  const style = edgeStyle(relation, override);
+  const line: EdgeStyle['line'] = style.line;
   return (
-    <SvgIcon fontSize="small" sx={{ color: override?.color ?? style.color }}>
+    <SvgIcon fontSize="small" sx={{ color: style.color }}>
       <line x1="2" y1="12" x2="22" y2="12" stroke="currentColor" strokeWidth={2.5} strokeDasharray={DASH[line]} fill="none" />
     </SvgIcon>
   );
@@ -65,8 +65,8 @@ export function GraphLegend({ elements, controls, presets, glyphs }: GraphLegend
   const filter = controls?.filter;
   const kindOn = (k: NodeKind) => !filter || filter.kinds.has(k);
   const relationOn = (r: LinkKind) => !filter || !filter.hiddenRelations.has(r);
-  const nodeKinds = legendOrder([...kinds.keys()], Object.keys(NODE_STYLES), (k) => names.get(`node:${k}`)?.order);
-  const linkKinds = legendOrder([...relations.keys()], Object.keys(EDGE_STYLES), (r) => names.get(`edge:${r}`)?.order);
+  const nodeKinds = legendOrder([...kinds.keys()], [], (k) => names.get(`node:${k}`)?.order);
+  const linkKinds = legendOrder([...relations.keys()], [], (r) => names.get(`edge:${r}`)?.order);
   const shownKinds = [...kinds.keys()].filter(kindOn).length;
   const shownRelations = [...relations.keys()].filter(relationOn).length;
 

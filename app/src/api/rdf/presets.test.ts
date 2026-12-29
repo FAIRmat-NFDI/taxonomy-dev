@@ -85,7 +85,7 @@ describe('default presets', () => {
     const links = withBase.edges.map((e) => e.label);
     expect(links).toContain('subClassOf'); // from the base
     expect(links).toContain('HasSignal'); // its own shortcut
-    expect(withBase.nodes.some((n) => n.kind === 'restriction')).toBe(true); // the base's expression nodes
+    expect(withBase.nodes.some((n) => n.kind === 'owl:Restriction' && n.blank)).toBe(true); // the base's expression nodes
   });
 
   it('hide deprecated entities like the OWL graph does', () => {
@@ -100,7 +100,7 @@ const OWL = 'http://www.w3.org/2002/07/owl#';
 const LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
 
 describe('graphFromTriples: the graph from the output alone', () => {
-  it("kinds are the output's rdf:types (W3C types: the built-in look), names its rdfs:labels, links their predicate", () => {
+  it("kinds are the CURIEs of the output's rdf:types, names its rdfs:labels, link kinds their predicates' CURIEs", () => {
     const graph = graphFromTriples(model, [
       { subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` },
       { subject: `${TAX}Current`, predicate: TYPE, object: `${OWL}Class` },
@@ -110,35 +110,36 @@ describe('graphFromTriples: the graph from the output alone', () => {
       { subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` },
     ]);
     expect(graph.nodes.map((n) => [n.label, n.kind])).toEqual([
-      ['Electric current', 'class'],
-      ['ElectricCurrent', 'individual'],
-      ['HasSignal', 'objectProperty'],
+      ['Electric current', 'owl:Class'],
+      ['ElectricCurrent', 'owl:NamedIndividual'],
+      ['HasSignal', 'owl:ObjectProperty'],
     ]);
-    expect(graph.edges).toEqual([
-      { id: `${TAX}Current|HasSignal|${QK}ElectricCurrent`, source: `${TAX}Current`, target: `${QK}ElectricCurrent`, label: 'HasSignal', relation: 'assertion', predicate: `${REP}HasSignal`, line: 0 },
+    expect(graph.edges).toMatchObject([
+      { id: `${TAX}Current|HasSignal|${QK}ElectricCurrent`, source: `${TAX}Current`, target: `${QK}ElectricCurrent`, label: 'HasSignal', relation: 'rep:HasSignal', relationName: 'HasSignal', predicate: `${REP}HasSignal` },
     ]);
   });
 
-  it("the model's OWL 2 reading does not decide: an untyped thing is an Other resource, an untyped predicate its own link kind", () => {
+  it("the model's OWL 2 reading does not decide: an untyped thing is an Other resource", () => {
     const graph = graphFromTriples(model, [{ subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` }]);
     expect(graph.nodes.map((n) => n.kind)).toEqual(['resource', 'resource']);
     expect(graph.edges.map((e) => [e.relation, e.relationName])).toEqual([['rep:HasSignal', 'HasSignal']]);
   });
 
-  it('any other type is a kind of its own (its CURIE), named by views.json "names", else its label', () => {
+  it('names: views.json "names" (in legend order, and it decides a thing\'s kind among its types), else the label', () => {
     const SKOS = 'http://www.w3.org/2004/02/skos/core#';
     const withSkos = { ...model, prefixes: { ...model.prefixes, skos: SKOS } };
     const triples = [
       { subject: `${TAX}Current`, predicate: TYPE, object: `${SKOS}Concept` },
       { subject: `${TAX}Property`, predicate: TYPE, object: `${SKOS}Collection` },
+      { subject: `${TAX}Property`, predicate: TYPE, object: `${SKOS}Concept` }, // named: it wins
       { subject: `${TAX}Current`, predicate: `${SKOS}broader`, object: `${TAX}Property` },
     ];
-    const graph = graphFromTriples(withSkos, triples, { "skos:Concept": "Concept", [`${SKOS}broader`]: "Broader" });
+    const graph = graphFromTriples(withSkos, triples, { names: { "skos:Concept": "Concept", [`${SKOS}broader`]: "Broader" } });
     expect(graph.nodes.map((n) => [n.label, n.kind, n.kindName, n.kindOrder])).toEqual([
       ['Current', 'skos:Concept', 'Concept', 0],
-      ['Property', 'skos:Collection', 'Collection', 1],
+      ['Property', 'skos:Concept', 'Concept', 0],
     ]);
-    expect(graph.edges.map((e) => [e.relation, e.relationName, e.label])).toEqual([['skos:broader', 'Broader', 'broader']]);
+    expect(graph.edges.map((e) => [e.relation, e.relationName, e.relationOrder, e.label])).toEqual([['skos:broader', 'Broader', 1, 'broader']]);
   });
 
   it('vocabulary IRIs and literals are not nodes; an IRI outside the file is external', () => {

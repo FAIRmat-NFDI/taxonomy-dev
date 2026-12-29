@@ -44,6 +44,8 @@ export interface GraphNode {
   external: boolean;
   /** Its rdf:type IRIs outside the OWL / RDF vocabularies, space-separated (for style sheets: node[types *= '…']). */
   types: string;
+  /** An anonymous (blank) node (for style sheets: node[?blank]). */
+  blank?: boolean;
 }
 
 /** OWL 2 kind of a link; its label (the exact predicate / restriction) shows on demand. */
@@ -79,6 +81,8 @@ export interface GraphEdge {
   /** Legend name and order of a view's own link kind. */
   relationName?: string;
   relationOrder?: number;
+  /** Points up a hierarchy (views.json "hierarchy"): the layout stacks along it. */
+  up?: boolean;
   /** The IRI that names the link: its predicate, or the quantifier of a flattened restriction (owl:someValuesFrom, …). */
   predicate: string;
   line: number;
@@ -245,34 +249,34 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-/** The built-in look of W3C types: a node with one of these types gets that kind (the first one, in this order). */
-const TYPE_KINDS: Array<[string, GraphNodeKind]> = [
-  [OWL.Class, 'class'],
-  [OWL.ObjectProperty, 'objectProperty'],
-  [OWL.DatatypeProperty, 'datatypeProperty'],
-  [OWL.AnnotationProperty, 'annotationProperty'],
-  [OWL.NamedIndividual, 'individual'],
-  [RDFS.Datatype, 'datatype'],
-];
 const isVocabulary = (iri: string) => BUILTIN_NAMESPACES.some((ns) => iri.startsWith(ns));
 
+/** How a view's output becomes a graph (views.json): kind names in legend order, and the links that point up. */
+export interface GraphLook {
+  /** Legend names by CURIE or IRI; their order is the legend order, and for a thing with several types the first named one is its kind. */
+  names?: Record<string, string>;
+  /** Link kinds (CURIEs) that point up a hierarchy (the layout stacks along them). */
+  hierarchy?: string[];
+}
+
 /**
- * The graph a view's CONSTRUCT output describes (h r t), read from the output alone:
+ * The graph a view's CONSTRUCT output describes (h r t), read from the output alone, with no vocabulary of its own:
  *
- * - a triple is a link from h to t, labelled with the predicate's name;
+ * - a triple is a link from h to t; its kind is the predicate's CURIE (e.g. rdfs:subClassOf), its label the
+ *   predicate's name;
  * - a labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
- * - a node's kind is its rdf:type in the output: the W3C types above have the built-in look, any other type is a
- *   kind of its own (named by `names`, else its label); without a type it is an "Other resource";
- * - a link's kind is its predicate: the W3C ones have the built-in look, a predicate typed as an OWL property is an
- *   assertion / annotation, any other is a kind of its own;
+ * - a node's kind is the CURIE of its rdf:type in the output (the first one named in `look.names`, else the
+ *   first); without a type it is an "Other resource" (`resource`);
  * - names are the output's rdfs:label literals (see labels.rq), else the end of the IRI;
  * - "x rdf:type T" draws x; T and the "type" link only when T is a node of the view anyway (typed or linked);
  * - vocabulary IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes.
  *
- * `model` is the file's OWL 2 reading, used only for anonymous expressions (their Manchester text and kind) and
- * whether an IRI is defined in this file. `names`: legend names by CURIE or IRI (views.json).
+ * `model` is the file's OWL 2 reading, used only for an anonymous expression's text and whether an IRI is
+ * defined in this file.
  */
-export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], names: Record<string, string> = {}): OntologyGraph {
+export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], look: GraphLook = {}): OntologyGraph {
+  const names = look.names ?? {};
+  const hierarchy = new Set(look.hierarchy ?? []);
   const types = new Map<string, string[]>();
   const labels = new Map<string, string>();
   const reifiers = new Set<string>();
@@ -285,35 +289,44 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], n
   }
   const compact = (iri: string) => compactIri(iri, model.prefixes);
   const labelOf = (iri: string) => labels.get(iri) ?? (compact(iri) !== iri ? compact(iri).replace(/^[^:]*:/, '') : iri);
-  const nameOf = (iri: string) => names[compact(iri)] ?? names[iri] ?? labelOf(iri);
-  const ownKinds: string[] = [];
+  // Legend order: the named kinds in their order, then the others as they come.
+  const named = Object.keys(names).map((k) => (k.includes('://') ? compact(k) : k));
+  const others: string[] = [];
+  const orderOf = (curie: string) => {
+    const i = named.indexOf(curie);
+    if (i >= 0) return i;
+    if (!others.includes(curie)) others.push(curie);
+    return named.length + others.indexOf(curie);
+  };
+  const kindOf = (iri: string) => {
+    const curie = compact(iri);
+    return { curie, name: names[curie] ?? names[iri] ?? labelOf(iri), order: orderOf(curie) };
+  };
 
   const nodes = new Map<string, GraphNode>();
   const nodeOf = (id: string): GraphNode | null => {
     const known = nodes.get(id);
     if (known) return known;
-    if (!id.includes(':')) return expressionNode(model, id) ?? { id, label: '[ ]', kind: 'expression', external: false, types: '' };
-    if (isVocabulary(id)) return null;
+    const blank = !id.includes(':');
+    if (!blank && isVocabulary(id)) return null;
     const own = types.get(id) ?? [];
-    const builtin = TYPE_KINDS.find(([type]) => own.includes(type))?.[1];
-    const other = own.find((type) => !isVocabulary(type));
-    const base = { id, label: labelOf(id), external: !model.entities[id]?.declared, types: own.filter((type) => !isVocabulary(type)).join(' ') };
-    if (builtin) return { ...base, kind: builtin };
-    if (!other) return { ...base, kind: 'resource' };
-    const kind = compact(other);
-    if (!ownKinds.includes(kind)) ownKinds.push(kind);
-    return { ...base, kind, kindName: nameOf(other), kindOrder: ownKinds.indexOf(kind) };
+    const rank = (t: string) => (named.includes(compact(t)) ? named.indexOf(compact(t)) : named.length + (isVocabulary(t) ? 1 : 0));
+    const type = [...own].sort((a, b) => rank(a) - rank(b))[0];
+    const label = blank ? (model.expressions[id]?.text ?? labels.get(id) ?? '[ ]') : labelOf(id);
+    const base = {
+      id,
+      label: label.length > MAX_LABEL && blank ? `${label.slice(0, MAX_LABEL - 1)}…` : label,
+      external: !blank && !model.entities[id]?.declared,
+      types: own.filter((t) => !isVocabulary(t)).join(' '),
+      ...(blank ? { blank: true } : {}),
+    };
+    if (!type) return { ...base, kind: 'resource' };
+    const kind = kindOf(type);
+    return { ...base, kind: kind.curie, kindName: kind.name, kindOrder: kind.order };
   };
-  const ownRelations: string[] = [];
-  const linkOf = (p: string): Pick<GraphEdge, 'relation' | 'relationName' | 'relationOrder'> => {
-    const known = RELATION[p];
-    if (known) return { relation: known };
-    const own = types.get(p) ?? [];
-    if (own.includes(OWL.ObjectProperty) || own.includes(OWL.DatatypeProperty)) return { relation: 'assertion' };
-    if (own.includes(OWL.AnnotationProperty)) return { relation: 'annotation' };
-    const relation = compact(p);
-    if (!ownRelations.includes(relation)) ownRelations.push(relation);
-    return { relation, relationName: nameOf(p), relationOrder: ownRelations.indexOf(relation) };
+  const linkOf = (p: string): Pick<GraphEdge, 'relation' | 'relationName' | 'relationOrder' | 'up'> => {
+    const kind = kindOf(p);
+    return { relation: kind.curie, relationName: kind.name, relationOrder: kind.order, ...(hierarchy.has(kind.curie) ? { up: true } : {}) };
   };
   const predicateName = (p: string) => (p === RDF.type ? 'type' : labelOf(p));
 

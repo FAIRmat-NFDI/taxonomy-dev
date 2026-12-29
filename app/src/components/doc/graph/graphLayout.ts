@@ -10,7 +10,6 @@ import {
   type SimulationNodeDatum,
 } from 'd3-force';
 import type { ElementDefinition, LayoutOptions } from 'cytoscape';
-import type { EdgeRelation } from '@/api';
 
 /**
  * WebVOWL-style layout: the same d3-force model WebVOWL uses, run to rest before the graph is shown,
@@ -23,8 +22,6 @@ import type { EdgeRelation } from '@/api';
  *  - nodes repel each other (siblings spread evenly round their parent) and a weak pull to the centre
  *    ("circular gravity") keeps separate groups and lone nodes close by.
  */
-const TAXONOMY: ReadonlySet<EdgeRelation> = new Set(['subClassOf', 'subPropertyOf']);
-const isTaxonomy = (relation: unknown) => TAXONOMY.has(relation as EdgeRelation);
 
 // Node size matches the canvas (labels inside the node, ~38 px).
 const LEAF_DISTANCE = 52;
@@ -62,7 +59,7 @@ export function restingForces(elements: ElementDefinition[]): Forces {
   const links: Link[] = edges.map((e) => {
     const a = degree.get(e.data.source as string) ?? 1;
     const b = degree.get(e.data.target as string) ?? 1;
-    const taxonomy = isTaxonomy(e.data.relation);
+    const taxonomy = !!e.data.up; // views.json "hierarchy"
     const distance = Math.min(a, b) <= 1 ? LEAF_DISTANCE : (HUB_DISTANCE + PER_SQRT_DEGREE * (Math.sqrt(a) + Math.sqrt(b))) * (taxonomy ? 1 : 1.4);
     return { source: e.data.source as string, target: e.data.target as string, taxonomy, distance };
   });

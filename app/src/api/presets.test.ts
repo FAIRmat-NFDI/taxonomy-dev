@@ -12,15 +12,18 @@ const views = (list: object[], queries: Record<string, string> = { 'a.rq': Q, 'b
 });
 
 describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology repository', () => {
-  it('the OWL base and the Taxonomy and NOMAD chips, the default look, no warning', async () => {
+  it('the OWL base and the Taxonomy and NOMAD chips, the OWL look, no warning', async () => {
     const set = await loadPresets();
     expect([set.base.id, ...set.presets.map((p) => p.id)]).toEqual(['owl', 'taxonomy', 'nomad']);
+    expect([set.base.show, set.hierarchy, set.names['owl:Class']]).toEqual([['owl:Class'], ['rdfs:subClassOf', 'rdfs:subPropertyOf'], 'Class']);
     expect(set.base.rules).toHaveLength(6); // OWL constructs, kinds, labels
     const nomad = set.presets.find((p) => p.id === 'nomad')!;
     expect(nomad.base?.id).toBe('owl');
     expect(nomad.rules.map((r) => r.match(/CONSTRUCT \{ \?c rep:(\w+)/)?.[1])).toEqual(['HasRepresentation', 'HasSignal']);
     expect(set.presets.find((p) => p.id === 'taxonomy')?.base).toBeUndefined();
-    expect(set.style.rules).toEqual([]);
+    // The OWL look: one style.css rule per kind / relation, every one of them kept.
+    expect(set.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
+    expect(set.style.legend.edges['owl:allValuesFrom']).toEqual({ color: '#FF0066', line: 'dashed' });
     expect(set.warning).toBeNull();
   });
 
@@ -46,7 +49,7 @@ describe('parseViews: views.json, the UI map', () => {
         { id: 'flat', title: 'Flat', hidden: true, graph: ['b.rq', 'a.rq'] },
       ]),
     );
-    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, rules: [Q] });
+    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q] });
     expect(presets.map((p) => [p.id, p.base?.id, p.rules.length, p.shown, p.description])).toEqual([
       ['hu', 'skos', 1, true, 'D'],
       ['flat', undefined, 2, false, ''],
@@ -63,6 +66,14 @@ describe('parseViews: views.json, the UI map', () => {
     expect(one({ id: 'x', title: 'X', graph: ['toString'] })).toThrow(/no query file queries\/toString/); // not an inherited key
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'CONSTRUCT { ?s ?p ?o } WHERE { SERVICE <http://x> { ?s ?p ?o } }' })).toThrow(/view x: queries\/s\.rq: SERVICE/);
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
+  });
+
+  it('"show" (kinds the legend starts with) and "hierarchy" (links that point up)', () => {
+    const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'], show: ['skos:Concept'] }];
+    const parsed = parseViews({ ...views(list), views: JSON.stringify({ views: list, hierarchy: ['skos:broader'] }) });
+    expect([parsed.base.show, parsed.hierarchy]).toEqual([['skos:Concept'], ['skos:broader']]);
+    expect(() => parseViews(views([{ ...list[0], show: 'skos:Concept' }]))).toThrow(/view a: "show" must list/);
+    expect(() => parseViews({ ...views(list), views: JSON.stringify({ views: list, hierarchy: 'x' }) })).toThrow(/"hierarchy" must list/);
   });
 
   it('"names": legend names by CURIE or IRI', () => {

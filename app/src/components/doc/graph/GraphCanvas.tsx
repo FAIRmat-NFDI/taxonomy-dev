@@ -1,12 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Box, Divider, IconButton, Paper, Tooltip, useTheme, type Theme } from '@mui/material';
 import cytoscape, { type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { withExtraStyle, type GraphStyleRule, type LinkKind, type NodeKind } from '@/api';
+import { legendOverrides, withExtraStyle, type GraphStyleRule } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
 import { layoutOptions, pin, rest, restingForces, wake } from './graphLayout';
-import { edgeStyle as linkStyle, nodeStyle } from './graphStyle';
 import { expandedSize, LABEL_FONT, nodeSize, SELECTED_FONT, textBox, withFittedLabels } from './nodeLabel';
 
 
@@ -57,14 +56,12 @@ function fitView(cy: cytoscape.Core) {
 }
 
 /** Readable text on the node colour (MUI's contrast helper); dark text on light, faded fills. */
-const kindOf = (el: cytoscape.NodeSingular) => el.data('kind') as NodeKind;
-/** The node's look: its OWL 2 kind's, or a profile kind's (by its sh:order). */
-const styleOf = (el: cytoscape.NodeSingular) => nodeStyle(kindOf(el), el.data('kindOrder') as number | undefined);
+/** The node's look, set as node data from style.css (see withFittedLabels): shape, colour, blank. */
+const lookOf = (el: cytoscape.NodeSingular) => ({ shape: el.data('shape') as string, blank: !!el.data('blank') });
 
 function textColor(theme: Theme, el: cytoscape.NodeSingular): string {
-  const style = styleOf(el);
-  if (el.data('external') || (style.opacity ?? 1) < 1) return theme.palette.text.primary;
-  return theme.palette.getContrastText(style.color);
+  if (el.data('external') || el.data('blank')) return theme.palette.text.primary;
+  return theme.palette.getContrastText(el.data('color') as string);
 }
 
 /** Cytoscape cannot read CSS variables, so the stylesheet takes concrete values from the MUI theme. */
@@ -80,7 +77,7 @@ function stylesheet(theme: Theme): StylesheetJson {
         // so moving nodes (live forces) does not re-measure the text.
         label: 'data(fitted)',
         'font-family': fontFamily,
-        'font-size': (el: cytoscape.NodeSingular) => (nodeSize(kindOf(el)) < 34 ? LABEL_FONT - 1 : LABEL_FONT),
+        'font-size': (el: cytoscape.NodeSingular) => (nodeSize(lookOf(el)) < 34 ? LABEL_FONT - 1 : LABEL_FONT),
         'font-weight': 700,
         'line-height': 1.15,
         color: (el: cytoscape.NodeSingular) => textColor(theme, el),
@@ -88,13 +85,13 @@ function stylesheet(theme: Theme): StylesheetJson {
         'text-halign': 'center',
         'text-wrap': 'wrap',
         'text-overflow-wrap': 'anywhere',
-        'text-max-width': (el: cytoscape.NodeSingular) => `${textBox(kindOf(el), nodeSize(kindOf(el))).maxWidth}px`,
-        'text-margin-y': (el: cytoscape.NodeSingular) => textBox(kindOf(el), nodeSize(kindOf(el))).marginY,
-        width: (el: cytoscape.NodeSingular) => nodeSize(kindOf(el)),
-        height: (el: cytoscape.NodeSingular) => nodeSize(kindOf(el)),
-        shape: (el: cytoscape.NodeSingular) => styleOf(el).shape,
-        'background-color': (el: cytoscape.NodeSingular) => styleOf(el).color,
-        'background-opacity': (el: cytoscape.NodeSingular) => styleOf(el).opacity ?? 1,
+        'text-max-width': (el: cytoscape.NodeSingular) => `${textBox(lookOf(el), nodeSize(lookOf(el))).maxWidth}px`,
+        'text-margin-y': (el: cytoscape.NodeSingular) => textBox(lookOf(el), nodeSize(lookOf(el))).marginY,
+        width: (el: cytoscape.NodeSingular) => nodeSize(lookOf(el)),
+        height: (el: cytoscape.NodeSingular) => nodeSize(lookOf(el)),
+        shape: 'data(shape)',
+        'background-color': 'data(color)',
+        'background-opacity': 1,
         'border-width': 1,
         'border-color': palette.background.paper,
         // Growing / shrinking on (de)selection is animated.
@@ -109,10 +106,10 @@ function stylesheet(theme: Theme): StylesheetJson {
       selector: 'node:selected, node.root',
       style: {
         label: 'data(label)',
-        width: (el: cytoscape.NodeSingular) => expandedSize(kindOf(el), el.data('label')),
-        height: (el: cytoscape.NodeSingular) => expandedSize(kindOf(el), el.data('label')),
-        'text-max-width': (el: cytoscape.NodeSingular) => `${textBox(kindOf(el), expandedSize(kindOf(el), el.data('label'))).maxWidth}px`,
-        'text-margin-y': (el: cytoscape.NodeSingular) => textBox(kindOf(el), expandedSize(kindOf(el), el.data('label'))).marginY,
+        width: (el: cytoscape.NodeSingular) => expandedSize(lookOf(el), el.data('label')),
+        height: (el: cytoscape.NodeSingular) => expandedSize(lookOf(el), el.data('label')),
+        'text-max-width': (el: cytoscape.NodeSingular) => `${textBox(lookOf(el), expandedSize(lookOf(el), el.data('label'))).maxWidth}px`,
+        'text-margin-y': (el: cytoscape.NodeSingular) => textBox(lookOf(el), expandedSize(lookOf(el), el.data('label'))).marginY,
         'font-size': SELECTED_FONT,
         'z-index': 30,
       },
@@ -126,15 +123,12 @@ function stylesheet(theme: Theme): StylesheetJson {
     {
       selector: 'edge',
       style: {
-        width: (el: cytoscape.EdgeSingular) => edgeStyle(el).width ?? 1.4,
+        // Neutral links; style.css gives each relation its look (colour, line, arrows).
+        width: 1.4,
         'curve-style': 'bezier',
-        'line-color': (el: cytoscape.EdgeSingular) => edgeStyle(el).color,
-        'line-style': (el: cytoscape.EdgeSingular) => edgeStyle(el).line,
-        'target-arrow-shape': (el: cytoscape.EdgeSingular) => edgeStyle(el).arrow,
-        'target-arrow-fill': (el: cytoscape.EdgeSingular) => (edgeStyle(el).hollow ? 'hollow' : 'filled'),
-        'target-arrow-color': (el: cytoscape.EdgeSingular) => edgeStyle(el).color,
-        'source-arrow-shape': (el: cytoscape.EdgeSingular) => (edgeStyle(el).both ? edgeStyle(el).arrow : 'none'),
-        'source-arrow-color': (el: cytoscape.EdgeSingular) => edgeStyle(el).color,
+        'line-color': '#616161',
+        'target-arrow-shape': 'triangle',
+        'target-arrow-color': '#616161',
         'arrow-scale': 0.9,
         opacity: 0.85,
         'font-family': fontFamily,
@@ -156,7 +150,6 @@ const NO_RULES: GraphStyleRule[] = [];
 /** The default look with style.css rules (presets/style.css) on top. */
 const sheetFor = (theme: Theme, extra: GraphStyleRule[]) => withExtraStyle(stylesheet(theme) as { selector: string }[], extra) as StylesheetJson;
 
-const edgeStyle = (el: cytoscape.EdgeSingular) => linkStyle(el.data('relation') as LinkKind);
 
 /**
  * Live d3 forces on the canvas: dragging a node (Cytoscape's own drag) pins it under the pointer and wakes
@@ -250,6 +243,8 @@ export function GraphCanvas({
   const busyEnd = useEffectEvent(() => busy.end());
   /** A style change alone restyles the graph in place (effect below), without a new layout. */
   const currentSheet = useEffectEvent(() => sheetFor(theme, extraStyle));
+  // style.css rules for one whole kind give its shape and colour (the label fits the shape).
+  const currentGlyphs = useEffectEvent(() => legendOverrides(extraStyle).nodes);
 
   useEffect(() => {
     const element = container.current;
@@ -258,7 +253,7 @@ export function GraphCanvas({
     // Mouse wheel and trackpad (two-finger scroll / pinch) zoom, drag pans: Cytoscape's built-in user zooming / panning.
     const cy = cytoscape({
       container: element,
-      elements: withFittedLabels(elements),
+      elements: withFittedLabels(elements, currentGlyphs()),
       style: currentSheet(),
       layout: { name: 'preset' },
       minZoom: 0.15,

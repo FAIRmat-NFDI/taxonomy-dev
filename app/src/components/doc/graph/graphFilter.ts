@@ -2,9 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ElementDefinition } from 'cytoscape';
 import type { LinkKind, NodeKind } from '@/api';
 
-/** Node kinds shown when a graph first loads. */
-export const DEFAULT_KINDS: readonly NodeKind[] = ['class'];
-
 export interface GraphFilter {
   /** Node kinds shown (at least one). */
   kinds: ReadonlySet<NodeKind>;
@@ -58,11 +55,11 @@ export function legendOrder<K extends string>(present: K[], builtIn: string[], o
 }
 
 /**
- * Legend filter state. Node kinds start as "classes only"; all links start shown. Toggling never
+ * Legend filter state. Node kinds are set per drawn graph (showKinds, from the view's "show"); all links start shown. Toggling never
  * leaves nothing selected: the last shown node kind (or link kind, among `presentRelations`) stays on.
  */
 export function useGraphFilter() {
-  const [kinds, setKinds] = useState<ReadonlySet<NodeKind>>(() => new Set(DEFAULT_KINDS));
+  const [kinds, setKinds] = useState<ReadonlySet<NodeKind>>(() => new Set());
   const [hiddenRelations, setHiddenRelations] = useState<ReadonlySet<LinkKind>>(() => new Set());
 
   const toggleKind = useCallback((kind: NodeKind) => {
@@ -91,8 +88,7 @@ export function useGraphFilter() {
 
   /** Starts over with these node kinds shown (at least one) and all links shown, e.g. for a new preset. */
   const showKinds = useCallback((shown: Iterable<NodeKind>) => {
-    const next = new Set(shown);
-    setKinds(next.size ? next : new Set(DEFAULT_KINDS));
+    setKinds(new Set(shown));
     setHiddenRelations(new Set());
   }, []);
 

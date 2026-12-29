@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GraphNodeKind, OntologyGraph } from '@/api';
+import type { OntologyGraph } from '@/api';
 import { legendStartKinds, visibleChips, type PresetChip } from './presetRow';
 
 const chip = (id: string, shown: boolean): PresetChip => ({ id, title: id, description: '', shown });
@@ -31,21 +31,24 @@ describe('visibleChips', () => {
 });
 
 describe('legendStartKinds', () => {
-  const g = (...kinds: GraphNodeKind[]): OntologyGraph => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, label: '', kind, external: false, types: '' })), edges: [] });
-  const owl = g('class', 'individual', 'restriction');
-  const nomad = g('class', 'individual', 'restriction');
-  const skos = g('individual');
+  const g = (...kinds: string[]): OntologyGraph => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, label: '', kind, external: false, types: '' })), edges: [] });
+  const owl = g('owl:Class', 'owl:NamedIndividual', 'owl:Restriction');
+  const nomad = g('owl:Class', 'owl:NamedIndividual', 'owl:Restriction');
+  const skos = g('skos:Concept', 'skos:Concept');
+  const show = ['owl:Class'];
 
-  it('a base that draws classes: classes only', () => {
-    expect(legendStartKinds({ graph: owl, base: owl, addsToBase: false, ownKinds: [] })).toEqual(['class']);
+  it('the base: its "show" kinds', () => {
+    expect(legendStartKinds({ graph: owl, base: owl, baseShow: show, show: [], addsToBase: false, ownKinds: [] })).toEqual(['owl:Class']);
   });
-  it('a base without classes (e.g. SKOS): every kind it draws', () => {
-    expect(legendStartKinds({ graph: skos, base: skos, addsToBase: false, ownKinds: [] })).toEqual(['individual']);
+  it('no "show", or none of its kinds drawn (e.g. a SKOS file): every kind it draws', () => {
+    expect(legendStartKinds({ graph: skos, base: skos, baseShow: [], show: [], addsToBase: false, ownKinds: [] })).toEqual(['skos:Concept']);
+    expect(legendStartKinds({ graph: skos, base: skos, baseShow: show, show: [], addsToBase: false, ownKinds: [] })).toEqual(['skos:Concept']);
   });
-  it('a preset adding to the OWL base: classes plus its own kinds (not every kind of the merged graph)', () => {
-    expect(legendStartKinds({ graph: nomad, base: owl, addsToBase: true, ownKinds: ['individual'] })).toEqual(['class', 'individual']);
+  it('a preset adding to the base: the base\'s plus its own kinds (not every kind of the merged graph)', () => {
+    expect(legendStartKinds({ graph: nomad, base: owl, baseShow: show, show: [], addsToBase: true, ownKinds: ['owl:NamedIndividual'] })).toEqual(['owl:Class', 'owl:NamedIndividual']);
   });
-  it('a preset replacing the base: every kind it draws', () => {
-    expect(legendStartKinds({ graph: nomad, base: owl, addsToBase: false, ownKinds: [] })).toEqual(['class', 'individual', 'restriction']);
+  it('a preset replacing the base: its own "show", else every kind it draws', () => {
+    expect(legendStartKinds({ graph: nomad, base: owl, baseShow: show, show: [], addsToBase: false, ownKinds: [] })).toEqual(['owl:Class', 'owl:NamedIndividual', 'owl:Restriction']);
+    expect(legendStartKinds({ graph: nomad, base: owl, baseShow: show, show: ['owl:Restriction'], addsToBase: false, ownKinds: [] })).toEqual(['owl:Restriction']);
   });
 });

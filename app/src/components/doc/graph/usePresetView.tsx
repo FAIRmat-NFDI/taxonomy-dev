@@ -49,10 +49,10 @@ const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 export function usePresetView({ model, text, version, base: owlGraph, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
-  const names = loaded.data?.names;
+  const look = useMemo(() => ({ names: loaded.data?.names, hierarchy: loaded.data?.hierarchy }), [loaded.data]);
   // The default view: drawn from its queries (views.json). The OWL graph (code) only when they can't be used.
   const ownBase = loaded.data?.base ?? null;
-  const baseQuery = usePresetGraph(ownBase, model, text, version, names);
+  const baseQuery = usePresetGraph(ownBase, model, text, version, look);
   const ownBaseGraph = useMemo(
     () => (baseQuery.data ? (showDeprecated ? baseQuery.data.graph : withoutDeprecated(model, baseQuery.data.graph, keep)) : null),
     [model, baseQuery.data, showDeprecated, keep],
@@ -64,7 +64,7 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
   // The selected view is in the URL (?view=): every graph on the page shows it; an unknown id = the default view.
   const [presetId, setPresetId] = useSelectedView();
   const preset = presets.find((p) => p.id === presetId) ?? null;
-  const query = usePresetGraph(preset, model, text, version, names);
+  const query = usePresetGraph(preset, model, text, version, look);
   const drawn = useMemo(
     () => (preset && query.data ? (showDeprecated ? query.data.graph : withoutDeprecated(model, query.data.graph, keep)) : null),
     [model, preset, query.data, showDeprecated, keep],
@@ -73,11 +73,13 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
 
   // Back to the base: its kinds. A preset that adds to the base: the base's kinds plus what it adds. One that
   // replaces it: every kind it draws. (The base keeps one key, so a branch switch keeps the legend.)
-  const legendKey: OntologyGraph | 'base' = graph === base ? 'base' : graph;
-  const [legendFor, setLegendFor] = useState(legendKey);
-  if (legendKey !== legendFor && graph !== EMPTY) {
+  // Nothing drawn yet: no key, so the first graph sets the legend.
+  const legendKey: OntologyGraph | 'base' | null = graph === EMPTY ? null : graph === base ? 'base' : graph;
+  const [legendFor, setLegendFor] = useState<OntologyGraph | 'base' | null>(null);
+  if (legendKey && legendKey !== legendFor) {
     setLegendFor(legendKey);
-    legendFilter.showKinds(legendStartKinds({ graph, base, addsToBase: !!preset?.base, ownKinds: query.data?.ownKinds ?? [] }));
+    const ownStart = { baseShow: ownBase?.show ?? [], show: preset?.show ?? [], addsToBase: !!preset?.base, ownKinds: query.data?.ownKinds ?? [] };
+    legendFilter.showKinds(legendStartKinds({ graph, base, ...ownStart }));
   }
 
   const choose = (id: string | null) => {

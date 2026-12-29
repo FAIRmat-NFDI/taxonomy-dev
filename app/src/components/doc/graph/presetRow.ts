@@ -1,5 +1,4 @@
 import type { NodeKind, OntologyGraph } from '@/api';
-import { DEFAULT_KINDS } from './graphFilter';
 
 /** A chip of the preset row (a preset; none selected = the OWL graph). */
 export interface PresetChip {
@@ -20,13 +19,17 @@ export function visibleChips(chips: PresetChip[], selected: string | null, expan
 }
 
 /**
- * Node kinds the legend starts with for a drawn graph: a base that draws classes → classes (the rest on demand);
- * any other base → every kind it draws; a preset adding to the base → the base's start kinds plus the kinds of its
- * own queries; a preset replacing the base → every kind it draws.
+ * Node kinds the legend starts with for a drawn graph: a view's "show" kinds it draws (none of them drawn, or no
+ * "show": every kind it draws). The base → its own; a preset adding to the base → the base's plus the kinds of its
+ * own queries; a preset replacing the base → its own.
  */
-export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; addsToBase: boolean; ownKinds: NodeKind[] }): readonly NodeKind[] {
-  const kinds = (g: OntologyGraph) => g.nodes.map((n) => n.kind);
-  const baseKinds = kinds(o.base).some((k) => DEFAULT_KINDS.includes(k)) ? DEFAULT_KINDS : kinds(o.base);
+export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; baseShow: readonly string[]; show: readonly string[]; addsToBase: boolean; ownKinds: NodeKind[] }): readonly NodeKind[] {
+  const start = (g: OntologyGraph, show: readonly string[]) => {
+    const drawn = [...new Set(g.nodes.map((n) => n.kind))];
+    const shown = drawn.filter((k) => show.includes(k));
+    return shown.length ? shown : drawn;
+  };
+  const baseKinds = start(o.base, o.baseShow);
   if (o.graph === o.base) return baseKinds;
-  return o.addsToBase ? [...baseKinds, ...o.ownKinds] : kinds(o.graph);
+  return o.addsToBase ? [...new Set([...baseKinds, ...o.ownKinds])] : start(o.graph, o.show);
 }

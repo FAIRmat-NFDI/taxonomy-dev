@@ -69,8 +69,8 @@ export const STYLE_PROPERTIES = new Set([
 
 const SELECTOR = /^\s*(node|edge)\b/;
 const URL_LIKE = /url\s*\(|:\/\/|javascript:|expression\s*\(/i;
-const WHOLE_KIND = /^\s*node\s*\[\s*kind\s*=\s*(['"])(\w+)\1\s*\]\s*$/;
-const WHOLE_RELATION = /^\s*edge\s*\[\s*relation\s*=\s*(['"])(\w+)\1\s*\]\s*$/;
+const WHOLE_KIND = /^\s*node\s*\[\s*kind\s*=\s*(['"])([\w:.-]+)\1\s*\]\s*$/;
+const WHOLE_RELATION = /^\s*edge\s*\[\s*relation\s*=\s*(['"])([\w:.-]+)\1\s*\]\s*$/;
 
 const value = (v: unknown): StyleValue | null => {
   if (typeof v === 'number' && Number.isFinite(v)) return v;

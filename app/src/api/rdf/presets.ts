@@ -9,6 +9,8 @@ export interface GraphPreset {
   description: string;
   /** In the chip row; otherwise listed behind the "+N" chip ("hidden": true). */
   shown: boolean;
+  /** Node kinds (CURIEs) the legend starts with ("show"); empty = every kind it draws. */
+  show: string[];
   /** Its own CONSTRUCT queries, in order (after the base's, if it adds to the base). */
   rules: string[];
   /** The default view it adds to: its query list starts with all of the default view's queries. */

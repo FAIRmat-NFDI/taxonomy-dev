@@ -12,8 +12,10 @@ export interface PresetSet {
   base: GraphPreset;
   /** The chips, each with the base it adds to resolved. */
   presets: GraphPreset[];
-  /** Legend names of a view's own node / link kinds, by CURIE or IRI (views.json "names"). */
+  /** Legend names of node / link kinds, by CURIE or IRI, in legend order (views.json "names"). */
   names: Record<string, string>;
+  /** Link kinds (CURIEs) that point up a hierarchy, e.g. rdfs:subClassOf (views.json "hierarchy"). */
+  hierarchy: string[];
   /** The look on top of the default one (style.css). */
   style: GraphStyle;
   /** Parts of style.css that were dropped. */
@@ -37,14 +39,16 @@ export const APP_PRESET_FILES: PresetFiles = {
   style: styleFile,
 };
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show']);
+const TOP_KEYS = new Set(['views', 'names', 'hierarchy']);
+const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /**
  * The views in views.json, checked: known keys only, unique ids, exactly one default view, every query file
  * present and allowed (checkRule). A view whose query list starts with all of the default view's queries adds
  * to it (`base`); its own rules are the rest. Errors name the view and the file.
  */
-export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string> } {
+export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string>; hierarchy: string[] } {
   const fail = (message: string): never => {
     throw new AppError('PARSE_ERROR', `views.json: ${message}`);
   };
@@ -55,9 +59,11 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
     return fail(e instanceof Error ? e.message : String(e));
   }
   const views = (doc as { views?: unknown })?.views;
-  if (!doc || typeof doc !== 'object' || Object.keys(doc).some((k) => k !== 'views' && k !== 'names') || !Array.isArray(views)) fail('expected { "views": [ … ], "names": { … } }.');
+  if (!doc || typeof doc !== 'object' || Object.keys(doc).some((k) => !TOP_KEYS.has(k)) || !Array.isArray(views)) fail('expected { "views": [ … ], "names": { … }, "hierarchy": [ … ] }.');
   const names = (doc as { names?: unknown }).names ?? {};
   if (typeof names !== 'object' || names === null || Array.isArray(names) || Object.values(names).some((n) => typeof n !== 'string')) fail('"names" must map CURIEs or IRIs to names.');
+  const hierarchy = (doc as { hierarchy?: unknown }).hierarchy ?? [];
+  if (!isTextList(hierarchy)) fail('"hierarchy" must list link kinds (CURIEs).');
   const seen = new Set<string>();
   const parsed = (views as unknown[]).map((v, i) => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`view ${i + 1} is not an object.`);
@@ -71,6 +77,7 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
     if (typeof view.title !== 'string' || !view.title) fail(`view ${name}: "title" is missing.`);
     if (view.description !== undefined && typeof view.description !== 'string') fail(`view ${name}: "description" must be text.`);
     for (const flag of ['default', 'hidden'] as const) if (view[flag] !== undefined && typeof view[flag] !== 'boolean') fail(`view ${name}: "${flag}" must be true or false.`);
+    if (view.show !== undefined && !isTextList(view.show)) fail(`view ${name}: "show" must list node kinds (CURIEs).`);
     const graph = view.graph;
     if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
     const rules = (graph as string[]).map((file) => {
@@ -80,7 +87,7 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
       if (problem) fail(`view ${name}: queries/${file}: ${problem}`);
       return query;
     });
-    return { preset: { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, rules }, graph: graph as string[], isDefault: view.default === true };
+    return { preset: { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules }, graph: graph as string[], isDefault: view.default === true };
   });
   const defaults = parsed.filter((p) => p.isDefault);
   if (defaults.length !== 1) fail(`exactly one view needs "default": true (found ${defaults.length}).`);
@@ -88,6 +95,7 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
   const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
   return {
     names: names as Record<string, string>,
+    hierarchy: hierarchy as string[],
     base: base.preset,
     presets: parsed
       .filter((p) => p !== base)
@@ -101,9 +109,9 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
  * backend (database).
  */
 export async function loadPresets(files: PresetFiles = APP_PRESET_FILES): Promise<PresetSet> {
-  const { base, presets, names } = parseViews(files);
+  const { base, presets, names, hierarchy } = parseViews(files);
   const { style, warnings } = parseGraphStyle(files.style);
-  return { base, presets, names, style, warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null };
+  return { base, presets, names, hierarchy, style, warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null };
 }
 
 let chains = 0;

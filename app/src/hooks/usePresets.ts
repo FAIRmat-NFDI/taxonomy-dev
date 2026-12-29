@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { graphFromTriples, presetsApi, type GraphPreset, type OntologyModel } from '@/api';
+import { graphFromTriples, presetsApi, type GraphLook, type GraphPreset, type OntologyModel } from '@/api';
 
 /** The graph presets: the app's own files (src/api/presets/), the same for every ontology. Parsed once. */
 export function usePresets() {
@@ -29,9 +29,9 @@ export function useSelectedView(): [string | null, (id: string | null) => void] 
  * queries run in order (SPARQL worker, with limits); their triples become the graph. `ownKinds`: node kinds of
  * what its own queries draw. Disabled for no view or no text.
  */
-export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string, names: Record<string, string> = {}) {
+export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string, look: GraphLook = {}) {
   return useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, version, names],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, version, look],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
@@ -39,7 +39,7 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
       // One chain: the base's queries first, so the view's own queries also see what the base produced.
       const baseRules = preset!.base?.rules ?? [];
       const perRule = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, model.prefixes);
-      const graph = graphFromTriples(model, perRule.flat(), names);
+      const graph = graphFromTriples(model, perRule.flat(), look);
       // Kinds as the whole output says (its own queries may only add links between things the base typed).
       const own = new Set(perRule.slice(baseRules.length).flat().flatMap((t) => [t.subject, t.object]));
       const ownKinds = [...new Set(graph.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];

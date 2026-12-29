@@ -1,14 +1,33 @@
-/*
- * The graph's look on top of the app's default one (every graph view). CSS syntax with Cytoscape.js style
- * properties (https://js.cytoscape.org/#style); only visual properties are kept, no @-rules or URLs.
- *
- * Selectors can use node `kind` (an OWL 2 kind, e.g. "class", or a profile kind's id), `label`, `types`,
- * `external`, and link `relation` (an OWL 2 kind, e.g. "subClassOf", or a profile link kind's id),
- * `predicate` (IRI), `label`. A rule for one whole kind or relation also changes its legend glyph.
- *
- * Example:
- *   node[kind = "class"]          { background-color: #2A4CDF; shape: round-rectangle; }
- *   edge[relation = "subClassOf"] { line-color: #888; line-style: dotted; }
- *
- * Empty: the default look.
- */
+/* The graph look: Cytoscape.js style properties, by kind (CURIE of the rdf:type) and relation (CURIE of the predicate). */
+
+/* Things */
+node[kind = "owl:Class"]              { background-color: #FFCC07; shape: ellipse; }
+node[kind = "owl:ObjectProperty"]     { background-color: #2A4CDF; shape: diamond; }
+node[kind = "owl:DatatypeProperty"]   { background-color: #008A68; shape: round-diamond; }
+node[kind = "owl:AnnotationProperty"] { background-color: #BF8A36; shape: tag; }
+node[kind = "owl:NamedIndividual"]    { background-color: #663399; shape: round-triangle; }
+node[kind = "rdfs:Datatype"]          { background-color: #009999; shape: hexagon; }
+node[kind = "owl:Restriction"]        { background-color: #FF0066; shape: round-rectangle; }
+/* Anonymous class expressions and data ranges (blank nodes) are lighter */
+node[kind = "owl:Class"][?blank], node[kind = "rdfs:Datatype"][?blank] { background-opacity: 0.55; }
+
+/* Links */
+edge[relation = "rdfs:subClassOf"]          { line-color: #424242; target-arrow-color: #424242; target-arrow-fill: hollow; width: 1.6; }
+edge[relation = "rdfs:subPropertyOf"]       { line-color: #9E9E9E; target-arrow-color: #9E9E9E; target-arrow-fill: hollow; }
+edge[relation = "rdf:type"]                 { line-color: #663399; target-arrow-color: #663399; target-arrow-shape: vee; }
+edge[relation = "owl:equivalentClass"]      { line-color: #669933; target-arrow-shape: none; width: 2.4; }
+edge[relation = "owl:equivalentProperty"]   { line-color: #669933; target-arrow-shape: none; width: 2.4; }
+edge[relation = "owl:disjointWith"]         { line-color: #FF0000; line-style: dashed; target-arrow-color: #FF0000; target-arrow-shape: tee; source-arrow-shape: tee; source-arrow-color: #FF0000; }
+edge[relation = "owl:propertyDisjointWith"] { line-color: #FF0000; line-style: dashed; target-arrow-color: #FF0000; target-arrow-shape: tee; source-arrow-shape: tee; source-arrow-color: #FF0000; }
+edge[relation = "owl:disjointUnionOf"]      { line-color: #FF0000; line-style: dashed; target-arrow-color: #FF0000; target-arrow-shape: tee; }
+edge[relation = "owl:inverseOf"]            { line-color: #009999; target-arrow-color: #009999; source-arrow-shape: triangle; source-arrow-color: #009999; }
+edge[relation = "owl:sameAs"]               { line-color: #80C583; line-style: dashed; target-arrow-shape: none; }
+edge[relation = "owl:differentFrom"]        { line-color: #FF0000; line-style: dotted; target-arrow-color: #FF0000; target-arrow-shape: tee; source-arrow-shape: tee; source-arrow-color: #FF0000; }
+edge[relation = "rdfs:domain"]              { line-color: #00533E; target-arrow-color: #00533E; target-arrow-shape: circle; }
+edge[relation = "rdfs:range"]               { line-color: #008A68; target-arrow-color: #008A68; }
+edge[relation = "owl:someValuesFrom"]       { line-color: #FF0066; target-arrow-color: #FF0066; }
+edge[relation = "owl:allValuesFrom"]        { line-color: #FF0066; target-arrow-color: #FF0066; line-style: dashed; }
+edge[relation = "owl:hasValue"]             { line-color: #FF0066; target-arrow-color: #FF0066; line-style: dotted; }
+edge[relation = "owl:qualifiedCardinality"]    { line-color: #FF0066; target-arrow-color: #FF0066; target-arrow-shape: square; }
+edge[relation = "owl:minQualifiedCardinality"] { line-color: #FF0066; target-arrow-color: #FF0066; target-arrow-shape: square; }
+edge[relation = "owl:maxQualifiedCardinality"] { line-color: #FF0066; target-arrow-color: #FF0066; target-arrow-shape: square; }

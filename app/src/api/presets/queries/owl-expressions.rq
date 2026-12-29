@@ -3,7 +3,7 @@ PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
-CONSTRUCT { ?s ?via ?x . ?x ?p ?o }
+CONSTRUCT { ?s ?via ?x . ?x ?p ?o . ?x a ?xkind }
 WHERE {
   ?s ?via ?x .
   FILTER(isIRI(?s) && isBlank(?x))
@@ -36,4 +36,9 @@ WHERE {
       UNION { ?otherO (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith|owl:sameAs|owl:differentFrom|rdf:type|rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith) ?o FILTER(isIRI(?otherO)) }
     }
   }
+  # What the expression is, as a W3C type: a restriction, a class expression (and / or / not / one of), a data range, an inverse property.
+  BIND(IF(EXISTS { ?x owl:onProperty|owl:onProperties [] }, owl:Restriction,
+       IF(EXISTS { ?x owl:onDatatype|owl:datatypeComplementOf [] }, rdfs:Datatype,
+       IF(EXISTS { ?x owl:unionOf|owl:intersectionOf|owl:complementOf|owl:oneOf [] }, owl:Class,
+       IF(EXISTS { ?x owl:inverseOf [] }, owl:ObjectProperty, ?untyped)))) AS ?xkind)
 }
