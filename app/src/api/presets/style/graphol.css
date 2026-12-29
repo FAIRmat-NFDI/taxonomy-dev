@@ -7,14 +7,15 @@ node[kind = "graphol:Attribute"]    { background-color: #C7DAAD; shape: ellipse;
 node[kind = "graphol:Individual"]   { background-color: #E1C6E7; shape: octagon; border-width: 1; border-color: #000000; color: #000000; background-opacity: 1; border-style: solid; }
 node[kind = "graphol:ValueDomain"]  { background-color: #FCFCFC; shape: round-rectangle; border-width: 1; border-color: #000000; color: #000000; }
 
-/* Constructors: small boxes and hexagons (the domain / range boxes are the panel's own, so not drawn as "external") */
+/* Constructors (Graphol: a blank box per domain restriction, a solid one per range restriction; a hexagon per operator, solid
+   only for a disjoint union): small boxes and hexagons (the domain / range boxes are the panel's own, so not drawn as "external") */
 /* (one kind per rule: the legend takes its glyph from such rules) */
 node[kind = "graphol:Exists"]       { background-color: #FFFFFF; shape: rectangle; width: 26; height: 26; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Domain"]       { background-color: #FFFFFF; shape: rectangle; width: 26; height: 26; border-width: 1; border-color: #000000; color: #000000; font-size: 6; background-opacity: 1; border-style: solid; }
 node[kind = "graphol:Range"]        { background-color: #000000; shape: rectangle; width: 26; height: 26; color: #FFFFFF; font-size: 6; background-opacity: 1; border-style: solid; }
 node[kind = "graphol:Forall"]       { background-color: #FFFFFF; shape: rectangle; width: 26; height: 26; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Cardinality"]  { background-color: #FFFFFF; shape: rectangle; width: 30; height: 26; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
-node[kind = "graphol:Union"]        { background-color: #000000; shape: hexagon; width: 30; height: 24; color: #FFFFFF; font-size: 6; }
+node[kind = "graphol:Union"]        { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Intersection"] { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:Complement"]   { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
 node[kind = "graphol:DatatypeRestriction"] { background-color: #FFFFFF; shape: hexagon; width: 30; height: 24; border-width: 1; border-color: #000000; color: #000000; font-size: 6; }
