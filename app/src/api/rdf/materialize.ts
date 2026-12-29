@@ -447,9 +447,6 @@ export function materialize(parsed: ParsedOntology): OntologyModel {
       locations,
       parents: [],
       children: [],
-      types: objectsOf(iri, RDF.type)
-        .filter((o) => o.termType === 'NamedNode' && !isBuiltin(o.value))
-        .map((o) => o.value),
       statements: statementsOf(iri),
     };
   }

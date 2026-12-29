@@ -19,7 +19,7 @@ export { runSparql } from './rdf/sparql';
 export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, type GraphTriple, type SelectRow } from './rdf/sparqlResult';
 export { isIri, type GraphPreset } from './rdf/presets';
 export { EMPTY_STYLE, legendOverrides, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
-export { buildOntologyGraph, graphFromTriples, graphRootFor, withoutDeprecated, type GraphLook, type EdgeRelation, type GraphEdge, type GraphNode, type GraphNodeKind, type LinkKind, type NodeKind, type OntologyGraph } from './rdf/graph';
+export { graphFromTriples, graphRootFor, withoutDeprecated, type GraphLook, type GraphEdge, type GraphNode, type LinkKind, type NodeKind, type OntologyGraph } from './rdf/graph';
 export { formatNodeTurtle, sourceSpans, highlightTurtle, type TurtleSegment, type TurtleTokenClass } from './rdf/turtle';
 export * from './rdf/vocab';
 export * from './errors';

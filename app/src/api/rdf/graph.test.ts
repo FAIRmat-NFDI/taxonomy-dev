@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildOntologyGraph, withoutDeprecated } from './graph';
-import { materialize } from './materialize';
-import { parseTurtle } from './parser';
+import { withoutDeprecated } from './graph';
+import { runView } from './runView.testing';
 
 const NS = 'https://example.org/t#';
 const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -12,8 +11,7 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
 
 describe('withoutDeprecated', () => {
   it('drops deprecated entities, their links and the expressions only they used', async () => {
-    const model = materialize(await parseTurtle(TTL));
-    const graph = buildOntologyGraph(model);
+    const { model, graph } = await runView(TTL);
     const shown = withoutDeprecated(model, graph);
     const ids = shown.nodes.map((n) => n.id);
     expect(ids).not.toContain(`${NS}Old`);
@@ -25,11 +23,9 @@ describe('withoutDeprecated', () => {
   });
 
   it('keeps the node being viewed, and returns the same graph when nothing is deprecated', async () => {
-    const model = materialize(await parseTurtle(TTL));
-    const graph = buildOntologyGraph(model);
+    const { model, graph } = await runView(TTL);
     expect(withoutDeprecated(model, graph, `${NS}Old`)).toEqual(graph);
-    const plain = materialize(await parseTurtle(`@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . :A a owl:Class .`));
-    const g = buildOntologyGraph(plain);
-    expect(withoutDeprecated(plain, g)).toBe(g);
+    const plain = await runView(`@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . :A a owl:Class .`);
+    expect(withoutDeprecated(plain.model, plain.graph)).toBe(plain.graph);
   });
 });

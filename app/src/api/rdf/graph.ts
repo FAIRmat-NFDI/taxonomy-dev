@@ -1,43 +1,22 @@
-import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
+import type { OntologyModel } from '../types';
 import { compactIri } from './materialize';
 import type { GraphTriple } from './sparqlResult';
-import { BUILTIN_NAMESPACES, OWL, RDF, RDFS } from './vocab';
+import { BUILTIN_NAMESPACES, RDF, RDFS } from './vocab';
 
 /**
- * The model as a directed graph (plain data, for any graph library), typed by OWL 2 construct:
- *
- *  entity ──relation──▶ entity             subClassOf, type, domain, range, inverse, assertions, …
- *  class ──"p some"───▶ filler             simple restrictions become one labelled link
- *  entity ──relation──▶ (expression) ──▶   other anonymous expressions are nodes of their own
- *
- * Every node and link carries its OWL 2 kind; the view gives each kind its own colour / shape.
- * Literals and vocabulary IRIs (owl:, rdfs:, xsd:) are not nodes.
+ * A graph as plain data (for any graph library): what a view's CONSTRUCT output describes (see graphFromTriples).
+ * Kinds are CURIEs from the output (a node's rdf:type, a link's predicate); the view files name and style them.
  */
-export type GraphNodeKind =
-  | 'class'
-  | 'objectProperty'
-  | 'datatypeProperty'
-  | 'annotationProperty'
-  | 'individual'
-  | 'datatype'
-  | 'restriction'
-  | 'booleanExpression'
-  | 'enumeration'
-  | 'dataRange'
-  | 'inverseProperty'
-  | 'anonymousIndividual'
-  | 'expression'
-  /** An IRI a graph preset draws that the ontology model does not classify (e.g. only referenced). */
-  | 'resource';
-
-/** A node kind: an OWL 2 one, or a view's own (the CURIE of its rdf:type, e.g. "skos:Concept"). */
-export type NodeKind = GraphNodeKind | (string & {});
+/** A node kind: the CURIE of its rdf:type in the view's output (e.g. "owl:Class"), or "resource" (untyped). */
+export type NodeKind = string;
+/** A link kind: the CURIE of its predicate (e.g. "rdfs:subClassOf"). */
+export type LinkKind = string;
 
 export interface GraphNode {
   id: string;
   label: string;
   kind: NodeKind;
-  /** Legend name and order of a view's own kind (the OWL 2 kinds have their own). */
+  /** Legend name and order of its kind (views.json names). */
   kindName?: string;
   kindOrder?: number;
   /** Referenced, but not declared in this file. */
@@ -48,42 +27,18 @@ export interface GraphNode {
   blank?: boolean;
 }
 
-/** OWL 2 kind of a link; its label (the exact predicate / restriction) shows on demand. */
-export type EdgeRelation =
-  | 'subClassOf'
-  | 'subPropertyOf'
-  | 'type'
-  | 'equivalent'
-  | 'disjoint'
-  | 'inverse'
-  | 'sameAs'
-  | 'differentFrom'
-  | 'domain'
-  | 'range'
-  | 'some'
-  | 'only'
-  | 'value'
-  | 'cardinality'
-  | 'assertion'
-  | 'annotation'
-  | 'operand'
-  | 'other';
-
-/** A link kind: an OWL 2 one, or a view's own (the CURIE of its predicate). */
-export type LinkKind = EdgeRelation | (string & {});
-
 export interface GraphEdge {
   id: string;
   source: string;
   target: string;
   label: string;
   relation: LinkKind;
-  /** Legend name and order of a view's own link kind. */
+  /** Legend name and order of its kind (views.json names). */
   relationName?: string;
   relationOrder?: number;
   /** Points up a hierarchy (views.json "hierarchy"): the layout stacks along it. */
   up?: boolean;
-  /** The IRI that names the link: its predicate, or the quantifier of a flattened restriction (owl:someValuesFrom, …). */
+  /** The IRI that names the link: its predicate. */
   predicate: string;
   line: number;
 }
@@ -93,161 +48,7 @@ export interface OntologyGraph {
   edges: GraphEdge[];
 }
 
-const QUANTIFIERS: Array<[string, string, EdgeRelation]> = [
-  [OWL.someValuesFrom, 'some', 'some'],
-  [OWL.allValuesFrom, 'only', 'only'],
-  [OWL.hasValue, 'value', 'value'],
-  [OWL.qualifiedCardinality, 'exactly', 'cardinality'],
-  [OWL.minQualifiedCardinality, 'min', 'cardinality'],
-  [OWL.maxQualifiedCardinality, 'max', 'cardinality'],
-];
-
-const RELATION: Record<string, EdgeRelation> = {
-  [RDFS.subClassOf]: 'subClassOf',
-  [RDFS.subPropertyOf]: 'subPropertyOf',
-  [RDF.type]: 'type',
-  [OWL.equivalentClass]: 'equivalent',
-  [OWL.equivalentProperty]: 'equivalent',
-  [OWL.disjointWith]: 'disjoint',
-  [OWL.propertyDisjointWith]: 'disjoint',
-  [OWL.disjointUnionOf]: 'disjoint',
-  [OWL.inverseOf]: 'inverse',
-  [OWL.sameAs]: 'sameAs',
-  [OWL.differentFrom]: 'differentFrom',
-  [RDFS.domain]: 'domain',
-  [RDFS.range]: 'range',
-  // Inside anonymous expressions
-  [OWL.someValuesFrom]: 'some',
-  [OWL.allValuesFrom]: 'only',
-  [OWL.hasValue]: 'value',
-  [OWL.onClass]: 'cardinality',
-  [OWL.onDataRange]: 'cardinality',
-  [OWL.onProperty]: 'operand',
-  [OWL.unionOf]: 'operand',
-  [OWL.intersectionOf]: 'operand',
-  [OWL.complementOf]: 'operand',
-  [OWL.datatypeComplementOf]: 'operand',
-  [OWL.oneOf]: 'operand',
-  [OWL.onDatatype]: 'operand',
-  // Quantifiers named by a preset's labelled link (see graphFromTriples)
-  [OWL.qualifiedCardinality]: 'cardinality',
-  [OWL.minQualifiedCardinality]: 'cardinality',
-  [OWL.maxQualifiedCardinality]: 'cardinality',
-};
-
-const EXPRESSION_NODE: Record<ExpressionKind, GraphNodeKind> = {
-  restriction: 'restriction',
-  union: 'booleanExpression',
-  intersection: 'booleanExpression',
-  complement: 'booleanExpression',
-  oneOf: 'enumeration',
-  dataRange: 'dataRange',
-  inverse: 'inverseProperty',
-  anonymousIndividual: 'anonymousIndividual',
-  other: 'expression',
-};
-
 const MAX_LABEL = 40;
-
-const nameOf = (model: OntologyModel, iri: string) => model.entities[iri]?.label ?? compactIri(iri, model.prefixes);
-
-const predicateLabel = (model: OntologyModel, p: string) =>
-  p === RDF.type ? 'type' : model.entities[p] ? nameOf(model, p) : compactIri(p, model.prefixes).replace(/^[^:]*:/, '');
-
-function relationOf(model: OntologyModel, predicate: string): EdgeRelation {
-  const known = RELATION[predicate];
-  if (known) return known;
-  const kinds = model.entities[predicate]?.kinds ?? [];
-  if (kinds.includes('annotationProperty')) return 'annotation';
-  if (kinds.includes('objectProperty') || kinds.includes('datatypeProperty')) return 'assertion';
-  return 'other';
-}
-
-/** One node per typed entity of the model (label and OWL 2 kind). */
-function entityNodes(model: OntologyModel): Map<string, GraphNode> {
-  const nodes = new Map<string, GraphNode>();
-  for (const e of Object.values(model.entities)) {
-    if (!e.kinds.length) continue;
-    nodes.set(e.iri, { id: e.iri, label: e.label, kind: e.kinds[0]!, external: !e.declared, types: e.types.join(' ') });
-  }
-  return nodes;
-}
-
-/** The node of an anonymous expression (blank-node id), labelled with its Manchester text; null if unknown. */
-function expressionNode(model: OntologyModel, id: string): GraphNode | null {
-  const expression = model.expressions[id];
-  if (!expression && !model.blankNodes[id]) return null;
-  const text = expression?.text ?? '[ ]';
-  return {
-    id,
-    label: text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL - 1)}…` : text,
-    kind: EXPRESSION_NODE[expression?.kind ?? 'other'],
-    external: false,
-    types: '',
-  };
-}
-
-export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
-  const nodes = entityNodes(model);
-  const edges = new Map<string, GraphEdge>();
-  const isEntity = (iri: string) => !!model.entities[iri];
-
-  const addEdge = (source: string, target: string, label: string, predicate: string, line: number, relation = relationOf(model, predicate)) => {
-    const id = `${source}|${label}|${target}`;
-    if (!edges.has(id)) edges.set(id, { id, source, target, label, relation, predicate, line });
-  };
-
-  /** "p some C" for a restriction with a named property and a named filler; null otherwise. */
-  const flatRestriction = (statements: NodeStatement[]): { label: string; target: string; relation: EdgeRelation; quantifier: string } | null => {
-    const property = statements.find((s) => s.predicate === OWL.onProperty)?.value;
-    if (property?.type !== 'iri') return null;
-    for (const [p, word, relation] of QUANTIFIERS) {
-      const filler = statements.find((s) => s.predicate === p)?.value;
-      if (!filler) continue;
-      // "some C" / "only C" / "value x" name the target directly; qualified cardinalities carry it in owl:onClass.
-      const onClass = statements.find((s) => s.predicate === OWL.onClass)?.value;
-      const target = filler.type === 'iri' ? filler.iri : filler.type === 'literal' && onClass?.type === 'iri' ? onClass.iri : null;
-      const count = filler.type === 'literal' ? ` ${filler.value}` : '';
-      return target && isEntity(target) ? { label: `${nameOf(model, property.iri)} ${word}${count}`, target, relation, quantifier: p } : null;
-    }
-    return null;
-  };
-
-  /** Named entities mentioned anywhere inside an anonymous expression (nested blanks / lists flattened). */
-  const mentions = (value: NodeValue, via: string, out: Array<{ iri: string; predicate: string }>, seen: Set<string>) => {
-    if (value.type === 'iri' && isEntity(value.iri)) out.push({ iri: value.iri, predicate: via });
-    else if (value.type === 'list') value.items.forEach((v) => mentions(v, via, out, seen));
-    else if (value.type === 'expression' && !seen.has(value.id)) {
-      seen.add(value.id);
-      for (const s of model.blankNodes[value.id] ?? []) if (s.predicate !== RDF.type) mentions(s.value, s.predicate, out, seen);
-    }
-  };
-
-  for (const e of Object.values(model.entities)) {
-    if (!nodes.has(e.iri)) continue;
-    for (const s of e.statements) {
-      const v = s.value;
-      if (v.type === 'iri' && isEntity(v.iri) && v.iri !== e.iri) addEdge(e.iri, v.iri, predicateLabel(model, s.predicate), s.predicate, s.line);
-      else if (v.type === 'list') {
-        for (const item of v.items) if (item.type === 'iri' && isEntity(item.iri)) addEdge(e.iri, item.iri, predicateLabel(model, s.predicate), s.predicate, s.line);
-      } else if (v.type === 'expression') {
-        const statements = model.blankNodes[v.id] ?? [];
-        const flat = flatRestriction(statements);
-        if (flat) {
-          addEdge(e.iri, flat.target, flat.label, flat.quantifier, s.line, flat.relation);
-          continue;
-        }
-        nodes.set(v.id, expressionNode(model, v.id) ?? { id: v.id, label: '[ ]', kind: 'expression', external: false, types: '' });
-        addEdge(e.iri, v.id, predicateLabel(model, s.predicate), s.predicate, s.line);
-        const found: Array<{ iri: string; predicate: string }> = [];
-        mentions(v, s.predicate, found, new Set());
-        for (const m of found) if (m.iri !== e.iri) addEdge(v.id, m.iri, predicateLabel(model, m.predicate), m.predicate, s.line);
-      }
-    }
-  }
-
-  return { nodes: [...nodes.values()], edges: [...edges.values()] };
-}
 
 const isVocabulary = (iri: string) => BUILTIN_NAMESPACES.some((ns) => iri.startsWith(ns));
 

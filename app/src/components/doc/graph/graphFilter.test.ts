@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementDefinition } from 'cytoscape';
-import type { EdgeRelation, GraphNodeKind } from '@/api';
+import type { LinkKind, NodeKind } from '@/api';
 import { countKinds, filterElements, legendOrder } from './graphFilter';
 
-const node = (id: string, kind: GraphNodeKind): ElementDefinition => ({ group: 'nodes', data: { id, kind } });
-const edge = (source: string, target: string, relation: EdgeRelation): ElementDefinition => ({ group: 'edges', data: { id: `${source}-${target}`, source, target, relation } });
+const node = (id: string, kind: NodeKind): ElementDefinition => ({ group: 'nodes', data: { id, kind } });
+const edge = (source: string, target: string, relation: LinkKind): ElementDefinition => ({ group: 'edges', data: { id: `${source}-${target}`, source, target, relation } });
 
 const elements = [
   node('A', 'class'),
@@ -27,7 +27,7 @@ describe('graph legend filter', () => {
   });
 
   it('hidden link kinds are dropped; forced nodes stay', () => {
-    const f = { kinds: new Set<GraphNodeKind>(['class']), hiddenRelations: new Set<EdgeRelation>(['subClassOf']) };
+    const f = { kinds: new Set<NodeKind>(['class']), hiddenRelations: new Set<LinkKind>(['subClassOf']) };
     expect(ids(filterElements(elements, f, ['i']))).toEqual(['A', 'B', 'i', 'i-A']);
   });
 

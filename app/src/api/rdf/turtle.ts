@@ -1,112 +1,58 @@
-import { Lexer } from 'n3';
-import type { LineSpan, NodeStatement, NodeValue, OntologyModel, PrefixMap } from '../types';
-import { RDF, XSD } from './vocab';
+import { DataFactory, Lexer, Writer, type Quad_Object } from 'n3';
+import type { LineSpan, NodeStatement, NodeValue, OntologyModel } from '../types';
+import { RDF } from './vocab';
+
+const { blankNode, literal, namedNode, quad } = DataFactory;
 
 /**
  * Turtle for display: a pretty-printer for one node of the model, the file blocks a node
  * comes from, and a tokenizer for syntax highlighting. Read-only; nothing is written back.
  */
 
-// ── Pretty-printing ─────────────────────────────────────────────────────────
-const INDENT = '    ';
-const pad = (level: number) => INDENT.repeat(level);
-const INLINE_MAX = 72;
-const XSD_STRING = 'http://www.w3.org/2001/XMLSchema#string';
-const BARE_LITERALS: Record<string, RegExp> = {
-  [XSD.integer]: /^[+-]?\d+$/,
-  [XSD.decimal]: /^[+-]?\d*\.\d+$/,
-  [XSD.boolean]: /^(true|false)$/,
-};
-
-class TurtlePrinter {
-  private readonly used = new Map<string, string>();
-  private readonly visiting = new Set<string>();
-
-  constructor(
-    private readonly model: OntologyModel,
-    private readonly prefixes: PrefixMap,
-  ) {}
-
-  iri(iri: string): string {
-    let best: [string, string] | null = null;
-    for (const [prefix, ns] of Object.entries(this.prefixes)) {
-      const local = iri.slice(ns.length);
-      if (ns && iri.startsWith(ns) && /^([A-Za-z_][\w-]*([.\w-]*[\w-])?)?$/.test(local) && (!best || ns.length > best[1].length)) best = [prefix, ns];
-    }
-    if (!best) return `<${iri}>`;
-    this.used.set(best[0], best[1]);
-    return `${best[0]}:${iri.slice(best[1].length)}`;
-  }
-
-  literal(value: Extract<NodeValue, { type: 'literal' }>): string {
-    if (value.datatype && BARE_LITERALS[value.datatype]?.test(value.value)) return value.value;
-    const body = value.value.includes('\n')
-      ? `"""${value.value.replace(/\\/g, '\\\\').replace(/"""/g, '\\"""')}"""`
-      : `"${value.value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-    if (value.language) return `${body}@${value.language}`;
-    if (value.datatype && value.datatype !== XSD_STRING) return `${body}^^${this.iri(value.datatype)}`;
-    return body;
-  }
-
-  value(value: NodeValue, level: number): string {
-    switch (value.type) {
-      case 'iri':
-        return this.iri(value.iri);
-      case 'literal':
-        return this.literal(value);
-      case 'list': {
-        const items = value.items.map((item) => this.value(item, level + 1));
-        const inline = `( ${items.join(' ')} )`;
-        if (inline.length <= INLINE_MAX && !inline.includes('\n')) return inline;
-        return `(\n${items.map((i) => pad(level + 1) + i).join('\n')}\n${pad(level)})`;
-      }
-      case 'expression':
-        return this.blank(value.id, level);
-    }
-  }
-
-  blank(id: string, level: number): string {
-    const statements = this.model.blankNodes[id];
-    if (!statements || this.visiting.has(id)) return '[]';
-    this.visiting.add(id);
-    const groups = this.groups(statements, level + 1);
-    this.visiting.delete(id);
-    const inline = `[ ${groups.join(' ; ')} ]`;
-    if (groups.length <= 2 && inline.length <= INLINE_MAX && !inline.includes('\n')) return inline;
-    return `[\n${pad(level + 1)}${groups.join(` ;\n${pad(level + 1)}`)}\n${pad(level)}]`;
-  }
-
-  /** "predicate object , object" per predicate; rdf:type first, otherwise in file order. */
-  groups(statements: NodeStatement[], level: number): string[] {
-    const byPredicate = new Map<string, NodeValue[]>();
-    const ordered = [...statements].sort((a, b) => Number(b.predicate === RDF.type) - Number(a.predicate === RDF.type));
-    for (const s of ordered) (byPredicate.get(s.predicate) ?? byPredicate.set(s.predicate, []).get(s.predicate)!).push(s.value);
-    return [...byPredicate].map(([predicate, values]) => {
-      const p = predicate === RDF.type ? 'a' : this.iri(predicate);
-      // One object: on the predicate line (a nested blank opens there and closes at this level).
-      if (values.length === 1) return `${p} ${this.value(values[0]!, level)}`;
-      const inline = values.map((v) => this.value(v, level)).join(' , ');
-      if (inline.length <= INLINE_MAX && !inline.includes('\n')) return `${p} ${inline}`;
-      // Several long objects: one per line, indented under the predicate.
-      const objects = values.map((v) => this.value(v, level + 1));
-      return `${p}\n${pad(level + 1)}${objects.join(` ,\n${pad(level + 1)}`)}`;
+// ── Pretty-printing (N3's Turtle writer) ───────────────────────────────────
+/** One node's statements as Turtle: nested blank nodes and lists inline, only the prefixes it uses. */
+function writeTurtle(model: OntologyModel, subject: string | null, statements: NodeStatement[]): string {
+  // The writer turns a nested blank into text when it is made: its prefixes have to be known first.
+  const iris = new Set<string>(subject ? [subject] : []);
+  const seen = new Set<string>();
+  const collect = (list: NodeStatement[]) =>
+    list.forEach((st) => {
+      if (st.predicate !== RDF.type) iris.add(st.predicate);
+      walk(st.value);
     });
-  }
-
-  statement(subject: string, statements: NodeStatement[]): string {
-    const groups = this.groups(statements, 1);
-    const body = groups.join(` ;\n${pad(1)}`);
-    // Subject on its own line when the first predicate spans several lines.
-    return groups[0]?.includes('\n') ? `${subject}\n${pad(1)}${body} .` : `${subject} ${body} .`;
-  }
-
-  prefixBlock(): string {
-    return [...this.used]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([prefix, ns]) => `@prefix ${prefix}: <${ns}> .`)
-      .join('\n');
-  }
+  const walk = (v: NodeValue): void => {
+    if (v.type === 'iri') iris.add(v.iri);
+    else if (v.type === 'literal' && v.datatype && !v.language) iris.add(v.datatype);
+    else if (v.type === 'list') v.items.forEach(walk);
+    else if (v.type === 'expression' && !seen.has(v.id)) {
+      seen.add(v.id);
+      collect(model.blankNodes[v.id] ?? []);
+    }
+  };
+  collect(statements);
+  // Each IRI's longest matching namespace (rep: rather than tax: for …/vocab/representation#…).
+  const best = (x: string) => Object.entries(model.prefixes).filter(([, ns]) => ns && x.startsWith(ns)).sort(([, a], [, b]) => b.length - a.length)[0];
+  const prefixes = Object.fromEntries([...iris].map(best).filter((e): e is [string, string] => !!e));
+  const writer = new Writer({ prefixes });
+  const visiting = new Set<string>();
+  const term = (v: NodeValue): Quad_Object => {
+    if (v.type === 'iri') return namedNode(v.iri);
+    if (v.type === 'literal') return literal(v.value, v.language ?? (v.datatype ? namedNode(v.datatype) : undefined));
+    if (v.type === 'list') return writer.list(v.items.map(term)) as unknown as Quad_Object;
+    const inner = model.blankNodes[v.id];
+    if (!inner || visiting.has(v.id)) return writer.blank([]) as unknown as Quad_Object;
+    visiting.add(v.id);
+    const blank = writer.blank(typeFirst(inner).map((st) => ({ predicate: namedNode(st.predicate), object: term(st.value) })));
+    visiting.delete(v.id);
+    return blank as unknown as Quad_Object;
+  };
+  writer.addQuads(typeFirst(statements).map((st) => quad(subject ? namedNode(subject) : blankNode('x'), namedNode(st.predicate), term(st.value))));
+  let out = '';
+  writer.end((_, result: string) => (out = result));
+  return subject ? out.trim() : out.trim().replace(/_:x\b/g, '[]');
 }
+
+const typeFirst = (statements: NodeStatement[]) => [...statements].sort((a, b) => Number(b.predicate === RDF.type) - Number(a.predicate === RDF.type));
 
 const mentions = (value: NodeValue, id: string, model: OntologyModel, seen = new Set<string>()): boolean => {
   if (value.type === 'list') return value.items.some((v) => mentions(v, id, model, seen));
@@ -124,22 +70,14 @@ const mentions = (value: NodeValue, id: string, model: OntologyModel, seen = new
  *  expression      → the owning statement(s) it appears in, so it is shown in context
  */
 export function formatNodeTurtle(model: OntologyModel, id: string): string | null {
-  const printer = new TurtlePrinter(model, model.prefixes);
-  let body: string | null = null;
-
-  if (model.header?.iri === id) body = printer.statement(printer.iri(id), model.header.statements);
-  else if (model.entities[id]?.statements.length) body = printer.statement(printer.iri(id), model.entities[id]!.statements);
-  else if (model.axioms[id]) body = printer.statement('[]', model.axioms[id]!.statements);
-  else if (model.expressions[id]) {
-    const owner = model.expressions[id]!.owners[0];
-    if (owner && model.entities[owner]) {
-      body = printer.statement(printer.iri(owner), model.entities[owner]!.statements.filter((s) => mentions(s.value, id, model)));
-    } else if (owner && model.axioms[owner]) body = printer.statement('[]', model.axioms[owner]!.statements);
-    else body = printer.statement('[]', model.blankNodes[id] ?? []);
-  }
-  if (body === null) return null;
-  const prefixes = printer.prefixBlock();
-  return prefixes ? `${prefixes}\n\n${body}` : body;
+  if (model.header?.iri === id) return writeTurtle(model, id, model.header.statements);
+  if (model.entities[id]?.statements.length) return writeTurtle(model, id, model.entities[id]!.statements);
+  if (model.axioms[id]) return writeTurtle(model, null, model.axioms[id]!.statements);
+  if (!model.expressions[id]) return null;
+  const owner = model.expressions[id]!.owners[0];
+  if (owner && model.entities[owner]) return writeTurtle(model, owner, model.entities[owner]!.statements.filter((s) => mentions(s.value, id, model)));
+  if (owner && model.axioms[owner]) return writeTurtle(model, null, model.axioms[owner]!.statements);
+  return writeTurtle(model, null, model.blankNodes[id] ?? []);
 }
 
 /** File blocks a node is written in, and (for expressions / axioms) the exact lines inside them. */

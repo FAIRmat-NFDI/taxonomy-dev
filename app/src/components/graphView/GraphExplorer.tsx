@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, Chip, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, queryErrorMessage, withoutDeprecated, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
+import { graphRootFor, queryErrorMessage, runSparql, withPrefixes, type LoadedSource, type OntologyModel, type SparqlResult } from '@/api';
 import { GraphCanvas } from '@/components/doc/graph/GraphCanvas';
 import { GraphControls } from '@/components/doc/graph/GraphControls';
 import { GraphLegend } from '@/components/doc/graph/GraphLegend';
@@ -28,13 +28,11 @@ interface GraphExplorerProps {
  *  - chip / node selected (?node=) → camera centres and zooms on it, no new layout;
  *  - double-click a node → its neighbourhood (degree 2 by default, adjustable, like /doc);
  *  - SPARQL → only the nodes the query returns (and the links between them);
- *  - preset chip → the graph its CONSTRUCT rules draw, instead of the built-in OWL 2 graph.
+ *  - view chip → the graph its CONSTRUCT queries draw (views.json).
  * A neighbourhood is shown on top of a SPARQL result; closing it returns to the result.
  */
 export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const [showDeprecated] = useShowDeprecated();
-  const whole = useMemo(() => buildOntologyGraph(model), [model]);
-  const owlGraph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole)), [model, whole, showDeprecated]);
   const version = `${source.branch}@${source.commit ?? ''}`;
   // Legend chips filter by node / link kind (classes only at first); the centre and the selected node always stay.
   const legendFilter = useGraphFilter();
@@ -42,7 +40,6 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
     model,
     text,
     version,
-    base: owlGraph,
     showDeprecated,
     legendFilter,
     onChange: () => {

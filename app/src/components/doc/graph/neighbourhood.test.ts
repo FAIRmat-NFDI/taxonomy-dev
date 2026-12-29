@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildOntologyGraph, graphRootFor, materialize, parseTurtle, type OntologyGraph, type OntologyModel } from '@/api';
+import { graphRootFor, type OntologyGraph, type OntologyModel } from '@/api';
+import { runView } from '@/api/rdf/runView.testing';
 import { createGraphIndex, fullGraph, neighbourhood, subgraphOf } from './neighbourhood';
 
 const NS = 'https://example.org/fairmat/playground#';
@@ -9,13 +10,12 @@ let graph: OntologyGraph;
 
 beforeAll(async () => {
   const text = readFileSync(new URL('../../../../../samples/example-main.ttl', import.meta.url), 'utf8');
-  model = materialize(await parseTurtle(text));
-  graph = buildOntologyGraph(model);
+  ({ model, graph } = await runView(text));
 });
 
 const ids = (elements: Array<{ group?: string; data: { id?: string } }>) => elements.filter((e) => e.group === 'nodes').map((e) => e.data.id);
 
-describe('buildOntologyGraph', () => {
+describe('the default view graph', () => {
   it('flattens simple restrictions into one labelled edge', () => {
     expect(graph.edges).toContainEqual(expect.objectContaining({ source: `${NS}CoatedSubstrate`, target: `${NS}Layer`, label: 'has component some' }));
     expect(graph.edges).toContainEqual(expect.objectContaining({ source: `${NS}Bilayer` }));

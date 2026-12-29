@@ -24,11 +24,8 @@ export const RDFS = {
   Class: `${NS.rdfs}Class`,
   Datatype: `${NS.rdfs}Datatype`,
   label: `${NS.rdfs}label`,
-  comment: `${NS.rdfs}comment`,
   subClassOf: `${NS.rdfs}subClassOf`,
   subPropertyOf: `${NS.rdfs}subPropertyOf`,
-  domain: `${NS.rdfs}domain`,
-  range: `${NS.rdfs}range`,
 } as const;
 
 export const OWL = {
@@ -38,14 +35,8 @@ export const OWL = {
   DatatypeProperty: `${NS.owl}DatatypeProperty`,
   AnnotationProperty: `${NS.owl}AnnotationProperty`,
   NamedIndividual: `${NS.owl}NamedIndividual`,
-  Thing: `${NS.owl}Thing`,
   equivalentClass: `${NS.owl}equivalentClass`,
   disjointWith: `${NS.owl}disjointWith`,
-  disjointUnionOf: `${NS.owl}disjointUnionOf`,
-  hasKey: `${NS.owl}hasKey`,
-  propertyChainAxiom: `${NS.owl}propertyChainAxiom`,
-  Restriction: `${NS.owl}Restriction`,
-  Nothing: `${NS.owl}Nothing`,
   TransitiveProperty: `${NS.owl}TransitiveProperty`,
   SymmetricProperty: `${NS.owl}SymmetricProperty`,
   AsymmetricProperty: `${NS.owl}AsymmetricProperty`,
@@ -116,5 +107,4 @@ export const BUILTIN_NAMESPACES = [NS.rdf, NS.rdfs, NS.owl, NS.xsd] as const;
 
 export const SKOS = {
   prefLabel: `${NS.skos}prefLabel`,
-  definition: `${NS.skos}definition`,
 } as const;

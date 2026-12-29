@@ -44,13 +44,21 @@ describe('formatNodeTurtle', () => {
   it('shows an expression inside the statement of its owner', () => {
     const restriction = Object.values(model.expressions).find((x) => x.text === 'has component some layer')!;
     const formatted = formatNodeTurtle(model, restriction.id)!;
-    expect(formatted).toContain(':CoatedSubstrate\n    rdfs:subClassOf [');
+    expect(formatted).toContain(':CoatedSubstrate rdfs:subClassOf [\n  a owl:Restriction;\n  owl:onProperty :hasComponent;');
+    expect(formatted).not.toContain('@prefix rdf:'); // `a` needs no prefix
     expect(formatted).not.toContain(':SolidSample'); // only the statement that holds the expression
+  });
+
+  it('declares only the prefixes it uses: the longest namespace, none for `a` or a language tag', async () => {
+    const m = materialize(await parseTurtle(`@prefix t: <http://x.org/> . @prefix r: <http://x.org/r#> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . r:A a owl:Class ; rdfs:label "a"@en .`));
+    const out = formatNodeTurtle(m, 'http://x.org/r#A')!;
+    expect(out.match(/@prefix \w+:/g)).toEqual(['@prefix r:', '@prefix owl:', '@prefix rdfs:']);
   });
 
   it('writes standalone axioms with an anonymous subject', () => {
     const disjoint = Object.values(model.axioms).find((a) => a.kind === 'AllDisjointClasses')!;
-    expect(formatNodeTurtle(model, disjoint.id)).toMatch(/\[\] a owl:AllDisjointClasses ;\n {4}owl:members \( :Sample :Instrument :Person :Measurement \) \.$/);
+    expect(formatNodeTurtle(model, disjoint.id)).toMatch(/\[\] a owl:AllDisjointClasses;\n {4}owl:members \(:Sample :Instrument :Person :Measurement\)\.$/);
   });
 });
 

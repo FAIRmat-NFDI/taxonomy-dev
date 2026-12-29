@@ -178,8 +178,6 @@ export interface EntityNode {
   parents: string[];
   /** Named sub-classes / sub-properties. */
   children: string[];
-  /** Named classes of an individual. */
-  types: string[];
   statements: NodeStatement[];
 }
 

@@ -70,9 +70,9 @@ The graph is read from the queries' output alone (h r t), with no OWL logic:
   by their Manchester text.
 
 So a view states what things are in its own output. The default OWL views do it with `owl-kinds.rq`, which
-gives each entity its OWL 2 type: declared, or implied by its axioms. A test keeps the OWL queries equal to
-the playground's OWL 2 graph (`../rdf/presetBase.test.ts`). If the view files or the default view's queries
-fail, that graph is shown instead.
+gives each entity its OWL 2 type: declared, or implied by its axioms. A test keeps the default graph from
+changing unnoticed (`../rdf/presetBase.test.ts`). If the default view's queries fail, the error is shown and
+nothing is drawn: the app has no graph of its own.
 
 ## The side panels
 

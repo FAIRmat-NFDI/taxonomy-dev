@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Box, Dialog, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { buildOntologyGraph, graphRootFor, withoutDeprecated, type LoadedSource, type OntologyModel } from '@/api';
+import { graphRootFor, type LoadedSource, type OntologyModel } from '@/api';
 import { CloseIcon, FullscreenIcon } from '@/assets';
 import { GraphCanvas } from './GraphCanvas';
 import { GraphControls } from './GraphControls';
@@ -24,21 +24,18 @@ interface NeighbourhoodGraphProps {
  * Graph block under the details / code view: the selected node and its neighbours up to N steps,
  * following inward, outward, or all edges. Opens in a large dialog for exploring.
  * Click a node to see its full name; double-click it to open that node (and its neighbourhood).
- * A preset chip draws the neighbourhood in that preset's graph instead of the OWL graph.
+ * A view chip draws the neighbourhood in that view's graph instead of the default view's.
  */
 export default function NeighbourhoodGraph({ model, text, source, nodeId, onSelect }: NeighbourhoodGraphProps) {
   const [showDeprecated] = useShowDeprecated();
-  const whole = useMemo(() => buildOntologyGraph(model), [model]);
   // A deprecated node opened directly keeps its own graph.
   const keep = model.entities[nodeId]?.deprecated ? nodeId : null;
-  const owlGraph = useMemo(() => (showDeprecated ? whole : withoutDeprecated(model, whole, keep)), [model, whole, showDeprecated, keep]);
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
   const { graph, loading, preset, presetRow, presetError, style } = usePresetView({
     model,
     text,
     version: `${source.branch}@${source.commit ?? ''}`,
-    base: owlGraph,
     showDeprecated,
     keep,
     legendFilter,
@@ -67,7 +64,7 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
         </Typography>
       </Paper>
     );
-  if (!rootId && !preset) return null;
+  if (!rootId && !preset && !presetError) return null;
   const chipsOnly = presetRow && <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>{presetRow}</Box>;
   if (!rootId || !view)
     return (

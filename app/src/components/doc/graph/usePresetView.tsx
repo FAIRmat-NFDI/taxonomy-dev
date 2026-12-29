@@ -12,11 +12,6 @@ interface PresetViewOptions {
   text: string | null;
   /** File version (branch@commit): one SPARQL store and one cached result per version. */
   version: string;
-  /**
-   * The OWL graph (code), deprecated entities already handled: shown only when the view files or the default view's
-   * queries fail (the parity test, presetBase.test.ts, shows the shipped queries draw the same graph).
-   */
-  base: OntologyGraph;
   showDeprecated: boolean;
   /** Kept even when deprecated (e.g. the node being viewed). */
   keep?: string | null;
@@ -46,11 +41,11 @@ export interface PresetView {
  */
 const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 
-export function usePresetView({ model, text, version, base: owlGraph, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
+export function usePresetView({ model, text, version, showDeprecated, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
   const look = useViewLook(loaded.data);
-  // The default view: drawn from its queries (views.json). The OWL graph (code) only when they can't be used.
+  // The default view: drawn from its queries (views.json); nothing drawn when they fail (the error says why).
   const ownBase = loaded.data?.base ?? null;
   const baseQuery = usePresetGraph(ownBase, model, text, version, look);
   const ownBaseGraph = useMemo(
@@ -58,7 +53,7 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
     [model, baseQuery.data, showDeprecated, keep],
   );
   const waiting = !!text && (loaded.isPending || (!!ownBase && !ownBaseGraph && !baseQuery.error));
-  const base = ownBaseGraph ?? (waiting ? EMPTY : owlGraph);
+  const base = ownBaseGraph ?? EMPTY;
   const [warningClosed, setWarningClosed] = useState<string | null>(null);
   const warning = loaded.data?.warning ?? (loaded.error ? `Graph presets could not be loaded: ${loaded.error.message}` : null);
   // The selected view is in the URL (?view=): every graph on the page shows it; an unknown id = the default view.
@@ -90,7 +85,7 @@ export function usePresetView({ model, text, version, base: owlGraph, showDeprec
   const failed = query.error ?? baseQuery.error;
   const presetError = failed ? (
     <Alert severity="error" onClose={query.error ? () => choose(null) : undefined}>
-      {query.error ? `Preset “${preset?.title}” failed: ${failed.message}` : `The default view “${ownBase?.title}” failed (the built-in OWL graph is shown instead): ${failed.message}`}
+      {query.error ? `Preset “${preset?.title}” failed: ${failed.message}` : `The default view “${ownBase?.title}” failed: ${failed.message}`}
     </Alert>
   ) : warning && warning !== warningClosed ? (
     <Alert severity="warning" onClose={() => setWarningClosed(warning)}>
