@@ -5,7 +5,7 @@ import type { SparqlRequest, SparqlResponse } from './sparql';
 import { toTriples } from './adaptor';
 import { parseTurtle } from './parser';
 import { toSparqlResult } from './sparqlResult';
-import { endChain, queryInChain, storeQuads } from './sparqlStore';
+import { endChain, queryInChain, serially, storeQuads } from './sparqlStore';
 
 /**
  * SPARQL 1.1 over the loaded Turtle, with Oxigraph (Rust → WebAssembly), off the main thread.
@@ -17,7 +17,9 @@ let ready: Promise<unknown> | null = null;
 let store: Store | null = null;
 let loadedVersion: string | null = null;
 
-scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
+// One message at a time: a query sent while the file is still being parsed (it came with the first query)
+// waits for that store instead of failing.
+scope.onmessage = serially(async ({ data }: MessageEvent<SparqlRequest>) => {
   let response: SparqlResponse;
   try {
     ready ??= init({ module_or_path: wasmUrl });
@@ -43,4 +45,4 @@ scope.onmessage = async ({ data }: MessageEvent<SparqlRequest>) => {
     response = { id: data.id, error: e instanceof Error ? e.message : String(e) };
   }
   scope.postMessage(response);
-};
+});

@@ -1,0 +1,14 @@
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+# Names: rdfs:label, else skos:prefLabel; English or no language first. The graph shows an rdfs:label as the name.
+CONSTRUCT { ?item rdfs:label ?label }
+WHERE {
+  ?item (rdfs:label|skos:prefLabel) ?any .
+  FILTER(isIRI(?item) && isLiteral(?any))
+  OPTIONAL { ?item rdfs:label ?l1 FILTER(isLiteral(?l1) && (lang(?l1) = "" || langMatches(lang(?l1), "en"))) }
+  OPTIONAL { ?item rdfs:label ?l2 FILTER(isLiteral(?l2)) }
+  OPTIONAL { ?item skos:prefLabel ?l3 FILTER(isLiteral(?l3) && (lang(?l3) = "" || langMatches(lang(?l3), "en"))) }
+  OPTIONAL { ?item skos:prefLabel ?l4 FILTER(isLiteral(?l4)) }
+  BIND(COALESCE(?l1, ?l2, ?l3, ?l4) AS ?label)
+}

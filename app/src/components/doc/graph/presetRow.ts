@@ -20,13 +20,13 @@ export function visibleChips(chips: PresetChip[], selected: string | null, expan
 }
 
 /**
- * Node kinds the legend starts with for a drawn graph: the built-in OWL base → classes; a base drawn from its
- * rules → every kind it draws; a preset adding to the base → the base's start kinds plus the kinds of its own
- * rules; a preset replacing the base → every kind it draws.
+ * Node kinds the legend starts with for a drawn graph: a base that draws classes → classes (the rest on demand);
+ * any other base → every kind it draws; a preset adding to the base → the base's start kinds plus the kinds of its
+ * own queries; a preset replacing the base → every kind it draws.
  */
-export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; owlGraph: OntologyGraph; addsToBase: boolean; ownKinds: NodeKind[] }): readonly NodeKind[] {
+export function legendStartKinds(o: { graph: OntologyGraph; base: OntologyGraph; addsToBase: boolean; ownKinds: NodeKind[] }): readonly NodeKind[] {
   const kinds = (g: OntologyGraph) => g.nodes.map((n) => n.kind);
-  const baseKinds = o.base === o.owlGraph ? DEFAULT_KINDS : kinds(o.base);
+  const baseKinds = kinds(o.base).some((k) => DEFAULT_KINDS.includes(k)) ? DEFAULT_KINDS : kinds(o.base);
   if (o.graph === o.base) return baseKinds;
   return o.addsToBase ? [...baseKinds, ...o.ownKinds] : kinds(o.graph);
 }

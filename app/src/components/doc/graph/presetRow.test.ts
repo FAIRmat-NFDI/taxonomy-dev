@@ -36,16 +36,16 @@ describe('legendStartKinds', () => {
   const nomad = g('class', 'individual', 'restriction');
   const skos = g('individual');
 
-  it('built-in OWL base: classes only', () => {
-    expect(legendStartKinds({ graph: owl, base: owl, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['class']);
+  it('a base that draws classes: classes only', () => {
+    expect(legendStartKinds({ graph: owl, base: owl, addsToBase: false, ownKinds: [] })).toEqual(['class']);
   });
-  it("a base drawn from its rules: every kind it draws", () => {
-    expect(legendStartKinds({ graph: skos, base: skos, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['individual']);
+  it('a base without classes (e.g. SKOS): every kind it draws', () => {
+    expect(legendStartKinds({ graph: skos, base: skos, addsToBase: false, ownKinds: [] })).toEqual(['individual']);
   });
   it('a preset adding to the OWL base: classes plus its own kinds (not every kind of the merged graph)', () => {
-    expect(legendStartKinds({ graph: nomad, base: owl, owlGraph: owl, addsToBase: true, ownKinds: ['individual'] })).toEqual(['class', 'individual']);
+    expect(legendStartKinds({ graph: nomad, base: owl, addsToBase: true, ownKinds: ['individual'] })).toEqual(['class', 'individual']);
   });
   it('a preset replacing the base: every kind it draws', () => {
-    expect(legendStartKinds({ graph: nomad, base: owl, owlGraph: owl, addsToBase: false, ownKinds: [] })).toEqual(['class', 'individual', 'restriction']);
+    expect(legendStartKinds({ graph: nomad, base: owl, addsToBase: false, ownKinds: [] })).toEqual(['class', 'individual', 'restriction']);
   });
 });

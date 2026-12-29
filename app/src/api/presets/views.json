@@ -5,19 +5,19 @@
       "title": "OWL",
       "description": "Every OWL 2 construct of the ontology.",
       "default": true,
-      "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq"]
+      "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq", "owl-kinds.rq", "labels.rq"]
     },
     {
       "id": "taxonomy",
       "title": "Taxonomy",
       "description": "Class hierarchy only: subClassOf between named classes.",
-      "graph": ["taxonomy.rq"]
+      "graph": ["taxonomy.rq", "labels.rq"]
     },
     {
       "id": "nomad",
       "title": "NOMAD",
       "description": "The OWL graph plus each property's representation (HasRepresentation) and signal quantity kind (HasSignal).",
-      "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq", "nomad-representation.rq", "nomad-signal.rq"]
+      "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq", "owl-kinds.rq", "labels.rq", "nomad-representation.rq", "nomad-signal.rq"]
     }
   ]
 }

@@ -3,7 +3,6 @@ import { endRuleChain, runSparql } from './rdf/sparql';
 import type { GraphTriple } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { profileData, type Profile, type ProfileData } from './rdf/profile';
 import { checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
 import viewsFile from './presets/views.json?raw';
 import styleFile from './presets/style.css?raw';
@@ -13,8 +12,8 @@ export interface PresetSet {
   base: GraphPreset;
   /** The chips, each with the base it adds to resolved. */
   presets: GraphPreset[];
-  /** What things are; null = the OWL 2 code decides (views.json declares no profile). */
-  profile: Profile | null;
+  /** Legend names of a view's own node / link kinds, by CURIE or IRI (views.json "names"). */
+  names: Record<string, string>;
   /** The look on top of the default one (style.css). */
   style: GraphStyle;
   /** Parts of style.css that were dropped. */
@@ -45,7 +44,7 @@ const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'g
  * present and allowed (checkRule). A view whose query list starts with all of the default view's queries adds
  * to it (`base`); its own rules are the rest. Errors name the view and the file.
  */
-export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[] } {
+export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string> } {
   const fail = (message: string): never => {
     throw new AppError('PARSE_ERROR', `views.json: ${message}`);
   };
@@ -56,7 +55,9 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
     return fail(e instanceof Error ? e.message : String(e));
   }
   const views = (doc as { views?: unknown })?.views;
-  if (!doc || typeof doc !== 'object' || Object.keys(doc).some((k) => k !== 'views') || !Array.isArray(views)) fail('expected { "views": [ … ] }.');
+  if (!doc || typeof doc !== 'object' || Object.keys(doc).some((k) => k !== 'views' && k !== 'names') || !Array.isArray(views)) fail('expected { "views": [ … ], "names": { … } }.');
+  const names = (doc as { names?: unknown }).names ?? {};
+  if (typeof names !== 'object' || names === null || Array.isArray(names) || Object.values(names).some((n) => typeof n !== 'string')) fail('"names" must map CURIEs or IRIs to names.');
   const seen = new Set<string>();
   const parsed = (views as unknown[]).map((v, i) => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`view ${i + 1} is not an object.`);
@@ -86,6 +87,7 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
   const base = defaults[0]!;
   const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
   return {
+    names: names as Record<string, string>,
     base: base.preset,
     presets: parsed
       .filter((p) => p !== base)
@@ -99,9 +101,9 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
  * backend (database).
  */
 export async function loadPresets(files: PresetFiles = APP_PRESET_FILES): Promise<PresetSet> {
-  const { base, presets } = parseViews(files);
+  const { base, presets, names } = parseViews(files);
   const { style, warnings } = parseGraphStyle(files.style);
-  return { base, presets, profile: null, style, warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null };
+  return { base, presets, names, style, warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null };
 }
 
 let chains = 0;
@@ -129,15 +131,4 @@ export async function runPresetRules(rules: string[], text: string, version: str
     endRuleChain(chain);
   }
   return perRule;
-}
-
-/**
- * What a profile says about one file version: each thing's kind (the first kind shape it matches, in
- * sh:order), name, whether it is deprecated, and what the file defines. Runs as SPARQL in the worker.
- */
-export function runProfile(profile: Profile, text: string, version: string): Promise<ProfileData> {
-  return profileData(profile, async (query) => {
-    const result = await runSparql(text, version, query, RULE_TIMEOUT_MS);
-    return result.kind === 'construct' ? result.triples : [];
-  });
 }

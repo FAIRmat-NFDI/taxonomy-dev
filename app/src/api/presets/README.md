@@ -18,10 +18,11 @@ RDF vocabulary, it only says which queries draw which view.
 ```json
 { "views": [
   { "id": "owl", "title": "OWL", "description": "…", "default": true,
-    "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq"] },
+    "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq"] },
   { "id": "nomad", "title": "NOMAD",
-    "graph": ["owl-entities.rq", "owl-lists.rq", "owl-restrictions.rq", "owl-expressions.rq", "nomad-signal.rq"] },
-  { "id": "flat", "title": "Flat", "hidden": true, "graph": ["taxonomy.rq"] } ] }
+    "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq", "nomad-signal.rq"] },
+  { "id": "flat", "title": "Flat", "hidden": true, "graph": ["taxonomy.rq", "labels.rq"] } ],
+  "names": { "skos:Concept": "Concept" } }
 ```
 
 - **`id`**: the view's name in the URL (`?view=nomad`).
@@ -29,6 +30,7 @@ RDF vocabulary, it only says which queries draw which view.
 - **`description`**: the tooltip.
 - **`default: true`**: the view shown when none is selected. Exactly one view has it.
 - **`hidden: true`**: the view is listed behind the "+N" chip.
+- **`names`** (top level, optional): legend names of the views' own kinds (see below).
 - **`graph`**: the query files, run in order as one chain. Each query also sees the triples of the queries
   before it.
   - A view whose list starts with all of the default view's queries adds to the default view; the legend
@@ -39,15 +41,37 @@ Unknown keys, a missing file or a refused query are errors, and they name the vi
 
 ## What the queries return
 
-The triples the queries return are what the graph draws:
+The graph is read from the queries' output alone (h r t), with no OWL logic:
 
-- a triple `h r t` is a link from h to t, labelled with r's name;
-- a labelled link is an `rdf:Statement` (`rdf:subject`, `rdf:predicate`, `rdf:object`, `rdfs:label`);
-- `x rdf:type T` draws x even when T is not drawn;
-- something the OWL 2 code knows no kind for is drawn as an "Other resource".
+- **Links:** a triple `h r t` is a link from h to t, named after r.
+  - A labelled link is an `rdf:Statement` (`rdf:subject`, `rdf:predicate`, `rdf:object`, `rdfs:label`).
+- **Node kind:** a node's kind is its `rdf:type` in the output.
+  - `owl:Class`, `owl:ObjectProperty`, `owl:DatatypeProperty`, `owl:AnnotationProperty`, `owl:NamedIndividual`
+    and `rdfs:Datatype` have the built-in look. With several of these types, the first in this order wins.
+  - Any other type is a kind of its own: its CURIE (e.g. `skos:Concept`), with its own legend entry.
+  - A node without a type is an "Other resource".
+- **Link kind:** a link's kind is its predicate.
+  - The RDFS / OWL ones (`rdfs:subClassOf`, `owl:equivalentClass`, …) have the built-in look.
+  - A predicate typed `owl:ObjectProperty` / `owl:DatatypeProperty` in the output is an assertion, and one typed
+    `owl:AnnotationProperty` is an annotation.
+  - Any other predicate is a kind of its own (its CURIE).
+- **Names:** the output's `rdfs:label` literals (`labels.rq` adds them), else the end of the IRI.
+- **Legend names:** the legend names a view's own kinds from `"names"` in `views.json` (by CURIE or IRI), else by
+  the type's or predicate's name:
 
-The default view is drawn by the playground's OWL 2 code, which a test keeps equal to the OWL queries
-(`../rdf/presetBase.test.ts`).
+  ```json
+  "names": { "skos:Concept": "Concept", "skos:broader": "Broader" }
+  ```
+- **Types and vocabulary:**
+  - `x rdf:type T` draws x. T, and the "type" link to it, are drawn only when T is a node of the view anyway
+    (typed or linked).
+  - Vocabulary IRIs (`rdf:`, `rdfs:`, `owl:`, `xsd:`) and literals are not nodes.
+- **Anonymous OWL expressions** (blank nodes) are the one OWL-specific part: their name is their Manchester text.
+
+So a view states what things are in its own output. The default OWL views do it with `owl-kinds.rq`, which
+gives each entity its OWL 2 type: declared, or implied by its axioms. A test keeps the OWL queries equal to
+the playground's OWL 2 graph (`../rdf/presetBase.test.ts`). If the view files or the default view's queries
+fail, that graph is shown instead.
 
 ## Look: `style.css`
 
@@ -59,8 +83,8 @@ edge[relation = "subClassOf"] { line-color: #888; line-style: dotted; }
 edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSignal"] { width: 3; }
 ```
 
-- **Node selectors** can use `kind` (an OWL 2 kind), `label`, `types` and `external`.
-- **Link selectors** can use `relation` (an OWL 2 kind), `predicate` (an IRI) and `label`.
+- **Node selectors** can use `kind` (an OWL 2 kind, or a view's own kind's CURIE), `label`, `types` and `external`.
+- **Link selectors** can use `relation` (an OWL 2 kind, or a predicate's CURIE), `predicate` (an IRI) and `label`.
 - **Kept**: only visual properties: colours, shapes, borders, line and arrow styles, labels and sizes.
 - **Refused, with a warning**: at-rules (`@import`, `@media`) and anything that loads a URL.
 - **Legend**: a rule for one whole kind or relation also updates its legend glyph.

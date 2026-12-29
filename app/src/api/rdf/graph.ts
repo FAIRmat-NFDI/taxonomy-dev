@@ -1,6 +1,5 @@
 import type { ExpressionKind, NodeStatement, NodeValue, OntologyModel } from '../types';
 import { compactIri } from './materialize';
-import type { Profile, ProfileData } from './profile';
 import type { GraphTriple } from './sparqlResult';
 import { BUILTIN_NAMESPACES, OWL, RDF, RDFS } from './vocab';
 
@@ -31,14 +30,14 @@ export type GraphNodeKind =
   /** An IRI a graph preset draws that the ontology model does not classify (e.g. only referenced). */
   | 'resource';
 
-/** A node kind: an OWL 2 one, or one the profile defines (its shape's id, e.g. "concept"). */
+/** A node kind: an OWL 2 one, or a view's own (the CURIE of its rdf:type, e.g. "skos:Concept"). */
 export type NodeKind = GraphNodeKind | (string & {});
 
 export interface GraphNode {
   id: string;
   label: string;
   kind: NodeKind;
-  /** Legend name and order of a profile kind (the OWL 2 kinds have their own). */
+  /** Legend name and order of a view's own kind (the OWL 2 kinds have their own). */
   kindName?: string;
   kindOrder?: number;
   /** Referenced, but not declared in this file. */
@@ -68,7 +67,7 @@ export type EdgeRelation =
   | 'operand'
   | 'other';
 
-/** A link kind: an OWL 2 one, or one the profile defines (its property shape's id). */
+/** A link kind: an OWL 2 one, or a view's own (the CURIE of its predicate). */
 export type LinkKind = EdgeRelation | (string & {});
 
 export interface GraphEdge {
@@ -77,7 +76,7 @@ export interface GraphEdge {
   target: string;
   label: string;
   relation: LinkKind;
-  /** Legend name and order of a profile link kind. */
+  /** Legend name and order of a view's own link kind. */
   relationName?: string;
   relationOrder?: number;
   /** The IRI that names the link: its predicate, or the quantifier of a flattened restriction (owl:someValuesFrom, …). */
@@ -246,60 +245,78 @@ export function buildOntologyGraph(model: OntologyModel): OntologyGraph {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
+/** The built-in look of W3C types: a node with one of these types gets that kind (the first one, in this order). */
+const TYPE_KINDS: Array<[string, GraphNodeKind]> = [
+  [OWL.Class, 'class'],
+  [OWL.ObjectProperty, 'objectProperty'],
+  [OWL.DatatypeProperty, 'datatypeProperty'],
+  [OWL.AnnotationProperty, 'annotationProperty'],
+  [OWL.NamedIndividual, 'individual'],
+  [RDFS.Datatype, 'datatype'],
+];
+const isVocabulary = (iri: string) => BUILTIN_NAMESPACES.some((ns) => iri.startsWith(ns));
+
 /**
- * The graph a preset's CONSTRUCT triples describe (h r t). A triple is a link labelled with its predicate's
- * name. A labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
- * its predicate gives the link kind. Ends are typed entities (IRIs) or anonymous expressions (blank-node
- * ids of the model); the model gives label and kind. Any other IRI is an "Other resource" node; vocabulary
- * IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes. "x rdf:type T" still draws x when T is not one.
+ * The graph a view's CONSTRUCT output describes (h r t), read from the output alone:
+ *
+ * - a triple is a link from h to t, labelled with the predicate's name;
+ * - a labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
+ * - a node's kind is its rdf:type in the output: the W3C types above have the built-in look, any other type is a
+ *   kind of its own (named by `names`, else its label); without a type it is an "Other resource";
+ * - a link's kind is its predicate: the W3C ones have the built-in look, a predicate typed as an OWL property is an
+ *   assertion / annotation, any other is a kind of its own;
+ * - names are the output's rdfs:label literals (see labels.rq), else the end of the IRI;
+ * - "x rdf:type T" draws x; T and the "type" link only when T is a node of the view anyway (typed or linked);
+ * - vocabulary IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes.
+ *
+ * `model` is the file's OWL 2 reading, used only for anonymous expressions (their Manchester text and kind) and
+ * whether an IRI is defined in this file. `names`: legend names by CURIE or IRI (views.json).
  */
-/** The profile with what it says about one file version (see profile.ts). */
-export interface ProfiledView {
-  profile: Profile;
-  data: ProfileData;
-}
+export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], names: Record<string, string> = {}): OntologyGraph {
+  const types = new Map<string, string[]>();
+  const labels = new Map<string, string>();
+  const reifiers = new Set<string>();
+  for (const t of triples) {
+    if (t.predicate === RDF.type && !t.literal) {
+      if (t.object === RDF.Statement) reifiers.add(t.subject);
+      const list = types.get(t.subject) ?? types.set(t.subject, []).get(t.subject)!;
+      if (!list.includes(t.object)) list.push(t.object);
+    } else if (t.predicate === RDFS.label && t.literal && !labels.has(t.subject)) labels.set(t.subject, t.object);
+  }
+  const compact = (iri: string) => compactIri(iri, model.prefixes);
+  const labelOf = (iri: string) => labels.get(iri) ?? (compact(iri) !== iri ? compact(iri).replace(/^[^:]*:/, '') : iri);
+  const nameOf = (iri: string) => names[compact(iri)] ?? names[iri] ?? labelOf(iri);
+  const ownKinds: string[] = [];
 
-/** Nodes and link kinds from a profile instead of the OWL 2 model. */
-function profiled({ profile, data }: ProfiledView, model: OntologyModel) {
-  const kinds = new Map(profile.kinds.map((k) => [k.id, k]));
-  const relations = new Map(profile.relations.map((r) => [r.path, r]));
-  const defined = new Set(data.defined);
-  const shortName = (id: string) => data.labelOf[id] ?? (id.includes(':') ? compactIri(id, model.prefixes).replace(/^[^:]*:/, '') : '[ ]');
-  return {
-    node(id: string): GraphNode | null {
-      const kind = kinds.get(data.kindOf[id] ?? '');
-      if (!kind && (BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) || !id.includes(':'))) return null; // vocabulary, unmatched blank
-      const isIri = id.includes(':');
-      return {
-        id,
-        label: shortName(id),
-        kind: kind?.id ?? 'resource',
-        ...(kind ? { kindName: kind.name, kindOrder: kind.order } : {}),
-        external: isIri && !defined.has(id),
-        types: '',
-      };
-    },
-    link(p: string) {
-      const r = relations.get(p);
-      return r ? { relation: r.id, relationName: r.name, relationOrder: r.order } : { relation: 'other' };
-    },
-    predicateLabel: (p: string) => (p === RDF.type ? 'type' : shortName(p)),
-  };
-}
-
-export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], profile?: ProfiledView): OntologyGraph {
-  const entities = entityNodes(model);
   const nodes = new Map<string, GraphNode>();
-  const edges = new Map<string, GraphEdge>();
-  // An IRI the model does not know (e.g. only referenced) is still a node; vocabulary IRIs (owl:Class, …) are not.
-  const resourceNode = (id: string): GraphNode | null =>
-    id.includes(':') && !BUILTIN_NAMESPACES.some((ns) => id.startsWith(ns)) ? { id, label: nameOf(model, id), kind: 'resource', external: true, types: '' } : null;
-  const own = profile ? profiled(profile, model) : null;
-  const nodeOf = (id: string) => (own ? own.node(id) : (entities.get(id) ?? expressionNode(model, id) ?? resourceNode(id)));
-  const linkOf = (p: string) => (own ? own.link(p) : { relation: relationOf(model, p) });
-  const labelOf = (p: string) => (own ? own.predicateLabel(p) : predicateLabel(model, p));
+  const nodeOf = (id: string): GraphNode | null => {
+    const known = nodes.get(id);
+    if (known) return known;
+    if (!id.includes(':')) return expressionNode(model, id) ?? { id, label: '[ ]', kind: 'expression', external: false, types: '' };
+    if (isVocabulary(id)) return null;
+    const own = types.get(id) ?? [];
+    const builtin = TYPE_KINDS.find(([type]) => own.includes(type))?.[1];
+    const other = own.find((type) => !isVocabulary(type));
+    const base = { id, label: labelOf(id), external: !model.entities[id]?.declared, types: own.filter((type) => !isVocabulary(type)).join(' ') };
+    if (builtin) return { ...base, kind: builtin };
+    if (!other) return { ...base, kind: 'resource' };
+    const kind = compact(other);
+    if (!ownKinds.includes(kind)) ownKinds.push(kind);
+    return { ...base, kind, kindName: nameOf(other), kindOrder: ownKinds.indexOf(kind) };
+  };
+  const ownRelations: string[] = [];
+  const linkOf = (p: string): Pick<GraphEdge, 'relation' | 'relationName' | 'relationOrder'> => {
+    const known = RELATION[p];
+    if (known) return { relation: known };
+    const own = types.get(p) ?? [];
+    if (own.includes(OWL.ObjectProperty) || own.includes(OWL.DatatypeProperty)) return { relation: 'assertion' };
+    if (own.includes(OWL.AnnotationProperty)) return { relation: 'annotation' };
+    const relation = compact(p);
+    if (!ownRelations.includes(relation)) ownRelations.push(relation);
+    return { relation, relationName: nameOf(p), relationOrder: ownRelations.indexOf(relation) };
+  };
+  const predicateName = (p: string) => (p === RDF.type ? 'type' : labelOf(p));
 
-  const reifiers = new Set(triples.filter((t) => t.predicate === RDF.type && t.object === RDF.Statement).map((t) => t.subject));
   const parts = new Map<string, Partial<Record<'s' | 'p' | 'o' | 'label', string>>>();
   const links: Array<{ s: string; p: string; o: string; label?: string }> = [];
   for (const t of triples) {
@@ -316,11 +333,14 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], p
   }
   for (const { s, p, o, label } of parts.values()) if (s && p && o) links.push({ s, p, o, label });
 
-  for (const { s, p, o, label = labelOf(p) } of links) {
+  // A type is drawn (with "type" links to it) only when it is a node of the view anyway: typed, or linked.
+  const linked = new Set(links.flatMap((l) => (l.p === RDF.type ? [] : [l.s, l.o])));
+  const edges = new Map<string, GraphEdge>();
+  for (const { s, p, o, label = predicateName(p) } of links) {
     const source = nodeOf(s);
-    const target = nodeOf(o);
-    // "x a T" draws x even when T is not drawn (e.g. owl:Class)
+    // "x a T" draws x even when T is not drawn (e.g. owl:Class, skos:Concept)
     if (source && p === RDF.type) nodes.set(s, source);
+    const target = p === RDF.type && !types.has(o) && !linked.has(o) ? null : nodeOf(o);
     if (!source || !target || s === o) continue;
     nodes.set(s, source);
     nodes.set(o, target);
@@ -334,11 +354,9 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], p
  * The graph without deprecated entities and their links (except `keep`, e.g. the node being viewed).
  * Anonymous expressions that only a hidden entity pointed at go too.
  */
-export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null, profile?: ProfileData): OntologyGraph {
-  // With a profile, owl:deprecated as it found it; otherwise the OWL model's.
-  const deprecated = profile ? new Set(profile.deprecated) : null;
-  const isDeprecated = (id: string) => (deprecated ? deprecated.has(id) : !!model.entities[id]?.deprecated);
-  const isThing = (id: string) => (profile ? id in profile.kindOf : !!model.entities[id]);
+export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null): OntologyGraph {
+  const isDeprecated = (id: string) => !!model.entities[id]?.deprecated;
+  const isThing = (id: string) => !!model.entities[id];
   const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && isDeprecated(n.id)).map((n) => n.id));
   if (!hidden.size) return graph;
   const visible = graph.edges.filter((e) => !hidden.has(e.source) && !hidden.has(e.target));

@@ -26,12 +26,17 @@ async function bothGraphs(text: string): Promise<{ code: OntologyGraph; rules: O
 }
 
 const nodeKeys = (g: OntologyGraph) => g.nodes.map((n) => `${n.id} ${n.kind} ${n.label}`).sort();
-const edgeKeys = (g: OntologyGraph) => g.edges.map((e) => `${e.id} ${e.relation} ${e.predicate}`).sort();
+// A predicate the OWL 2 code calls "other" is a link kind of its own in the view (its CURIE, e.g. owl:hasKey).
+const edgeKeys = (g: OntologyGraph) => g.edges.map((e) => `${e.id} ${e.relation.includes(':') ? 'other' : e.relation} ${e.predicate}`).sort();
 
-describe('OWL base preset = the built-in OWL graph', () => {
-  it('samples/example-main.ttl: same nodes and links', async () => {
+describe('the default view (OWL queries, read by the generic graph) = the built-in OWL graph', () => {
+  it('samples/example-main.ttl: same nodes (kind, label) and links', async () => {
     const { code, rules } = await bothGraphs(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
     expect(nodeKeys(rules)).toEqual(nodeKeys(code));
     expect(edgeKeys(rules)).toEqual(edgeKeys(code));
+    expect([...new Set(rules.edges.filter((e) => e.relation.includes(':')).map((e) => `${e.relation} ${e.relationName}`))].sort()).toEqual([
+      'owl:hasKey hasKey',
+      'owl:propertyChainAxiom propertyChainAxiom',
+    ]);
   });
 });

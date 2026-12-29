@@ -55,3 +55,11 @@ export function queryInChain<Q extends { subject: unknown; predicate: unknown; o
 export function endChain<Q>(store: ChainStore<Q>, chain: string, f: Pick<TermFactory<Q>, 'namedNode'>) {
   for (const q of store.match(null, null, null, f.namedNode(chainGraph(chain)))) store.delete(q);
 }
+
+/** Handles messages one after another: each one starts when the one before it (and its async work) is done. */
+export function serially<T>(handle: (message: T) => Promise<void>): (message: T) => void {
+  let last: Promise<void> = Promise.resolve();
+  return (message) => {
+    last = last.then(() => handle(message)).catch(() => undefined);
+  };
+}

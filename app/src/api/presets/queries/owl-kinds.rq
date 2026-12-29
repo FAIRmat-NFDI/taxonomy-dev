@@ -1,0 +1,42 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# What each entity is (OWL 2): its declared type, or what its axioms imply (as OWL 2 reads untyped IRIs).
+CONSTRUCT { ?x a ?kind }
+WHERE {
+  {
+    ?x a ?declared .
+    VALUES (?declared ?kind) {
+      (owl:Class owl:Class) (rdfs:Class owl:Class)
+      (owl:ObjectProperty owl:ObjectProperty) (owl:TransitiveProperty owl:ObjectProperty) (owl:SymmetricProperty owl:ObjectProperty)
+      (owl:AsymmetricProperty owl:ObjectProperty) (owl:ReflexiveProperty owl:ObjectProperty) (owl:IrreflexiveProperty owl:ObjectProperty)
+      (owl:InverseFunctionalProperty owl:ObjectProperty)
+      (owl:DatatypeProperty owl:DatatypeProperty) (owl:AnnotationProperty owl:AnnotationProperty)
+      (owl:NamedIndividual owl:NamedIndividual) (rdfs:Datatype rdfs:Datatype)
+    }
+  }
+  # Class assertion: the subject is an individual, the type a class.
+  UNION { ?x a ?class . FILTER(isIRI(?class) && !REGEX(STR(?class), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#")) BIND(owl:NamedIndividual AS ?kind) }
+  UNION { ?individual a ?x . FILTER(isIRI(?individual)) BIND(owl:Class AS ?kind) }
+  # Class axioms make both ends classes; sameAs / differentFrom both ends individuals.
+  UNION { ?x (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith) [] BIND(owl:Class AS ?kind) }
+  UNION { ?other (rdfs:subClassOf|owl:equivalentClass|owl:disjointWith) ?x FILTER(isIRI(?other)) BIND(owl:Class AS ?kind) }
+  UNION { ?x (owl:sameAs|owl:differentFrom) [] BIND(owl:NamedIndividual AS ?kind) }
+  UNION { ?other (owl:sameAs|owl:differentFrom) ?x FILTER(isIRI(?other)) BIND(owl:NamedIndividual AS ?kind) }
+  # Property axioms pass a property's kind on (e.g. to an undeclared super-property).
+  UNION {
+    ?x ((rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith)|^(rdfs:subPropertyOf|owl:equivalentProperty|owl:inverseOf|owl:propertyDisjointWith))+ ?known .
+    ?known a ?declared .
+    VALUES (?declared ?kind) {
+      (owl:ObjectProperty owl:ObjectProperty) (owl:TransitiveProperty owl:ObjectProperty) (owl:SymmetricProperty owl:ObjectProperty)
+      (owl:AsymmetricProperty owl:ObjectProperty) (owl:ReflexiveProperty owl:ObjectProperty) (owl:IrreflexiveProperty owl:ObjectProperty)
+      (owl:InverseFunctionalProperty owl:ObjectProperty)
+      (owl:DatatypeProperty owl:DatatypeProperty) (owl:AnnotationProperty owl:AnnotationProperty)
+    }
+    FILTER(isIRI(?known))
+  }
+  FILTER(isIRI(?x) && !REGEX(STR(?x), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+  # A datatype defined with owl:equivalentClass stays a datatype (unless also declared a class).
+  FILTER(?kind != owl:Class || NOT EXISTS { ?x a rdfs:Datatype } || EXISTS { ?x a owl:Class } || EXISTS { ?x a rdfs:Class })
+}

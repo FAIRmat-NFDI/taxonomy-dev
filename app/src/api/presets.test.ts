@@ -12,15 +12,14 @@ const views = (list: object[], queries: Record<string, string> = { 'a.rq': Q, 'b
 });
 
 describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology repository', () => {
-  it('the OWL base and the Taxonomy and NOMAD chips, no profile, the default look, no warning', async () => {
+  it('the OWL base and the Taxonomy and NOMAD chips, the default look, no warning', async () => {
     const set = await loadPresets();
     expect([set.base.id, ...set.presets.map((p) => p.id)]).toEqual(['owl', 'taxonomy', 'nomad']);
-    expect(set.base.rules).toHaveLength(4);
+    expect(set.base.rules).toHaveLength(6); // OWL constructs, kinds, labels
     const nomad = set.presets.find((p) => p.id === 'nomad')!;
     expect(nomad.base?.id).toBe('owl');
     expect(nomad.rules.map((r) => r.match(/CONSTRUCT \{ \?c rep:(\w+)/)?.[1])).toEqual(['HasRepresentation', 'HasSignal']);
     expect(set.presets.find((p) => p.id === 'taxonomy')?.base).toBeUndefined();
-    expect(set.profile).toBeNull(); // the OWL 2 code decides what things are
     expect(set.style.rules).toEqual([]);
     expect(set.warning).toBeNull();
   });
@@ -64,6 +63,13 @@ describe('parseViews: views.json, the UI map', () => {
     expect(one({ id: 'x', title: 'X', graph: ['toString'] })).toThrow(/no query file queries\/toString/); // not an inherited key
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'CONSTRUCT { ?s ?p ?o } WHERE { SERVICE <http://x> { ?s ?p ?o } }' })).toThrow(/view x: queries\/s\.rq: SERVICE/);
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
+  });
+
+  it('"names": legend names by CURIE or IRI', () => {
+    const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }];
+    expect(parseViews({ ...views(list), views: JSON.stringify({ views: list, names: { 'skos:Concept': 'Concept' } }) }).names).toEqual({ 'skos:Concept': 'Concept' });
+    expect(parseViews(views(list)).names).toEqual({});
+    expect(() => parseViews({ ...views(list), views: JSON.stringify({ views: list, names: { 'skos:Concept': 1 } }) })).toThrow(/"names" must map/);
   });
 
   it('exactly one default view; the file must be a views list', () => {

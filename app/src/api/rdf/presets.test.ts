@@ -90,37 +90,65 @@ describe('default presets', () => {
 
   it('hide deprecated entities like the OWL graph does', () => {
     const graph = withoutDeprecated(model, graphFromTriples(model, triplesOf(presets[0]!)));
-    expect(graph.nodes.map((n) => n.label)).toEqual(['Current', 'Property']);
+    expect(graph.nodes.map((n) => n.label).sort()).toEqual(['Current', 'Property']);
     expect(graph.edges).toHaveLength(1);
   });
 });
 
-describe('graphFromTriples', () => {
-  it('keeps triples between typed entities, with their label, kind and relation', () => {
+const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
+const OWL = 'http://www.w3.org/2002/07/owl#';
+const LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
+
+describe('graphFromTriples: the graph from the output alone', () => {
+  it("kinds are the output's rdf:types (W3C types: the built-in look), names its rdfs:labels, links their predicate", () => {
     const graph = graphFromTriples(model, [
       { subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` },
-      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type', object: 'http://www.w3.org/2002/07/owl#Class' },
+      { subject: `${TAX}Current`, predicate: TYPE, object: `${OWL}Class` },
+      { subject: `${QK}ElectricCurrent`, predicate: TYPE, object: `${OWL}NamedIndividual` },
+      { subject: `${REP}HasSignal`, predicate: TYPE, object: `${OWL}ObjectProperty` },
+      { subject: `${TAX}Current`, predicate: LABEL, object: 'Electric current', literal: true },
       { subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` },
     ]);
     expect(graph.nodes.map((n) => [n.label, n.kind])).toEqual([
-      ['Current', 'class'],
+      ['Electric current', 'class'],
       ['ElectricCurrent', 'individual'],
+      ['HasSignal', 'objectProperty'],
     ]);
     expect(graph.edges).toEqual([
       { id: `${TAX}Current|HasSignal|${QK}ElectricCurrent`, source: `${TAX}Current`, target: `${QK}ElectricCurrent`, label: 'HasSignal', relation: 'assertion', predicate: `${REP}HasSignal`, line: 0 },
     ]);
   });
-});
 
-describe('graphFromTriples: IRIs the model does not know', () => {
-  it('are "Other resource" nodes; vocabulary IRIs and literals are not nodes', () => {
+  it("the model's OWL 2 reading does not decide: an untyped thing is an Other resource, an untyped predicate its own link kind", () => {
+    const graph = graphFromTriples(model, [{ subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` }]);
+    expect(graph.nodes.map((n) => n.kind)).toEqual(['resource', 'resource']);
+    expect(graph.edges.map((e) => [e.relation, e.relationName])).toEqual([['rep:HasSignal', 'HasSignal']]);
+  });
+
+  it('any other type is a kind of its own (its CURIE), named by views.json "names", else its label', () => {
+    const SKOS = 'http://www.w3.org/2004/02/skos/core#';
+    const withSkos = { ...model, prefixes: { ...model.prefixes, skos: SKOS } };
+    const triples = [
+      { subject: `${TAX}Current`, predicate: TYPE, object: `${SKOS}Concept` },
+      { subject: `${TAX}Property`, predicate: TYPE, object: `${SKOS}Collection` },
+      { subject: `${TAX}Current`, predicate: `${SKOS}broader`, object: `${TAX}Property` },
+    ];
+    const graph = graphFromTriples(withSkos, triples, { "skos:Concept": "Concept", [`${SKOS}broader`]: "Broader" });
+    expect(graph.nodes.map((n) => [n.label, n.kind, n.kindName, n.kindOrder])).toEqual([
+      ['Current', 'skos:Concept', 'Concept', 0],
+      ['Property', 'skos:Collection', 'Collection', 1],
+    ]);
+    expect(graph.edges.map((e) => [e.relation, e.relationName, e.label])).toEqual([['skos:broader', 'Broader', 'broader']]);
+  });
+
+  it('vocabulary IRIs and literals are not nodes; an IRI outside the file is external', () => {
     const graph = graphFromTriples(model, [
       { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#seeAlso', object: 'https://example.org/wiki/Current' },
-      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#subClassOf', object: 'http://www.w3.org/2002/07/owl#Thing' },
-      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#label', object: 'Current', literal: true },
+      { subject: `${TAX}Current`, predicate: 'http://www.w3.org/2000/01/rdf-schema#subClassOf', object: `${OWL}Thing` },
+      { subject: `${TAX}Current`, predicate: LABEL, object: 'Current', literal: true },
     ]);
     expect(graph.nodes.map((n) => [n.id, n.kind, n.external])).toEqual([
-      [`${TAX}Current`, 'class', false],
+      [`${TAX}Current`, 'resource', false],
       ['https://example.org/wiki/Current', 'resource', true],
     ]);
     expect(graph.edges.map((e) => e.label)).toEqual(['seeAlso']);
