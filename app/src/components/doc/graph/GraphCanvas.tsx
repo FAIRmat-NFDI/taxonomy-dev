@@ -129,6 +129,19 @@ function stylesheet(theme: Theme): StylesheetJson {
         'text-justification': 'left',
       },
     },
+    // A box with a compartment line (data boxSplit, % of its height; e.g. a UML class's name above its attributes):
+    // where a style sheet's gradient (background-fill: linear-gradient, 6 stop colours) draws that line, 1.2 px thick.
+    {
+      selector: 'node[boxSplit]',
+      style: {
+        'background-gradient-stop-positions': (el: cytoscape.NodeSingular) => {
+          const at = Number(el.data('boxSplit'));
+          const end = at + (1.2 / Number(el.data('boxHeight'))) * 100;
+          return `0 ${at} ${at} ${end} ${end} 100`;
+        },
+        // Cytoscape parses the list from text; its types only know arrays.
+      } as unknown as cytoscape.Css.Node,
+    },
     { selector: 'node.root', style: { 'border-width': 3, 'border-color': palette.text.primary } },
     // Focused node (selected elsewhere, e.g. a chip): primary ring.
     { selector: 'node.focus', style: { 'border-width': 4, 'border-color': palette.primary.main, 'z-index': 31 } },

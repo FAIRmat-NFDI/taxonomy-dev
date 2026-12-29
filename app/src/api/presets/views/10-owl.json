@@ -26,7 +26,7 @@
         {
           "title": "UML style", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"], "layout": "tree",
           "group": "Axioms & relations", "badge": "experimental",
-          "hint": "Box = class, with its data properties (+ name: type). Hollow triangle = sub class of; arrow = an object property to or from another class."
+          "hint": "Box = class, with its data properties under a line (name: type, name = value). Hollow triangle = sub class of; arrow = an object property to or from another class."
         },
         {
           "title": "Graphol style", "as": "graph", "query": "base/owl/graphol.rq", "scope": "base/owl/own-axioms.rq",

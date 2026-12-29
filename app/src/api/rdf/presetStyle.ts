@@ -39,6 +39,9 @@ export const STYLE_PROPERTIES = new Set([
   'height',
   'background-color',
   'background-opacity',
+  'background-fill',
+  'background-gradient-direction',
+  'background-gradient-stop-colors',
   'border-width',
   'border-style',
   'border-color',
@@ -56,6 +59,7 @@ export const STYLE_PROPERTIES = new Set([
   'line-style',
   'line-dash-pattern',
   'line-opacity',
+  'text-wrap',
   'curve-style',
   'taxi-direction',
   'taxi-turn',
@@ -191,11 +195,13 @@ export function parseGraphStyle(text: string): { style: GraphStyle; warnings: st
 
 /**
  * A default style sheet with style/*.css rules on top. Its state rules (selectors with `:` or `.`, e.g.
- * node:selected, node.focus) are repeated after them, so selection and focus stay visible.
+ * node:selected, node.focus) are repeated after them, so selection and focus stay visible; a style sheet's own state
+ * rules (e.g. node.root) come last, so it can restyle them.
  */
 export function withExtraStyle<T extends { selector: string }>(sheet: T[], extra: GraphStyleRule[]): (T | GraphStyleRule)[] {
   if (!extra.length) return sheet;
-  return [...sheet, ...extra, ...sheet.filter((r) => /[:.]/.test(r.selector))];
+  const state = (r: { selector: string }) => /[:.]/.test(r.selector);
+  return [...sheet, ...extra.filter((r) => !state(r)), ...sheet.filter(state), ...extra.filter(state)];
 }
 
 /** Glyph colours / shapes / line styles for the legend, from rules that select exactly one kind or relation. */

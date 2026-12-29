@@ -10,8 +10,9 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 #   an "and" with a named part is drawn as that part (Scalar), another unnamed class as a box "Thing" (?hname,
 #   ?tname); a restriction is an association named "property {some}", "{only}" or "n..m", or, for a data property,
 #   a datatype or a fixed value (hasValue), an attribute line ("property: type", "property = value").
-# ?label: the property's name, one row per language (?lang), else the end of its IRI. Attributes in ?label order.
-SELECT DISTINCT ?h ?r ?t ?value ?label ?lang ?up ?hname ?tname
+# ?label: the property's name, one row per language (?lang), else the end of its IRI, with its ?note; ?name alone. Attributes in
+# ?label order.
+SELECT DISTINCT ?h ?r ?t ?value ?label ?name ?note ?lang ?up ?hname ?tname
 WHERE {
   {
     { $this rdfs:subClassOf/(owl:intersectionOf/rdf:rest*/rdf:first)* ?t BIND($this AS ?h) } UNION { ?h rdfs:subClassOf $this BIND($this AS ?t) }
@@ -79,6 +80,8 @@ WHERE {
   BIND(LANG(?l) AS ?lang)
   BIND(COALESCE(STR(?l), IF(?r = rdfs:subClassOf, ?none, REPLACE(STR(?r), "^.*[/#]", ""))) AS ?name)
   BIND(IF(BOUND(?fixed), CONCAT(?name, " = ", ?fixed), IF(BOUND(?q) && BOUND(?t), CONCAT(?name, " ", ?q), ?name)) AS ?label)
+  # An association's end: its constraint or multiplicity ({some}, {only}, 1..*), drawn below the line.
+  BIND(IF(BOUND(?q) && BOUND(?t), ?q, ?none) AS ?note)
   BIND(IF(isBlank(?h), "Thing", ?none) AS ?hname)
   BIND(IF(isBlank(?t), "Thing", ?none) AS ?tname)
 }

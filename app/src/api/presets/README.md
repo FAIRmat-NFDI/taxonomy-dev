@@ -226,15 +226,17 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 Double-clicking a node in the view's graph (a `graph` panel without its own query) opens that node's page, blank
 nodes too. In a diagram (UML, Graphol) it centres that panel on the node ("Back to …" returns); the page's thing stays.
 
-**`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?lang ?up`):
+**`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?name ?note ?lang ?up`):
 
 | Row | Drawn as |
 |---|---|
 | `?h ?r ?t` with `?up` | a generalization (hollow triangle in `style/uml.css`) from `?h` to `?t` |
-| `?h ?r ?t` | an association named `?label` |
-| `?h ?r ?value` (no `?t`) | an attribute line of `?h`'s box: "+ `?label`: `?value`" (just `?label` when `?value` is empty) |
+| `?h ?r ?t` | an association: `?name` above the line, `?note` (`{some}`, `{only}`, `1..*`) below it |
+| `?h ?r ?value` (no `?t`) | an attribute line of `?h`'s box, under a line below its name: "`?label`: `?value`" (just `?label` when `?value` is empty) |
 
 Each box is named like everywhere else (the view's names) and sized to its text; at most 40 boxes, the thing first.
+`style/uml.css` draws them as the prototype did: white boxes outlined in the class colour, grey lines, the page's class
+like the others (a style sheet's own `node.root` rule wins).
 `base/owl/uml.rq` gives a class's named super and sub classes, the classes its object properties (domain / range,
 or a restriction) lead to or come from, and its data properties with their type.
 

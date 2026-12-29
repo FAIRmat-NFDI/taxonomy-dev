@@ -1,4 +1,10 @@
-/* The UML panel: class boxes (the panel draws their size and text) and links (?up: generalization). */
-node                { shape: rectangle; background-color: #FFF8D6; border-color: #424242; color: #212121; }
-edge                { curve-style: taxi; taxi-direction: horizontal; line-color: #424242; target-arrow-color: #424242; target-arrow-shape: vee; target-label: data(label); target-text-offset: 70; text-rotation: none; font-size: 7; }
+/* The UML panel: class boxes (the panel draws their size and text) and links (?up: generalization), as UML draws them. */
+node                { shape: rectangle; background-color: #FFFFFF; border-width: 1.5; border-color: #FFCC07; color: #212121; }
+/* A class with attributes: a line under its name (the panel gives where: boxSplit). */
+node[boxSplit]      { background-fill: linear-gradient; background-gradient-direction: to-bottom; background-gradient-stop-colors: #FFFFFF #FFFFFF #FFCC07 #FFCC07 #FFFFFF #FFFFFF; }
+/* The page's class is drawn like the others. */
+node.root           { border-width: 1.5; border-color: #FFCC07; }
+/* An association: its name above the line, its constraint or multiplicity (some, 1..*) below, near the target. */
+edge                { curve-style: taxi; taxi-direction: horizontal; width: 1; line-color: #757575; target-arrow-color: #757575; target-arrow-shape: triangle; target-arrow-fill: filled; arrow-scale: 0.8; target-label: data(text); target-text-offset: 70; text-wrap: wrap; text-rotation: none; font-size: 8; color: #2A4CDF; }
+/* A generalization: a hollow triangle, no text. */
 edge[?up]           { target-arrow-shape: triangle; target-arrow-fill: hollow; target-label: ""; }
