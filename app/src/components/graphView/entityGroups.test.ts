@@ -15,9 +15,9 @@ describe('chipGroups from the default chips query (owl/chips.rq)', () => {
   it('lists classes and object / data properties (as counted for /doc), sorted by label', () => {
     const g = chipGroups(model, rows, graph);
     expect(g.map((x) => [x.title, x.items.length])).toEqual([
-      ['Classes', model.stats.entities.class],
-      ['Object properties', model.stats.entities.objectProperty],
-      ['Data properties', model.stats.entities.datatypeProperty],
+      ['Classes', 35],
+      ['Object properties', 21],
+      ['Data properties', 13],
     ]);
     expect(g[0]!.items.length).toBeGreaterThan(15);
     const labels = g[0]!.items.map((c) => c.label.toLowerCase());
@@ -26,8 +26,7 @@ describe('chipGroups from the default chips query (owl/chips.rq)', () => {
 
   it('leaves deprecated entities out only when asked', () => {
     const ids = (g: ReturnType<typeof chipGroups>) => g.flatMap((x) => x.items.map((c) => c.id));
-    const old = Object.values(model.entities).filter((e) => e.declared && e.deprecated).map((e) => e.iri);
-    expect(old.length).toBeGreaterThan(0);
+    const old = ['https://example.org/fairmat/playground#OldSampleType', 'https://example.org/fairmat/playground#oldOperator'];
     expect(ids(chipGroups(model, rows, graph))).toEqual(expect.arrayContaining(old));
     expect(ids(chipGroups(model, rows, graph, true)).filter((id) => old.includes(id))).toEqual([]);
     expect(chipCount(chipGroups(model, rows, graph, true))).toBe(chipCount(chipGroups(model, rows, graph)) - old.length);

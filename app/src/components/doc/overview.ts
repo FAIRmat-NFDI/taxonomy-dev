@@ -1,13 +1,12 @@
-import { compactIri, type AxiomKind, type ExpressionKind, type OntologyGraph, type OntologyModel, type SelectRow } from '@/api';
+import { compactIri, type OntologyGraph, type OntologyModel, type SelectRow } from '@/api';
 
 /**
  * View model of the Overview tree (pure).
  *
- *  Metadata             ontology header, namespaces, imports
+ *  Metadata             the ontology itself (the view's ontology query), the file's namespaces
  *  <the tree query>     the view's tree query rows (SELECT ?item ?parent ?group ?label): items without a ?group at
- *                       the top level, then one group per ?group (row order); each a tree along ?parent
- *  Axioms               by kind (disjointness, GCIs, negative assertions, …)  ┐ the OWL axiom widget
- *  Expressions          anonymous class expressions, by kind                  ┘ (from the model)
+ *                       the top level, then one group per ?group (row order; "A/B" is group B inside group A),
+ *                       each a tree along ?parent
  *
  * A thing with several parents appears under each of them (WebProtégé style), so item
  * ids are paths; `target` is the node id that goes into the URL (`?node=`).
@@ -41,36 +40,18 @@ export interface Overview {
 /** Upper bound on tree items (multiple inheritance can multiply paths). */
 const MAX_ITEMS = 20_000;
 
-const AXIOM_GROUPS: Array<[AxiomKind, string]> = [
-  ['AllDisjointClasses', 'Disjoint classes'],
-  ['GeneralClassInclusion', 'General class axioms'],
-  ['AllDisjointProperties', 'Disjoint properties'],
-  ['AllDifferent', 'Different individuals'],
-  ['NegativePropertyAssertion', 'Negative assertions'],
-  ['AnnotatedAxiom', 'Annotated axioms'],
-];
-
-const EXPRESSION_GROUPS: Array<[ExpressionKind, string]> = [
-  ['restriction', 'Restrictions'],
-  ['intersection', 'Intersections'],
-  ['union', 'Unions'],
-  ['complement', 'Complements'],
-  ['oneOf', 'Enumerations'],
-  ['dataRange', 'Data ranges'],
-  ['inverse', 'Inverse properties'],
-  ['anonymousIndividual', 'Anonymous individuals'],
-  ['other', 'Other'],
-];
-
 /** What the tree query lists, and the view's graph for names, kinds and looks. */
 export interface OverviewRows {
   rows: SelectRow[];
   graph: OntologyGraph;
+  /** Every name the view's queries gave (also of things they did not draw, e.g. anonymous expressions). */
+  labels?: Record<string, string>;
+  /** The ontology itself (the view's ontology query). */
+  ontology?: { id: string; label: string | null } | null;
   /** Icon colour of a node kind (its look in the graph). */
   colorOf: (kind: string, order?: number) => string;
 }
 
-const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
 
 interface TreeNode {
   label: string;
@@ -118,7 +99,7 @@ const group = (id: string, label: string, children: OverviewItem[]): OverviewIte
 });
 
 /** The tree query's rows as tree items: the top level (no ?group), then one group per ?group in row order. */
-function rowItems(model: OntologyModel, { rows, graph, colorOf }: OverviewRows, hideDeprecated: boolean, budget: { left: number }): { top: OverviewItem[]; groups: OverviewItem[] } {
+function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, hideDeprecated: boolean, budget: { left: number }): { top: OverviewItem[]; groups: OverviewItem[] } {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const names = new Map<string, string>();
   const groups = new Map<string, { members: Set<string>; parents: Map<string, Set<string>> }>();
@@ -131,7 +112,7 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf }: OverviewRows, 
     g.members.add(row.item);
     if (row.parent && row.parent !== row.item) g.parents.set(row.item, (g.parents.get(row.item) ?? new Set()).add(row.parent));
   }
-  const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? compactIri(id, model.prefixes);
+  const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? labels[id] ?? compactIri(id, model.prefixes);
   const sorted = (ids: Iterable<string>) => [...ids].sort((a, b) => label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b));
   const deprecated = (id: string) => !!nodes.get(id)?.deprecated;
   const node = (id: string): TreeNode => {
@@ -163,13 +144,26 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf }: OverviewRows, 
       items.push(...more);
     }
     if (!key) top.push(...items);
-    else if (items.length) grouped.push(group(groupId, key, items));
+    else if (items.length) {
+      // "Axioms/Disjoint classes": group "Disjoint classes" inside group "Axioms".
+      const path = key.split('/');
+      let level = grouped;
+      path.slice(0, -1).forEach((part, i) => {
+        const id = `group>${path.slice(0, i + 1).join('/')}>`;
+        let folder = level.find((g) => g.id === id);
+        if (!folder) level.push((folder = group(id, part, [])));
+        level = folder.children!;
+      });
+      level.push(group(groupId, path[path.length - 1]!, items));
+    }
   }
+  const recount = (list: OverviewItem[]) => list.forEach((g) => g.children && (recount(g.children), g.kind === 'group' && (g.count = countLeaves(g.children))));
+  recount(grouped);
   return { top, groups: grouped };
 }
 
 /**
- * The Overview: Metadata, the view's tree query rows (null = still running or none), then the axiom widget's groups.
+ * The Overview: Metadata, then the view's tree query rows (null = still running or none).
  * `hideDeprecated`: leave deprecated things out; the children of a hidden thing take its place.
  */
 export function buildOverview(model: OntologyModel, view: OverviewRows | null, { hideDeprecated = false } = {}): Overview {
@@ -177,7 +171,8 @@ export function buildOverview(model: OntologyModel, view: OverviewRows | null, {
 
   // Metadata
   const metadata: OverviewItem[] = [];
-  if (model.header) metadata.push({ id: 'meta>ontology', label: model.header.label, kind: 'ontology', target: model.header.iri });
+  const ontology = view?.ontology;
+  if (ontology) metadata.push({ id: 'meta>ontology', label: ontology.label ?? compactIri(ontology.id, model.prefixes), kind: 'ontology', target: ontology.id });
   const prefixes = Object.entries(model.prefixes).sort(([a], [b]) => a.localeCompare(b));
   if (prefixes.length) {
     metadata.push(
@@ -188,40 +183,11 @@ export function buildOverview(model: OntologyModel, view: OverviewRows | null, {
       ),
     );
   }
-  if (model.header?.imports.length) {
-    metadata.push(
-      group(
-        'meta>imports',
-        'Imports',
-        model.header.imports.map((iri) => ({ id: `meta>import>${iri}`, label: compactIri(iri, model.prefixes), kind: 'import' })),
-      ),
-    );
-  }
-
   const top: OverviewItem[] = [];
   if (metadata.length) top.push(group('metadata', 'Metadata', metadata));
 
   const listed = view ? rowItems(model, view, hideDeprecated, budget) : { top: [], groups: [] };
   top.push(...listed.top, ...listed.groups);
-
-  // Axioms
-  const axiomGroups = AXIOM_GROUPS.map(([kind, label]) => {
-    const items = Object.values(model.axioms)
-      .filter((a) => a.kind === kind)
-      .map((a) => ({ id: `axioms>${a.id}`, label: a.text, kind: 'axiom' as const, target: a.id }));
-    return items.length ? group(`axioms>${kind}`, label, items) : null;
-  }).filter((g): g is OverviewItem => !!g);
-  if (axiomGroups.length) top.push(group('axioms', 'Axioms', axiomGroups));
-
-  // Expressions (top-level only; nested ones are part of their parent's text)
-  const expressionGroups = EXPRESSION_GROUPS.map(([kind, label]) => {
-    const items = Object.values(model.expressions)
-      .filter((x) => x.kind === kind && !x.nested)
-      .map((x) => ({ id: `expressions>${x.id}`, label: x.text, kind: 'expression' as const, target: x.id }))
-      .sort(byLabel);
-    return items.length ? group(`expressions>${kind}`, label, items) : null;
-  }).filter((g): g is OverviewItem => !!g);
-  if (expressionGroups.length) top.push(group('expressions', 'Expressions', expressionGroups));
 
   // Index: first occurrence of every target (depth-first, top to bottom)
   const locate: Overview['locate'] = new Map();

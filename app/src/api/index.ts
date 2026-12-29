@@ -1,5 +1,5 @@
 /**
- * api/ — the app's "model" layer: auth, GitHub REST, access policy, TTL parsing and materialization.
+ * api/ — the app's "model" layer: auth, GitHub REST, access policy, TTL parsing into plain RDF.
  * Plain TypeScript (no React), plain fetch (no SDKs).
  */
 export * as authApi from './auth';
@@ -13,9 +13,8 @@ export type { LoadedSource, OntologyLoadResult } from './ontology';
 export { decideAccess, type AccessPolicy } from './access';
 export { githubTarget } from './github/client';
 export { parseTurtle } from './rdf/parser';
-export { materialize } from './rdf/materialize';
-export { compactIri, isBlankId, localName, nodeAtLine, nodeFacts, type NodeFacts, type ViewFacts } from './rdf/document';
-export { materializeTurtle } from './rdf/engine';
+export { compactIri, isBlankId, ontologyModel, localName, nodeAtLine, nodeFacts, type NodeFacts, type ViewFacts } from './rdf/document';
+export { modelFromTurtle } from './rdf/engine';
 export { runSparql } from './rdf/sparql';
 export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, type GraphTriple, type SelectRow } from './rdf/sparqlResult';
 export { isIri, type GraphPreset } from './rdf/presets';

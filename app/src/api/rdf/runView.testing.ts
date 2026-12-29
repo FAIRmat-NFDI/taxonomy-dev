@@ -2,7 +2,7 @@ import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigra
 import { loadPresets } from '../presets';
 import { nodeFacts } from './document';
 import { graphFromTriples } from './graph';
-import { materialize } from './materialize';
+import { ontologyModel } from './document';
 import { parseTurtle } from './parser';
 import { bindThis, type GraphPreset } from './presets';
 import { toSparqlResult, type GraphTriple, type SelectRow } from './sparqlResult';
@@ -13,7 +13,7 @@ export async function runView(text: string, view?: GraphPreset) {
   const presets = await loadPresets();
   const preset = view ?? presets.base;
   const parsed = await parseTurtle(text);
-  const model = materialize(parsed);
+  const model = ontologyModel(parsed);
   const store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad }));
   const run = (query: string) => toSparqlResult(queryInChain(store, query, 'test', { namedNode, defaultGraph, quad }) as ReturnType<Store['query']>, query);
   const triples = [...(preset.base?.rules ?? []), ...preset.rules].flatMap((rule) => {

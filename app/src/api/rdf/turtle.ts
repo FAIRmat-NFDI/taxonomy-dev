@@ -1,95 +1,121 @@
 import { DataFactory, Lexer, Writer, type Quad_Object } from 'n3';
-import type { LineSpan, NodeStatement, NodeValue, OntologyModel } from '../types';
+import type { LineSpan, OntologyModel } from '../types';
+import { blankSpan, isBlankId, type DocumentTriple } from './document';
 import { RDF } from './vocab';
 
 const { blankNode, literal, namedNode, quad } = DataFactory;
 
 /**
- * Turtle for display: a pretty-printer for one node of the model, the file blocks a node
+ * Turtle for display: a pretty-printer for one node of the file, the file blocks a node
  * comes from, and a tokenizer for syntax highlighting. Read-only; nothing is written back.
  */
 
 // ── Pretty-printing (N3's Turtle writer) ───────────────────────────────────
-/** One node's statements as Turtle: nested blank nodes and lists inline, only the prefixes it uses. */
-function writeTurtle(model: OntologyModel, subject: string | null, statements: NodeStatement[]): string {
+type Term = Pick<DocumentTriple, 'object' | 'literal' | 'language' | 'datatype'>;
+
+/** An RDF list's items (its rdf:first triples), or null when the node is not a well-formed list. */
+function listItems(model: OntologyModel, id: string): Term[] | null {
+  const items: Term[] = [];
+  const seen = new Set<string>();
+  for (let n: string | undefined = id; n !== RDF.nil; ) {
+    const triples: DocumentTriple[] | undefined = n ? model.document.nodes[n]?.triples : undefined;
+    const first = triples?.find((t) => t.predicate === RDF.first);
+    if (!n || !first || seen.has(n)) return null;
+    seen.add(n);
+    items.push(first);
+    n = triples!.find((t) => t.predicate === RDF.rest)?.object;
+  }
+  return items;
+}
+
+const typeFirst = (triples: DocumentTriple[]) => [...triples].sort((a, b) => Number(b.predicate === RDF.type) - Number(a.predicate === RDF.type));
+
+/** Triples of one subject as Turtle: anonymous nodes and lists inline, only the prefixes it uses. */
+function writeTurtle(model: OntologyModel, subject: string | null, triples: DocumentTriple[]): string {
+  const doc = model.document.nodes;
   // The writer turns a nested blank into text when it is made: its prefixes have to be known first.
   const iris = new Set<string>(subject ? [subject] : []);
   const seen = new Set<string>();
-  const collect = (list: NodeStatement[]) =>
-    list.forEach((st) => {
-      if (st.predicate !== RDF.type) iris.add(st.predicate);
-      walk(st.value);
-    });
-  const walk = (v: NodeValue): void => {
-    if (v.type === 'iri') iris.add(v.iri);
-    else if (v.type === 'literal' && v.datatype && !v.language) iris.add(v.datatype);
-    else if (v.type === 'list') v.items.forEach(walk);
-    else if (v.type === 'expression' && !seen.has(v.id)) {
-      seen.add(v.id);
-      collect(model.blankNodes[v.id] ?? []);
-    }
+  const walk = (t: Term): void => {
+    if (t.literal) return void (t.datatype && !t.language && iris.add(t.datatype));
+    if (!isBlankId(t.object)) return void iris.add(t.object);
+    if (seen.has(t.object)) return;
+    seen.add(t.object);
+    const items = listItems(model, t.object);
+    if (items) items.forEach(walk);
+    else walkAll(doc[t.object]?.triples ?? []);
   };
-  collect(statements);
+  const walkAll = (list: DocumentTriple[]) => list.forEach((t) => (t.predicate !== RDF.type && iris.add(t.predicate), walk(t)));
+  walkAll(triples);
   // Each IRI's longest matching namespace (rep: rather than tax: for …/vocab/representation#…).
   const best = (x: string) => Object.entries(model.prefixes).filter(([, ns]) => ns && x.startsWith(ns)).sort(([, a], [, b]) => b.length - a.length)[0];
   const prefixes = Object.fromEntries([...iris].map(best).filter((e): e is [string, string] => !!e));
   const writer = new Writer({ prefixes });
   const visiting = new Set<string>();
-  const term = (v: NodeValue): Quad_Object => {
-    if (v.type === 'iri') return namedNode(v.iri);
-    if (v.type === 'literal') return literal(v.value, v.language ?? (v.datatype ? namedNode(v.datatype) : undefined));
-    if (v.type === 'list') return writer.list(v.items.map(term)) as unknown as Quad_Object;
-    const inner = model.blankNodes[v.id];
-    if (!inner || visiting.has(v.id)) return writer.blank([]) as unknown as Quad_Object;
-    visiting.add(v.id);
-    const blank = writer.blank(typeFirst(inner).map((st) => ({ predicate: namedNode(st.predicate), object: term(st.value) })));
-    visiting.delete(v.id);
-    return blank as unknown as Quad_Object;
+  const term = (t: Term): Quad_Object => {
+    if (t.literal) return literal(t.object, t.language ?? (t.datatype ? namedNode(t.datatype) : undefined));
+    if (!isBlankId(t.object)) return namedNode(t.object);
+    if (visiting.has(t.object)) return writer.blank([]) as unknown as Quad_Object;
+    visiting.add(t.object);
+    const items = listItems(model, t.object);
+    const out = items ? writer.list(items.map(term)) : writer.blank(typeFirst(doc[t.object]?.triples ?? []).map((s) => ({ predicate: namedNode(s.predicate), object: term(s) })));
+    visiting.delete(t.object);
+    return out as unknown as Quad_Object;
   };
-  writer.addQuads(typeFirst(statements).map((st) => quad(subject ? namedNode(subject) : blankNode('x'), namedNode(st.predicate), term(st.value))));
+  writer.addQuads(typeFirst(triples).map((t) => quad(subject ? namedNode(subject) : blankNode('x'), namedNode(t.predicate), term(t))));
   let out = '';
   writer.end((_, result: string) => (out = result));
   return subject ? out.trim() : out.trim().replace(/_:x\b/g, '[]');
 }
 
-const typeFirst = (statements: NodeStatement[]) => [...statements].sort((a, b) => Number(b.predicate === RDF.type) - Number(a.predicate === RDF.type));
+/** Whether a triple's object is `id` or an anonymous node (or list) that holds it. */
+function mentions(model: OntologyModel, t: DocumentTriple, id: string, seen = new Set<string>()): boolean {
+  if (t.literal) return false;
+  if (t.object === id) return true;
+  if (!isBlankId(t.object) || seen.has(t.object)) return false;
+  seen.add(t.object);
+  return (model.document.nodes[t.object]?.triples ?? []).some((s) => mentions(model, s, id, seen));
+}
 
-const mentions = (value: NodeValue, id: string, model: OntologyModel, seen = new Set<string>()): boolean => {
-  if (value.type === 'list') return value.items.some((v) => mentions(v, id, model, seen));
-  if (value.type !== 'expression') return false;
-  if (value.id === id) return true;
-  if (seen.has(value.id)) return false;
-  seen.add(value.id);
-  return (model.blankNodes[value.id] ?? []).some((s) => mentions(s.value, id, model, seen));
-};
+/** The outermost node an anonymous node is written in: an IRI, or an anonymous node nothing points at. */
+function ownerOf(model: OntologyModel, id: string): string {
+  const seen = new Set<string>();
+  let n = id;
+  while (isBlankId(n) && !seen.has(n)) {
+    seen.add(n);
+    const up = model.document.nodes[n]?.incoming[0];
+    if (!up) break;
+    n = up;
+  }
+  return n;
+}
 
 /**
  * Pretty Turtle for one node (with the prefixes it uses):
- *  entity / header → all its statements, nested expressions inline
- *  axiom           → `[] a owl:AllDisjointClasses ; …`
- *  expression      → the owning statement(s) it appears in, so it is shown in context
+ *  an IRI             → all its triples, anonymous nodes inline
+ *  an anonymous node  → the triples of the IRI it is written in that hold it, so it is shown in context;
+ *                       one nothing points at (an axiom) → `[] a owl:AllDisjointClasses ; …`
  */
 export function formatNodeTurtle(model: OntologyModel, id: string): string | null {
-  if (model.header?.iri === id) return writeTurtle(model, id, model.header.statements);
-  if (model.entities[id]?.statements.length) return writeTurtle(model, id, model.entities[id]!.statements);
-  if (model.axioms[id]) return writeTurtle(model, null, model.axioms[id]!.statements);
-  if (!model.expressions[id]) return null;
-  const owner = model.expressions[id]!.owners[0];
-  if (owner && model.entities[owner]) return writeTurtle(model, owner, model.entities[owner]!.statements.filter((s) => mentions(s.value, id, model)));
-  if (owner && model.axioms[owner]) return writeTurtle(model, null, model.axioms[owner]!.statements);
-  return writeTurtle(model, null, model.blankNodes[id] ?? []);
+  const own = model.document.nodes[id]?.triples ?? [];
+  if (!isBlankId(id)) return own.length ? writeTurtle(model, id, own) : null;
+  const owner = ownerOf(model, id);
+  const triples = model.document.nodes[owner]?.triples ?? [];
+  if (!triples.length) return null;
+  if (isBlankId(owner)) return writeTurtle(model, null, triples);
+  return writeTurtle(model, owner, triples.filter((t) => mentions(model, t, id)));
 }
 
-/** File blocks a node is written in, and (for expressions / axioms) the exact lines inside them. */
+/** File blocks a node is written in, and (for an anonymous node) the exact lines inside them. */
 export function sourceSpans(model: OntologyModel, id: string): { blocks: LineSpan[]; focus?: LineSpan } {
-  const blockAt = (line: number) => model.blocks.find((b) => b.start <= line && line <= b.end);
-  if (model.header?.iri === id) return { blocks: model.header.location ? [model.header.location] : [] };
-  if (model.entities[id]) return { blocks: model.entities[id]!.locations };
-  const span = model.axioms[id]?.location ?? model.expressions[id]?.location;
-  if (!span) return { blocks: [] };
-  const block = blockAt(span.start);
-  return { blocks: block ? [block] : [span], focus: block && (block.start !== span.start || block.end !== span.end) ? span : undefined };
+  const spans = model.document.nodes[id]?.spans ?? [];
+  if (!isBlankId(id)) return { blocks: spans };
+  const span = blankSpan(model, id)[0];
+  const block = spans[0];
+  if (!span) return { blocks: block ? [block] : [] };
+  return { blocks: [block ?? span], focus: block && (block.start !== span.start || block.end !== span.end) ? span : undefined };
 }
+
 
 // ── Syntax highlighting ─────────────────────────────────────────────────────
 export type TurtleTokenClass = 'iri' | 'keyword' | 'literal' | 'annotation' | 'comment' | 'punctuation' | 'plain';

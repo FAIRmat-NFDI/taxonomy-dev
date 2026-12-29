@@ -42,6 +42,16 @@ describe('owl/labels.rq: names of anonymous expressions, in SPARQL', () => {
     expect(graph.nodes.some((n) => n.label === '[ ]')).toBe(false);
   });
 
+  it('axioms about several things, named like the former code: members in order, negative and annotated assertions', async () => {
+    const { labels } = await runView(`@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      :Film a owl:Class . :Gas a owl:Class ; rdfs:label "gas" . :a1 a owl:NamedIndividual . :a2 a owl:NamedIndividual . :p a owl:ObjectProperty .
+      [] a owl:AllDisjointClasses ; owl:members ( :Gas :Film ) .
+      [] a owl:AllDifferent ; owl:distinctMembers ( :a2 :a1 ) .
+      [] a owl:NegativePropertyAssertion ; owl:sourceIndividual :a1 ; owl:assertionProperty :p ; owl:targetIndividual :a2 .
+      [] a owl:Axiom ; owl:annotatedSource :Film ; owl:annotatedProperty rdfs:subClassOf ; owl:annotatedTarget :Gas ; rdfs:comment "why" .`);
+    expect(Object.values(labels)).toEqual(expect.arrayContaining(['DisjointClasses(gas, Film)', 'DifferentIndividuals(a2, a1)', 'not (a1 p a2)', 'Film subClassOf gas']));
+  });
+
   it('a restriction without a filler names no other thing', async () => {
     const { graph } = await runView(TTL);
     expect(graph.nodes.find((n) => n.label.startsWith('size max'))?.label).toBe('size max 3');

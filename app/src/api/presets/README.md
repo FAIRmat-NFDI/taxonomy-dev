@@ -95,7 +95,7 @@ Each panel is one query, and its result variables are the contract:
 
 | Panel | Query | Result |
 |---|---|---|
-| `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). |
+| `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). A `/` nests groups: `"Axioms/Disjoint classes"` is a group inside the group "Axioms". |
 | `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
 | Overview rows (`details`) | `CONSTRUCT { $this ?p ?o }` | One row per predicate, in output order (`ORDER BY`); `$this` is the selected IRI. A predicate's `rdfs:label` in the output names its row. |
 | Deprecated things (`deprecated`) | `SELECT ?item` | These things are hidden from the graph, the tree and the chips unless "Show deprecated" is on (`node[?deprecated]` in the style). |
@@ -107,7 +107,8 @@ Each panel is one query, and its result variables are the contract:
 - The tree and chips queries run after the graph queries, in the same chain, so they also see what the view
   drew (e.g. the types from `owl/kinds.rq`). So does the deprecated query. The details query runs over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
-- The tree's Metadata group and the Axioms and Expressions groups come from the model, not from a query (for now).
+- The tree's Metadata group shows the ontology (the `ontology` query) and the file's namespaces. Imports, Axioms and
+  Expressions are rows of `owl/tree.rq`; an item without a `?label` is named by the view's labels query.
 - **Node pages** (the Overview's IRI, kind and lines), value links, issues and `/vocab` read the view and the file:
   a thing's name and kind come from the view's graph (its labels query, its kind's legend name), else from the
   file (`rdfs:label`, the CURIE of its `rdf:type`); its lines and what points at it come from the file.

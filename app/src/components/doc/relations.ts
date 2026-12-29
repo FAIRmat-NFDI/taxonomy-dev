@@ -16,9 +16,6 @@ export interface RelationRow {
   values: RelationValue[];
 }
 
-/** Statement value → the text a triple has for it (to find a value's source line). */
-const termOf = (v: NodeValue): string | null => (v.type === 'iri' ? v.iri : v.type === 'literal' ? v.value : v.type === 'expression' ? v.id : null);
-
 /**
  * The relations query's output for one thing as nested rows (h r t): its own triples by predicate, then the
  * triples pointing to it by predicate; an anonymous value opens with its triples from `closure` (an RDF list
@@ -66,8 +63,8 @@ export function relationRows(model: OntologyModel, id: string, triples: GraphTri
     return [...rows.values()].sort((a, b) => rank(a.predicate) - rank(b.predicate));
   }
 
-  const statements = model.entities[id]?.statements ?? [];
-  const lineOf = (t: GraphTriple) => statements.find((s) => s.predicate === t.predicate && termOf(s.value) === t.object)?.line;
+  const written = model.document.nodes[id]?.triples ?? [];
+  const lineOf = (t: GraphTriple) => written.find((s) => s.predicate === t.predicate && s.object === t.object)?.line;
   const own = triples.filter((t) => t.subject === id);
   const pointing = triples.filter((t) => t.object === id && t.subject !== id);
   return [

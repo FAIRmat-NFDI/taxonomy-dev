@@ -13,8 +13,8 @@ src/
 │   ├── auth.ts               all logins via the backend (+ personal-token fallback)
 │   ├── github/               client.ts (routes calls by session mode) · repository.ts · issues.ts
 │   ├── access.ts             who may read a branch, and how (anonymous / authenticated / login required)
-│   ├── ontology.ts           probe branch → read TTL → materialize
-│   └── rdf/                  parser.ts (lines) · materialize.ts (node model) · engine.ts + worker · vocab.ts
+│   ├── ontology.ts           probe branch → read TTL → parse
+│   └── rdf/                  parser.ts (lines) · document.ts (the file as RDF) · engine.ts + worker · vocab.ts (RDF terms)
 ├── store/        CONTROLLER  Redux: auth, source (branch), ontology (access + node model)
 ├── hooks/        CONTROLLER  useAuth, useLoginOptions, useOntology (loader, selection in ?node=)
 ├── components/   VIEW        layout/ · auth/ (sign-in dialog) · doc/ (panes, overview tree) · common/
@@ -56,9 +56,10 @@ branch or the signed-in user changes:
    to treat protected branches like unprotected ones.
 3. **Read** anonymously from `raw.githubusercontent.com/{owner}/{repo}/{commit}/{path}` (pinned to the commit, no API
    rate limit), otherwise through the usual GitHub path for the session.
-4. **Materialize** in a Web Worker: N3.js parses with source positions; `materialize.ts` turns triples into a node model
-   (entities with hierarchy links, anonymous expressions as Manchester-like text, standalone axioms, cycles), every
-   node carrying its file lines. The model is plain JSON and lives in Redux (`state.ontology.model`).
+4. **Parse** in a Web Worker: N3.js parses with source positions; `document.ts` keeps the file as plain RDF (every
+   node, IRI or blank, with its triples, their lines, its statement blocks and who points at it) plus the prefixes.
+   No vocabulary is read here: kinds, names, the tree's groups (Axioms, Expressions, …) and the counts come from the
+   view's SPARQL. The model is plain JSON and lives in Redux (`state.ontology.model`).
 
 The selected node is in the URL (`/doc?node=<IRI or blank-node id>`), so links and the back button work, and the
 Overview tree in the mobile drawer and the desktop column stay in sync without shared state.

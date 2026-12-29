@@ -145,123 +145,19 @@ export interface ParsedOntology {
   lineCount: number;
 }
 
-// ── Materialized ontology (node model) ──────────────────────────────────────
-export type EntityKind = 'class' | 'objectProperty' | 'datatypeProperty' | 'annotationProperty' | 'individual' | 'datatype';
-export type HierarchyKind = Exclude<EntityKind, 'individual' | 'datatype'>;
-
-/** Object of a statement: an IRI, a literal, an anonymous expression, or an RDF list. */
+// ── The loaded ontology ─────────────────────────────────────────────────────
+/** A value as the UI shows it: an IRI, a literal, an anonymous node, or an RDF list. */
 export type NodeValue =
   | { type: 'iri'; iri: string }
   | { type: 'literal'; value: string; language?: string; datatype?: string }
   | { type: 'expression'; id: string }
   | { type: 'list'; items: NodeValue[] };
 
-/** One outgoing edge of a node, with its source line. */
-export interface NodeStatement {
-  predicate: string;
-  value: NodeValue;
-  line: number;
-}
-
-/** A named OWL entity (class, property, individual, datatype). */
-export interface EntityNode {
-  iri: string;
-  curie: string;
-  label: string;
-  /** More than one kind = punning (e.g. class and individual). */
-  kinds: EntityKind[];
-  /** False for entities only referenced (external or dangling), never declared in this file. */
-  declared: boolean;
-  deprecated: boolean;
-  /** Statement blocks in which this entity is the subject. */
-  locations: LineSpan[];
-  /** Named super-classes / super-properties. */
-  parents: string[];
-  /** Named sub-classes / sub-properties. */
-  children: string[];
-  statements: NodeStatement[];
-}
-
-export type ExpressionKind =
-  | 'restriction'
-  | 'union'
-  | 'intersection'
-  | 'complement'
-  | 'oneOf'
-  | 'inverse'
-  | 'dataRange'
-  | 'anonymousIndividual'
-  | 'other';
-
-/** An anonymous (blank-node) class / property / data-range expression. */
-export interface ExpressionNode {
-  id: string;
-  kind: ExpressionKind;
-  /** Manchester-like rendering, e.g. "has component some layer". */
-  text: string;
-  location: LineSpan;
-  /** Named entities (or axiom ids) that use this expression. */
-  owners: string[];
-  /** True when used inside another expression (not listed on its own). */
-  nested: boolean;
-  statements: NodeStatement[];
-}
-
-export type AxiomKind =
-  | 'AllDisjointClasses'
-  | 'AllDisjointProperties'
-  | 'AllDifferent'
-  | 'NegativePropertyAssertion'
-  | 'GeneralClassInclusion'
-  | 'AnnotatedAxiom';
-
-/** An axiom that does not belong to a single named entity. */
-export interface AxiomNode {
-  id: string;
-  kind: AxiomKind;
-  text: string;
-  location: LineSpan;
-  members: string[];
-  statements: NodeStatement[];
-}
-
-export interface OntologyHeader {
-  iri: string;
-  label: string;
-  versionIri?: string;
-  versionInfo?: string;
-  imports: string[];
-  location?: LineSpan;
-  statements: NodeStatement[];
-}
-
-/**
- * The materialized ontology: plain, serializable nodes keyed by id (IRI or blank-node id),
- * each with its source lines. Built once per file version (in a Web Worker) and kept in Redux.
- */
+/** The loaded file as plain RDF, built once per file version (in a Web Worker) and kept in Redux. */
 export interface OntologyModel {
-  /** The file as plain RDF (triples, lines and incoming links per node): what the generic core reads. */
+  /** Triples, lines and incoming links per node: what the generic core reads. */
   document: RdfDocument;
-  header: OntologyHeader | null;
   prefixes: PrefixMap;
-  entities: Record<string, EntityNode>;
-  expressions: Record<string, ExpressionNode>;
-  axioms: Record<string, AxiomNode>;
-  /** Outgoing statements of every blank node (lists excluded — they appear as list values). */
-  blankNodes: Record<string, NodeStatement[]>;
-  /** Top-level statement blocks of the file (`subject … .`), in order. */
-  blocks: LineSpan[];
-  /** Top of each hierarchy (includes one member of every parentless cycle). */
-  roots: Record<HierarchyKind, string[]>;
-  /** Strongly connected sub-class / sub-property groups (incl. self-loops). */
-  cycles: string[][];
-  stats: {
-    triples: number;
-    lines: number;
-    entities: Record<EntityKind, number>;
-    expressions: number;
-    axioms: number;
-  };
 }
 
 // ── Comments (GitHub Issues) ────────────────────────────────────────────────

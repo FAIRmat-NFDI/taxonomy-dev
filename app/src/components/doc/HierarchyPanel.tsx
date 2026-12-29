@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Box, List, ListItem, Skeleton, Typography } from '@mui/material';
 import { FolderIcon, TreeCollapsedIcon, TreeExpandedIcon } from '@/assets';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
-import { useViewRows } from '@/hooks/usePresets';
+import { useViewOntology, useViewRows } from '@/hooks/usePresets';
 import { nodeStyle } from './graph/graphStyle';
 import { buildOverview, filterOverview } from './overview';
 import { OverviewTree } from './OverviewTree';
@@ -43,12 +43,15 @@ export function HierarchyPanel() {
   const { status, model, source, text, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
   const [showDeprecated] = useShowDeprecated();
-  const view = useViewRows(model, text, `${source?.branch}@${source?.commit ?? ''}`);
+  const version = `${source?.branch}@${source?.commit ?? ''}`;
+  const view = useViewRows(model, text, version);
+  const ontology = useViewOntology(model, text, version).data?.ontology ?? null;
   const overview = useMemo(() => {
     if (!model || view.pending) return null;
     const colorOf = (kind: string, order?: number) => nodeStyle(kind, order, view.style.legend.nodes[kind]).color;
-    return buildOverview(model, view.data ? { rows: view.data.tree ?? [], graph: view.data.graph, colorOf } : null, { hideDeprecated: !showDeprecated });
-  }, [model, view.pending, view.data, view.style, showDeprecated]);
+    const rows = view.data ? { rows: view.data.tree ?? [], graph: view.data.graph, labels: view.data.labels, colorOf, ontology } : null;
+    return buildOverview(model, rows, { hideDeprecated: !showDeprecated });
+  }, [model, view.pending, view.data, view.style, showDeprecated, ontology]);
 
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);

@@ -12,7 +12,7 @@ const colorOf = (kind: string) => `color of ${kind}`;
 beforeAll(async () => {
   const run = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
   model = run.model;
-  view = { rows: run.tree, graph: run.graph, colorOf };
+  view = { rows: run.tree, graph: run.graph, labels: run.labels, colorOf, ontology: run.ontology };
 });
 
 const flatten = (items: OverviewItem[]): OverviewItem[] => items.flatMap((i) => [i, ...flatten(i.children ?? [])]);
@@ -20,22 +20,39 @@ const leaves = (item: OverviewItem | undefined) => flatten(item?.children ?? [])
 const roots = (item: OverviewItem | undefined) => (item?.children ?? []).map((i) => i.target);
 
 describe('buildOverview from the default tree query (owl/tree.rq)', () => {
-  it('groups like the design: Metadata, class roots, one group per kind, then the axiom widget', () => {
+  it('groups like the design: Metadata, class roots, one group per kind, imports, axioms and expressions', () => {
     const { items } = buildOverview(model, view);
     expect(items[0]!.label).toBe('Metadata');
-    expect(items.map((i) => i.label).slice(-7)).toEqual(['Individuals', 'Object properties', 'Data properties', 'Annotation properties', 'Datatypes', 'Axioms', 'Expressions']);
+    expect(items.map((i) => i.label).slice(-8)).toEqual(['Individuals', 'Object properties', 'Data properties', 'Annotation properties', 'Datatypes', 'Imports', 'Axioms', 'Expressions']);
     expect(items.some((i) => i.target === `${NS}Orphan`)).toBe(true); // root class at top level
   });
 
+  // The counts the former OWL code gave on the sample (model.roots, its individuals, axioms and top-level expressions).
   it('lists what the OWL code listed: the class and property roots, every individual', () => {
     const { items } = buildOverview(model, view);
     const byLabel = (label: string) => items.find((i) => i.label === label);
-    expect(items.filter((i) => i.kind === 'thing').map((i) => i.target)).toEqual(model.roots.class);
-    expect(roots(byLabel('Object properties'))).toEqual(model.roots.objectProperty);
-    expect(roots(byLabel('Data properties'))).toEqual(model.roots.datatypeProperty);
-    expect(roots(byLabel('Annotation properties'))).toEqual(model.roots.annotationProperty);
-    const individuals = Object.values(model.entities).filter((e) => e.kinds.includes('individual'));
-    expect(leaves(byLabel('Individuals'))).toHaveLength(individuals.length);
+    expect(items.filter((i) => i.kind === 'thing')).toHaveLength(16);
+    expect(roots(byLabel('Object properties'))).toHaveLength(18);
+    expect(roots(byLabel('Data properties'))).toHaveLength(12);
+    expect(roots(byLabel('Annotation properties'))).toHaveLength(6);
+    expect(leaves(byLabel('Individuals'))).toHaveLength(13);
+  });
+
+  it('the axioms and anonymous expressions, by kind in nested groups, named by the labels query', () => {
+    const { items } = buildOverview(model, view);
+    const counts = (label: string) => items.find((i) => i.label === label)!.children!.map((g) => [g.label, g.count]);
+    expect(counts('Axioms')).toEqual([
+      ['Disjoint classes', 1], ['General class axioms', 1], ['Disjoint properties', 2], ['Different individuals', 1], ['Negative assertions', 2], ['Annotated axioms', 2],
+    ]);
+    expect(counts('Expressions')).toEqual([['Restrictions', 15], ['Intersections', 6], ['Unions', 3], ['Enumerations', 2], ['Data ranges', 2], ['Anonymous individuals', 1]]);
+    expect(items.find((i) => i.label === 'Axioms')!.count).toBe(9);
+    expect(flatten(items).some((i) => i.label === 'has component some layer')).toBe(true);
+  });
+
+  it('Metadata: the ontology (its query) and the namespaces', () => {
+    const metadata = buildOverview(model, view).items[0]!.children!;
+    expect(metadata[0]).toMatchObject({ kind: 'ontology', label: 'Taxonomy Playground showcase', target: 'https://example.org/fairmat/playground' });
+    expect(metadata[1]!.label).toBe('Namespaces');
   });
 
   it('colours each thing by its kind in the view graph', () => {
@@ -63,9 +80,9 @@ describe('buildOverview from the default tree query (owl/tree.rq)', () => {
     expect(hit.ancestors.length).toBeGreaterThan(3);
   });
 
-  it('without rows (query still running or failed): Metadata and the axiom widget only', () => {
+  it('without rows (query still running or failed): Metadata only', () => {
     const { items } = buildOverview(model, null);
-    expect(items.map((i) => i.label)).toEqual(['Metadata', 'Axioms', 'Expressions']);
+    expect(items.map((i) => i.label)).toEqual(['Metadata']);
   });
 
   it('a generic query: ?group and ?parent are all it takes; ?label names the item', () => {

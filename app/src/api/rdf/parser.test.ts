@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseTurtle } from './parser';
-import { OWL, RDF, RDFS } from './vocab';
+import { RDF, RDFS } from './vocab';
 
 const TTL = `
 @prefix : <https://example.org/onto#> .
@@ -23,7 +23,7 @@ describe('parseTurtle', () => {
         predicate: { termType: 'NamedNode', value: RDFS.subClassOf },
       }),
     );
-    expect(result.triples.filter((t) => t.predicate.value === RDF.type && t.object.value === OWL.Class)).toHaveLength(2);
+    expect(result.triples.filter((t) => t.predicate.value === RDF.type && t.object.value === 'http://www.w3.org/2002/07/owl#Class')).toHaveLength(2);
   });
 
   it('records the line of every triple and the span of every statement', async () => {

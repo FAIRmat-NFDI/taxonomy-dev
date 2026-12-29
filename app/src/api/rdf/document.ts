@@ -3,10 +3,13 @@ import type { OntologyGraph } from './graph';
 import type { GraphTriple } from './sparqlResult';
 import { RDF, RDFS } from './vocab';
 
+/** A triple of the file: its line, and a literal's datatype (none for a language-tagged or plain string). */
+export type DocumentTriple = GraphTriple & { line: number; datatype?: string };
+
 /** One node of the file (an IRI or a blank-node id, the SPARQL store's ids): plain RDF, no vocabulary. */
 export interface RdfNode {
   /** The triples it is the subject of, in file order, with the line of each. */
-  triples: Array<GraphTriple & { line: number }>;
+  triples: DocumentTriple[];
   /** The statement blocks (`subject … .`) its triples are in, in file order. */
   spans: LineSpan[];
   /** The subjects of the triples that point at it, in file order. */
@@ -20,6 +23,8 @@ export interface RdfDocument {
   tripleCount: number;
 }
 
+const XSD_STRING = 'http://www.w3.org/2001/XMLSchema#string';
+
 /** Builds the document from the parser's located triples. */
 export function rdfDocument(parsed: ParsedOntology): RdfDocument {
   const nodes: Record<string, RdfNode> = {};
@@ -28,7 +33,16 @@ export function rdfDocument(parsed: ParsedOntology): RdfDocument {
     const s = node(t.subject.value);
     const literal = t.object.termType === 'Literal';
     const language = t.object.termType === 'Literal' ? t.object.language : undefined;
-    s.triples.push({ subject: t.subject.value, predicate: t.predicate.value, object: t.object.value, ...(literal ? { literal: true as const } : {}), ...(language ? { language } : {}), line: t.line });
+    const datatype = t.object.termType === 'Literal' && !language && t.object.datatype !== XSD_STRING ? t.object.datatype : undefined;
+    s.triples.push({
+      subject: t.subject.value,
+      predicate: t.predicate.value,
+      object: t.object.value,
+      ...(literal ? { literal: true as const } : {}),
+      ...(language ? { language } : {}),
+      ...(datatype ? { datatype } : {}),
+      line: t.line,
+    });
     const span = parsed.statements[t.statement];
     if (span && !s.spans.includes(span)) s.spans.push(span);
     if (!literal) {
@@ -39,6 +53,9 @@ export function rdfDocument(parsed: ParsedOntology): RdfDocument {
   // A node only pointed at (no triples of its own) is not defined in this file.
   return { nodes, lineCount: parsed.lineCount, tripleCount: parsed.triples.length };
 }
+
+/** The loaded model: the document and the file's prefixes. */
+export const ontologyModel = (parsed: ParsedOntology): OntologyModel => ({ document: rdfDocument(parsed), prefixes: parsed.prefixes });
 
 /** Shortest "prefix:local" form for an IRI, or the IRI itself. */
 export function compactIri(iri: string, prefixes: PrefixMap): string {
@@ -83,7 +100,7 @@ export interface ViewFacts {
 }
 
 /** An anonymous node's lines: from its first to its last triple, the anonymous nodes inside it included. */
-function blankSpan(model: OntologyModel, id: string): LineSpan[] {
+export function blankSpan(model: OntologyModel, id: string): LineSpan[] {
   const lines: number[] = [];
   const seen = new Set<string>();
   const walk = (n: string) => {

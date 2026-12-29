@@ -45,7 +45,7 @@ describe('loadOntology', () => {
       { url: 'https://api.github.com/repos/FAIRmat-NFDI/onto/branches/main', auth: undefined },
       { url: 'https://raw.githubusercontent.com/FAIRmat-NFDI/onto/abc/main.ttl', auth: undefined },
     ]);
-    expect(result.status === 'ready' && result.model.entities['https://example.org/o#A']?.locations).toEqual([{ start: 2, end: 2 }]);
+    expect(result.status === 'ready' && result.model.document.nodes['https://example.org/o#A']?.spans).toEqual([{ start: 2, end: 2 }]);
   });
 
   it('protected branch, signed out: stops before reading the file', async () => {

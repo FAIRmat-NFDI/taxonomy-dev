@@ -1,5 +1,5 @@
 import type { OntologyModel } from '../types';
-import { compactIri } from './materialize';
+import { compactIri } from './document';
 import type { GraphTriple } from './sparqlResult';
 import { BUILTIN_NAMESPACES, RDF, RDFS } from './vocab';
 
@@ -74,8 +74,7 @@ export interface GraphLook {
  * - "x rdf:type T" draws x; T and the "type" link only when T is a node of the view anyway (typed or linked);
  * - vocabulary IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes.
  *
- * `model` is the file's OWL 2 reading, used only for an anonymous expression's text and whether an IRI is
- * defined in this file.
+ * `model` is the file as RDF, used only for whether an IRI is defined in this file and for anonymous nodes' owners.
  */
 export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], look: GraphLook = {}, deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
   const names = look.names ?? {};

@@ -35,9 +35,11 @@ describe('relationRows from the default relations query (owl/relations.rq) and D
 
   it('the sample ontology: every class has rows, nothing throws', async () => {
     const run = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
-    for (const e of Object.values(run.model.entities).filter((x) => x.declared).slice(0, 200)) {
-      const { triples, closure } = run.relations(e.iri);
-      expect(() => relationRows(run.model, e.iri, triples, closure, run.names)).not.toThrow();
+    const iris = Object.keys(run.model.document.nodes).filter((id) => id.includes(':') && run.model.document.nodes[id]!.triples.length);
+    expect(iris.length).toBeGreaterThan(90);
+    for (const iri of iris.slice(0, 200)) {
+      const { triples, closure } = run.relations(iri);
+      expect(() => relationRows(run.model, iri, triples, closure, run.names)).not.toThrow();
     }
   });
 });

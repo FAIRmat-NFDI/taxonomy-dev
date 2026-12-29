@@ -12,7 +12,7 @@ export interface OntologyState {
   status: OntologyStatus;
   source: LoadedSource | null;
   access: AccessDecision | null;
-  /** Materialized node model — plain JSON, replaced as a whole on every load. */
+  /** The file as RDF (triples, lines, prefixes) — plain JSON, replaced as a whole on every load. */
   model: OntologyModel | null;
   /** The Turtle source the model was built from (for the read-only source view). */
   text: string | null;

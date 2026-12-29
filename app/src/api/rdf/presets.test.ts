@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
 import { graphFromTriples, withoutDeprecated } from './graph';
-import { materialize } from './materialize';
+import { ontologyModel } from './document';
 import { parseTurtle } from './parser';
 import type { GraphPreset } from './presets';
 import { toSparqlResult, type GraphTriple } from './sparqlResult';
@@ -42,7 +42,7 @@ let presets: GraphPreset[];
 
 beforeAll(async () => {
   const parsed = await parseTurtle(FIXTURE);
-  model = materialize(parsed);
+  model = ontologyModel(parsed);
   store = new Store(storeQuads(parsed.triples, { namedNode, blankNode, literal, quad })); // as the SPARQL worker does
   presets = (await loadPresets()).presets;
 });
@@ -122,7 +122,7 @@ describe('graphFromTriples: the graph from the output alone', () => {
     ]);
   });
 
-  it("the model's OWL 2 reading does not decide: an untyped thing is an Other resource", () => {
+  it("only the view's output decides: an untyped thing is an Other resource", () => {
     const graph = graphFromTriples(model, [{ subject: `${TAX}Current`, predicate: `${REP}HasSignal`, object: `${QK}ElectricCurrent` }]);
     expect(graph.nodes.map((n) => n.kind)).toEqual(['resource', 'resource']);
     expect(graph.edges.map((e) => [e.relation, e.relationName])).toEqual([['rep:HasSignal', 'HasSignal']]);
@@ -168,7 +168,7 @@ describe('CONSTRUCT result', () => {
     const list = /#(first|rest)$/;
     const blanks = r.triples.filter((t) => !t.subject.includes(':') && !list.test(t.predicate)).map((t) => t.subject); // list nodes are list values
     expect(blanks.length).toBeGreaterThan(0);
-    expect(blanks.every((id) => !!model.blankNodes[id])).toBe(true);
+    expect(blanks.every((id) => !!model.document.nodes[id]?.triples.length)).toBe(true);
     expect(r.triples.find((t) => t.predicate.endsWith('#deprecated'))).toMatchObject({ object: 'true', literal: true });
   });
 

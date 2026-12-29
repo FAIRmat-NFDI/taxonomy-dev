@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
-import { materialize } from './materialize';
+import { ontologyModel } from './document';
 import { parseTurtle } from './parser';
 import { formatNodeTurtle, highlightTurtle, sourceSpans } from './turtle';
 
@@ -9,9 +9,15 @@ const NS = 'https://example.org/fairmat/playground#';
 let model: OntologyModel;
 let source: string;
 
+/** The anonymous node with these (predicate, object) triples (e.g. the restriction "has component some layer"). */
+const blankWith = (m: OntologyModel, ...pairs: Array<[string, string]>) =>
+  Object.entries(m.document.nodes).find(([id, n]) => !id.includes(':') && pairs.every(([p, o]) => n.triples.some((t) => t.predicate === p && t.object === o)))![0];
+const OWL = 'http://www.w3.org/2002/07/owl#';
+const restriction = () => blankWith(model, [`${OWL}onProperty`, `${NS}hasComponent`], [`${OWL}someValuesFrom`, `${NS}Layer`]);
+
 beforeAll(async () => {
   source = readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8');
-  model = materialize(await parseTurtle(source));
+  model = ontologyModel(await parseTurtle(source));
 });
 
 /** Triples reachable from a subject through blank nodes and lists (= what a node's snippet must contain). */
@@ -42,30 +48,39 @@ describe('formatNodeTurtle', () => {
   });
 
   it('shows an expression inside the statement of its owner', () => {
-    const restriction = Object.values(model.expressions).find((x) => x.text === 'has component some layer')!;
-    const formatted = formatNodeTurtle(model, restriction.id)!;
+    const formatted = formatNodeTurtle(model, restriction())!;
     expect(formatted).toContain(':CoatedSubstrate rdfs:subClassOf [\n  a owl:Restriction;\n  owl:onProperty :hasComponent;');
     expect(formatted).not.toContain('@prefix rdf:'); // `a` needs no prefix
     expect(formatted).not.toContain(':SolidSample'); // only the statement that holds the expression
   });
 
   it('declares only the prefixes it uses: the longest namespace, none for `a` or a language tag', async () => {
-    const m = materialize(await parseTurtle(`@prefix t: <http://x.org/> . @prefix r: <http://x.org/r#> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+    const m = ontologyModel(await parseTurtle(`@prefix t: <http://x.org/> . @prefix r: <http://x.org/r#> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
       @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . r:A a owl:Class ; rdfs:label "a"@en .`));
     const out = formatNodeTurtle(m, 'http://x.org/r#A')!;
     expect(out.match(/@prefix \w+:/g)).toEqual(['@prefix r:', '@prefix owl:', '@prefix rdfs:']);
   });
 
+  it('keeps a literal\'s datatype (none for plain strings) and writes lists inline, from the document', async () => {
+    const m = ontologyModel(await parseTurtle(`@prefix : <http://x.org/> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+      :A :n "2024-01-01"^^xsd:date ; :s "plain" ; :l ( :B [ :p :C ] ) .`));
+    const out = formatNodeTurtle(m, 'http://x.org/A')!;
+    expect(out).toContain('"2024-01-01"^^xsd:date');
+    expect(out).toContain('"plain"');
+    expect(out).not.toContain('xsd:string');
+    expect(out).toMatch(/:l \(:B \[\s*:p :C\s*\]\)/);
+    expect(formatNodeTurtle(m, 'http://x.org/C')).toBeNull(); // only pointed at
+  });
+
   it('writes standalone axioms with an anonymous subject', () => {
-    const disjoint = Object.values(model.axioms).find((a) => a.kind === 'AllDisjointClasses')!;
-    expect(formatNodeTurtle(model, disjoint.id)).toMatch(/\[\] a owl:AllDisjointClasses;\n {4}owl:members \(:Sample :Instrument :Person :Measurement\)\.$/);
+    const disjoint = blankWith(model, ['http://www.w3.org/1999/02/22-rdf-syntax-ns#type', `${OWL}AllDisjointClasses`]);
+    expect(formatNodeTurtle(model, disjoint)).toMatch(/\[\] a owl:AllDisjointClasses;\n {4}owl:members \(:Sample :Instrument :Person :Measurement\)\.$/);
   });
 });
 
 describe('sourceSpans', () => {
   it('points an expression at its statement block and focuses its own line', () => {
-    const restriction = Object.values(model.expressions).find((x) => x.text === 'has component some layer')!;
-    expect(sourceSpans(model, restriction.id)).toEqual({ blocks: [{ start: 193, end: 194 }], focus: { start: 194, end: 194 } });
+    expect(sourceSpans(model, restriction())).toEqual({ blocks: [{ start: 193, end: 194 }], focus: { start: 194, end: 194 } });
   });
 });
 

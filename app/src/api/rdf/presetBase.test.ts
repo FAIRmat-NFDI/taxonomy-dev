@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { compactIri } from './materialize';
+import { compactIri } from './document';
 import { runView } from './runView.testing';
 
 const count = (list: string[]) => Object.fromEntries([...new Set(list)].sort().map((k) => [k, list.filter((x) => x === k).length]));
@@ -27,7 +27,7 @@ describe('the default view (OWL queries, read by the generic graph)', () => {
     expect(graph.nodes.find((n) => n.kind === 'owl:Class')).toMatchObject({ kindName: 'Class', kindOrder: 0 });
   });
 
-  // The same counts and header the former OWL 2 code gave (model.stats, model.header), now SPARQL over the file.
+  // The same counts and header the former OWL 2 code gave, now SPARQL over the file.
   it('the summary and the ontology itself (owl/summary.rq, owl/ontology.rq)', async () => {
     const { summary, ontology, model } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
     expect(summary.map((r) => [r.label, Number(r.count)])).toEqual([

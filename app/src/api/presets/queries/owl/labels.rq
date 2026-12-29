@@ -6,7 +6,8 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 # Names. A thing: its rdfs:label, else its skos:prefLabel (English or no language first); the graph shows an
 # rdfs:label as the name. An anonymous OWL expression: its text, one level deep ("has part some atom", "A or B",
-# "{a, b}", "not A", "decimal[>= 0]", "[instrument: spare]"). Inside it, a thing is named by its label (else the end
+# "{a, b}", "not A", "decimal[>= 0]", "[instrument: spare]"); an axiom about several things too ("DisjointClasses(A, B)",
+# "not (a p b)"). Inside it, a thing is named by its label (else the end
 # of its IRI), a string is quoted, and a nested expression shows as "…".
 CONSTRUCT { ?item rdfs:label ?label }
 WHERE {
@@ -116,6 +117,56 @@ WHERE {
     FILTER(isBlank(?item) && isIRI(?x))
     OPTIONAL { { SELECT ?x (MIN(?l) AS ?xl) WHERE { ?x (rdfs:label|skos:prefLabel) ?l FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } GROUP BY ?x } }
     BIND(CONCAT("inverse ", COALESCE(?xl, REPLACE(STR(?x), "^.*[/#]", ""))) AS ?label)
+  }
+  UNION
+  {
+    # Axioms about several things: "DisjointClasses(A, B)", "DifferentIndividuals(a, b)", members in list order.
+    {
+      SELECT ?item ?type (GROUP_CONCAT(?name; separator=", ") AS ?joined)
+      WHERE {
+        {
+          SELECT ?item ?type ?node ?name (COUNT(?mid) AS ?pos)
+          WHERE {
+            VALUES ?type { owl:AllDisjointClasses owl:AllDisjointProperties owl:AllDifferent }
+            ?item a ?type ; (owl:members|owl:distinctMembers) ?list .
+            FILTER(isBlank(?item))
+            ?list rdf:rest* ?mid .
+            ?mid rdf:rest* ?node .
+            ?node rdf:first ?m .
+            OPTIONAL { { SELECT ?m (MIN(?l) AS ?ml) WHERE { ?m (rdfs:label|skos:prefLabel) ?l FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } GROUP BY ?m } }
+            BIND(IF(isIRI(?m), COALESCE(?ml, REPLACE(STR(?m), "^.*[/#]", "")), "…") AS ?name)
+          }
+          GROUP BY ?item ?type ?node ?name
+          ORDER BY ?item ?pos
+        }
+      }
+      GROUP BY ?item ?type
+    }
+    VALUES (?type ?axiom) { (owl:AllDisjointClasses "DisjointClasses") (owl:AllDisjointProperties "DisjointProperties") (owl:AllDifferent "DifferentIndividuals") }
+    BIND(CONCAT(?axiom, "(", ?joined, ")") AS ?label)
+  }
+  UNION
+  {
+    # Negative assertions "not (a p b)" and annotated axioms "a p b".
+    ?item a ?type .
+    VALUES (?type ?sp ?pp ?tp ?before ?after) {
+      (owl:NegativePropertyAssertion owl:sourceIndividual owl:assertionProperty owl:targetIndividual "not (" ")")
+      (owl:Axiom owl:annotatedSource owl:annotatedProperty owl:annotatedTarget "" "")
+    }
+    FILTER(isBlank(?item))
+    OPTIONAL { ?item ?sp ?s }
+    OPTIONAL { ?item ?pp ?p }
+    OPTIONAL { ?item ?tp ?t1 }
+    OPTIONAL { ?item owl:targetValue ?t2 }
+    BIND(COALESCE(?t1, ?t2) AS ?t)
+    OPTIONAL { { SELECT ?s (MIN(?l) AS ?sl) WHERE { ?s (rdfs:label|skos:prefLabel) ?l FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } GROUP BY ?s } }
+    OPTIONAL { { SELECT ?p (MIN(?l) AS ?pl) WHERE { ?p (rdfs:label|skos:prefLabel) ?l FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } GROUP BY ?p } }
+    OPTIONAL { { SELECT ?t (MIN(?l) AS ?tl) WHERE { ?t (rdfs:label|skos:prefLabel) ?l FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } GROUP BY ?t } }
+    BIND(IF(!BOUND(?s), "…", IF(isIRI(?s), COALESCE(?sl, REPLACE(STR(?s), "^.*[/#]", "")), "…")) AS ?sName)
+    BIND(IF(!BOUND(?p), "…", IF(isIRI(?p), COALESCE(?pl, REPLACE(STR(?p), "^.*[/#]", "")), "…")) AS ?pName)
+    BIND(IF(!BOUND(?t), "…", IF(isIRI(?t), COALESCE(?tl, REPLACE(STR(?t), "^.*[/#]", "")),
+      IF(isLiteral(?t), IF(datatype(?t) = xsd:string, CONCAT("\"", STR(?t), "\""), STR(?t)), "…"))) AS ?tName)
+    BIND(CONCAT(?before, ?sName, " ", ?pName, " ", ?tName, ?after) AS ?label)
   }
   UNION
   {
