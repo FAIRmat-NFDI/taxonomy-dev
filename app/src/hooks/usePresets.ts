@@ -25,7 +25,7 @@ export function useSelectedView(): [string | null, (id: string | null) => void] 
   return [params.get('view'), select];
 }
 
-/** The look every graph of a view uses (views.json names and hierarchy); the same object content = one shared run. */
+/** The look every graph of a view uses (views/*.json names and hierarchy); the same object content = one shared run. */
 export function useViewLook(presets: PresetSet | undefined): GraphLook {
   return useMemo(() => ({ names: presets?.names, hierarchy: presets?.hierarchy }), [presets]);
 }

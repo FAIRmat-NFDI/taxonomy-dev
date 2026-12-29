@@ -4,40 +4,43 @@ import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
 import { bindThis, checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
-import viewsFile from './presets/views.json?raw';
-import styleFile from './presets/style.css?raw';
 
 export interface PresetSet {
   /** The base graph (default view) presets can add to. */
   base: GraphPreset;
   /** The chips, each with the base it adds to resolved. */
   presets: GraphPreset[];
-  /** Legend names of node / link kinds, by CURIE or IRI, in legend order (views.json "names"). */
+  /** Legend names of node / link kinds, by CURIE or IRI, in legend order (views/*.json "names"). */
   names: Record<string, string>;
-  /** Link kinds (CURIEs) that point up a hierarchy, e.g. rdfs:subClassOf (views.json "hierarchy"). */
+  /** Link kinds (CURIEs) that point up a hierarchy, e.g. rdfs:subClassOf (views/*.json "hierarchy"). */
   hierarchy: string[];
-  /** The look on top of the default one (style.css). */
+  /** The look on top of the default one (style/*.css). */
   style: GraphStyle;
-  /** Parts of style.css that were dropped. */
+  /** Parts of the style files that were dropped. */
   warning: string | null;
 }
 
-/** The view files' texts: the app's own, in src/api/presets/ (the ontology repository holds only the ontology). */
+/** The view files' texts by path, from the app (src/api/presets/) and later also from the ontology repository. */
 export interface PresetFiles {
-  /** views.json: the UI map (which queries draw which view). */
-  views: string;
-  /** queries/*.rq by file name: plain SPARQL 1.1. */
+  /** views/*.json by file name: the UI map (which queries draw which view), combined in file-name order. */
+  views: Record<string, string>;
+  /** queries/**\/*.rq by path (e.g. owl/labels.rq): plain SPARQL 1.1. */
   queries: Record<string, string>;
-  style: string;
+  /** style/*.css by file name: the look, joined in file-name order (later rules win). */
+  style: Record<string, string>;
 }
 
-const queryFiles = import.meta.glob<string>('./presets/queries/*.rq', { query: '?raw', import: 'default', eager: true });
+/** Files of one preset folder by their path inside it. */
+const inFolder = (files: Record<string, string>, folder: string) => Object.fromEntries(Object.entries(files).map(([path, text]) => [path.slice(path.indexOf(folder) + folder.length), text]));
 
 export const APP_PRESET_FILES: PresetFiles = {
-  views: viewsFile,
-  queries: Object.fromEntries(Object.entries(queryFiles).map(([path, text]) => [path.replace(/^.*\//, ''), text])),
-  style: styleFile,
+  views: inFolder(import.meta.glob<string>('./presets/views/*.json', { query: '?raw', import: 'default', eager: true }), '/views/'),
+  queries: inFolder(import.meta.glob<string>('./presets/queries/**/*.rq', { query: '?raw', import: 'default', eager: true }), '/queries/'),
+  style: inFolder(import.meta.glob<string>('./presets/style/*.css', { query: '?raw', import: 'default', eager: true }), '/style/'),
 };
+
+/** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
+const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
 const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details', 'relations']);
 /** Widget query files and the query form each must have. */
@@ -46,48 +49,65 @@ const TOP_KEYS = new Set(['views', 'names', 'hierarchy']);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /**
- * The views in views.json, checked: known keys only, unique ids, exactly one default view, every query file
- * present and allowed (checkRule). A view whose query list starts with all of the default view's queries adds
- * to it (`base`); its own rules are the rest. A view without its own widget query (tree, chips, details, relations) uses the
- * default view's. Errors name the view and the file.
+ * The views of views/*.json, combined in file-name order and checked. A later file's view with the same id
+ * replaces the earlier one; "names" and "hierarchy" add up. Known keys only, exactly one default view, every
+ * query file present and allowed (checkRule). A view whose query list starts with all of the default view's
+ * queries adds to it (`base`); its own rules are the rest. A view without its own widget query (tree, chips,
+ * details, relations) uses the default view's. Errors name the file and the view.
  */
 export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string>; hierarchy: string[] } {
-  const fail = (message: string): never => {
-    throw new AppError('PARSE_ERROR', `views.json: ${message}`);
+  const failIn = (file: string) => (message: string): never => {
+    throw new AppError('PARSE_ERROR', `${file}: ${message}`);
   };
-  let doc: unknown;
-  try {
-    doc = JSON.parse(files.views);
-  } catch (e) {
-    return fail(e instanceof Error ? e.message : String(e));
+  const names: Record<string, string> = {};
+  const hierarchy: string[] = [];
+  const list: Array<{ view: Record<string, unknown>; file: string }> = [];
+  for (const [name, text] of inOrder(files.views)) {
+    const file = `views/${name}`;
+    const fail = failIn(file);
+    let doc: unknown;
+    try {
+      doc = JSON.parse(text);
+    } catch (e) {
+      fail(e instanceof Error ? e.message : String(e));
+    }
+    const views = (doc as { views?: unknown })?.views ?? [];
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc) || Object.keys(doc).some((k) => !TOP_KEYS.has(k)) || !Array.isArray(views)) fail('expected { "views": [ … ], "names": { … }, "hierarchy": [ … ] }.');
+    const ownNames = (doc as { names?: unknown }).names ?? {};
+    if (typeof ownNames !== 'object' || ownNames === null || Array.isArray(ownNames) || Object.values(ownNames).some((n) => typeof n !== 'string')) fail('"names" must map CURIEs or IRIs to names.');
+    Object.assign(names, ownNames);
+    const ownHierarchy = (doc as { hierarchy?: unknown }).hierarchy ?? [];
+    if (!isTextList(ownHierarchy)) fail('"hierarchy" must list link kinds (CURIEs).');
+    for (const kind of ownHierarchy as string[]) if (!hierarchy.includes(kind)) hierarchy.push(kind);
+    const seen = new Set<string>();
+    (views as unknown[]).forEach((v, i) => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`view ${i + 1} is not an object.`);
+      const view = v as Record<string, unknown>;
+      const id = typeof view.id === 'string' ? view.id : `${i + 1}`;
+      if (typeof view.id !== 'string' || !/^[A-Za-z][\w-]*$/.test(view.id)) fail(`view ${id}: "id" must be a name (letters, digits, - or _).`);
+      if (seen.has(id)) fail(`view ${id}: the id is used twice.`);
+      seen.add(id);
+      const at = list.findIndex((x) => x.view.id === id);
+      if (at >= 0) list[at] = { view, file };
+      else list.push({ view, file });
+    });
   }
-  const views = (doc as { views?: unknown })?.views;
-  if (!doc || typeof doc !== 'object' || Object.keys(doc).some((k) => !TOP_KEYS.has(k)) || !Array.isArray(views)) fail('expected { "views": [ … ], "names": { … }, "hierarchy": [ … ] }.');
-  const names = (doc as { names?: unknown }).names ?? {};
-  if (typeof names !== 'object' || names === null || Array.isArray(names) || Object.values(names).some((n) => typeof n !== 'string')) fail('"names" must map CURIEs or IRIs to names.');
-  const hierarchy = (doc as { hierarchy?: unknown }).hierarchy ?? [];
-  if (!isTextList(hierarchy)) fail('"hierarchy" must list link kinds (CURIEs).');
-  const seen = new Set<string>();
-  const parsed = (views as unknown[]).map((v, i) => {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`view ${i + 1} is not an object.`);
-    const view = v as Record<string, unknown>;
-    const name = typeof view.id === 'string' ? view.id : `${i + 1}`;
+  const parsed = list.map(({ view, file }) => {
+    const name = view.id as string;
+    const fail = failIn(file);
     const unknown = Object.keys(view).filter((k) => !VIEW_KEYS.has(k));
     if (unknown.length) fail(`view ${name}: unknown key ${unknown.map((k) => `"${k}"`).join(', ')}.`);
-    if (typeof view.id !== 'string' || !/^[A-Za-z][\w-]*$/.test(view.id)) fail(`view ${name}: "id" must be a name (letters, digits, - or _).`);
-    if (seen.has(name)) fail(`view ${name}: the id is used twice.`);
-    seen.add(name);
     if (typeof view.title !== 'string' || !view.title) fail(`view ${name}: "title" is missing.`);
     if (view.description !== undefined && typeof view.description !== 'string') fail(`view ${name}: "description" must be text.`);
     for (const flag of ['default', 'hidden'] as const) if (view[flag] !== undefined && typeof view[flag] !== 'boolean') fail(`view ${name}: "${flag}" must be true or false.`);
     if (view.show !== undefined && !isTextList(view.show)) fail(`view ${name}: "show" must list node kinds (CURIEs).`);
     const graph = view.graph;
     if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
-    const read = (file: string, form: 'CONSTRUCT' | 'SELECT' = 'CONSTRUCT') => {
-      const query = Object.hasOwn(files.queries, file) ? files.queries[file] : undefined;
-      if (query === undefined) return fail(`view ${name}: no query file queries/${file}.`);
+    const read = (path: string, form: 'CONSTRUCT' | 'SELECT' = 'CONSTRUCT') => {
+      const query = Object.hasOwn(files.queries, path) ? files.queries[path] : undefined;
+      if (query === undefined) return fail(`view ${name}: no query file queries/${path}.`);
       const problem = checkRule(query, form);
-      if (problem) fail(`view ${name}: queries/${file}: ${problem}`);
+      if (problem) fail(`view ${name}: queries/${path}: ${problem}`);
       return query;
     };
     const rules = (graph as string[]).map((file) => read(file));
@@ -101,13 +121,13 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
     return { preset, graph: graph as string[], isDefault: view.default === true };
   });
   const defaults = parsed.filter((p) => p.isDefault);
-  if (defaults.length !== 1) fail(`exactly one view needs "default": true (found ${defaults.length}).`);
+  if (defaults.length !== 1) failIn('views')(`exactly one view needs "default": true (found ${defaults.length}).`);
   const base = defaults[0]!;
   for (const p of parsed) for (const key of Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>) p.preset[key] ??= base.preset[key];
   const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
   return {
-    names: names as Record<string, string>,
-    hierarchy: hierarchy as string[],
+    names,
+    hierarchy,
     base: base.preset,
     presets: parsed
       .filter((p) => p !== base)
@@ -116,14 +136,21 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
 }
 
 /**
- * The graph views: views.json (the UI map), its queries (queries/*.rq, plain SPARQL) and the look (style.css),
- * all in src/api/presets/ and reviewed like the rest of the app. Later the same call can read them from the
- * backend (database).
+ * The graph views: views/*.json (the UI map), their queries (queries/**\/*.rq, plain SPARQL) and the look
+ * (style/*.css), all in src/api/presets/ and reviewed like the rest of the app.
  */
 export async function loadPresets(files: PresetFiles = APP_PRESET_FILES): Promise<PresetSet> {
   const { base, presets, names, hierarchy } = parseViews(files);
-  const { style, warnings } = parseGraphStyle(files.style);
-  return { base, presets, names, hierarchy, style, warning: warnings.length ? `style.css: ${warnings.join('; ')}` : null };
+  // Each style file is checked on its own (warnings name it); their rules are joined in order, so later ones win.
+  const style: GraphStyle = { rules: [], legend: { nodes: {}, edges: {} } };
+  const warnings: string[] = [];
+  for (const [name, text] of inOrder(files.style)) {
+    const own = parseGraphStyle(text);
+    style.rules.push(...own.style.rules);
+    for (const part of ['nodes', 'edges'] as const) for (const [kind, look] of Object.entries(own.style.legend[part])) style.legend[part][kind] = { ...style.legend[part][kind], ...look };
+    if (own.warnings.length) warnings.push(`style/${name}: ${own.warnings.join('; ')}`);
+  }
+  return { base, presets, names, hierarchy, style, warning: warnings.length ? warnings.join(' · ') : null };
 }
 
 let chains = 0;

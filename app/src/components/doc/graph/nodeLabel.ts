@@ -82,7 +82,7 @@ export function expandedSize(look: NodeLook, label: string): number {
 }
 
 /**
- * The nodes' look as node data, read by the stylesheet: `shape` and `color` (style.css's rule for the kind, else a
+ * The nodes' look as node data, read by the stylesheet: `shape` and `color` (style/*.css's rule for the kind, else a
  * neutral one) and the shortened label `fitted` (`data(fitted)`). Cytoscape caches data labels but re-runs style
  * functions, so a function label would be re-measured every time a node moves (live forces).
  */

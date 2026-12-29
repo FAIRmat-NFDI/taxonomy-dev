@@ -125,7 +125,7 @@ describe('graphFromTriples: the graph from the output alone', () => {
     expect(graph.edges.map((e) => [e.relation, e.relationName])).toEqual([['rep:HasSignal', 'HasSignal']]);
   });
 
-  it('names: views.json "names" (in legend order, and it decides a thing\'s kind among its types), else the label', () => {
+  it('names: views/*.json "names" (in legend order, and it decides a thing\'s kind among its types), else the label', () => {
     const SKOS = 'http://www.w3.org/2004/02/skos/core#';
     const withSkos = { ...model, prefixes: { ...model.prefixes, skos: SKOS } };
     const triples = [

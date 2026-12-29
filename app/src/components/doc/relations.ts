@@ -10,7 +10,7 @@ export type RelationValue =
 
 export interface RelationRow {
   predicate: string;
-  /** views.json name (by CURIE or IRI), else the CURIE; "← …" for links that point to the thing. */
+  /** views/*.json name (by CURIE or IRI), else the CURIE; "← …" for links that point to the thing. */
   label: string;
   incoming?: true;
   values: RelationValue[];
@@ -22,7 +22,7 @@ const termOf = (v: NodeValue): string | null => (v.type === 'iri' ? v.iri : v.ty
 /**
  * The relations query's output for one thing as nested rows (h r t): its own triples by predicate, then the
  * triples pointing to it by predicate; an anonymous value opens with its triples from `closure` (an RDF list
- * as its items). Rows in views.json "names" order, then in output order.
+ * as its items). Rows in views/*.json "names" order, then in output order.
  */
 export function relationRows(model: OntologyModel, id: string, triples: GraphTriple[], closure: GraphTriple[], names: Record<string, string>): RelationRow[] {
   const bySubject = new Map<string, GraphTriple[]>();

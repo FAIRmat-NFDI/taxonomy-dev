@@ -11,7 +11,7 @@ beforeAll(async () => {
   ({ model, chips: rows, graph } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')));
 });
 
-describe('chipGroups from the default chips query (owl-chips.rq)', () => {
+describe('chipGroups from the default chips query (owl/chips.rq)', () => {
   it('lists classes and object / data properties (as counted for /doc), sorted by label', () => {
     const g = chipGroups(model, rows, graph);
     expect(g.map((x) => [x.title, x.items.length])).toEqual([

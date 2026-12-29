@@ -52,7 +52,7 @@ interface GraphLegendProps {
   controls?: GraphFilterControls;
   /** Optional first row (the /graph preset chips). */
   presets?: ReactNode;
-  /** Glyphs restyled by presets/style.css. */
+  /** Glyphs restyled by presets/style/*.css. */
   glyphs?: LegendOverrides;
 }
 

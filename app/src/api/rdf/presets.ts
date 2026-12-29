@@ -2,7 +2,7 @@ import { isGraphQuery } from './sparqlResult';
 
 /**
  * A graph view (preset): how the graph renders, as SPARQL 1.1 CONSTRUCT queries whose output triples (h r t)
- * are the links to draw. Declared in `presets/views.json`, with its queries as plain `.rq` files in
+ * are the links to draw. Declared in `presets/views/*.json`, with its queries as plain `.rq` files in
  * `presets/queries/` (see presets/README.md).
  */
 export interface GraphPreset {

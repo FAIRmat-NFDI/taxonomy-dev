@@ -31,7 +31,7 @@ export interface PresetView {
   presetRow: ReactNode;
   /** Error alert when a preset's rules fail, or a warning when the preset files can't be (fully) used. */
   presetError: ReactNode;
-  /** The look from style.css for the canvas and the legend glyphs. */
+  /** The look from style/*.css for the canvas and the legend glyphs. */
   style: GraphStyle;
 }
 
@@ -45,7 +45,7 @@ export function usePresetView({ model, text, version, showDeprecated, keep = nul
   const loaded = usePresets();
   const presets = loaded.data?.presets ?? [];
   const look = useViewLook(loaded.data);
-  // The default view: drawn from its queries (views.json); nothing drawn when they fail (the error says why).
+  // The default view: drawn from its queries (views/*.json); nothing drawn when they fail (the error says why).
   const ownBase = loaded.data?.base ?? null;
   const baseQuery = usePresetGraph(ownBase, model, text, version, look);
   const ownBaseGraph = useMemo(

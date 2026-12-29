@@ -16,8 +16,8 @@ const rowsOf = async (text: string, iri: string) => {
   return relationRows(run.model, iri, triples, closure, run.names);
 };
 
-describe('relationRows from the default relations query (owl-relations.rq) and DESCRIBE', () => {
-  it('own links by name (views.json order), then what points to it; no declarations or annotations', async () => {
+describe('relationRows from the default relations query (owl/relations.rq) and DESCRIBE', () => {
+  it('own links by name (views/*.json order), then what points to it; no declarations or annotations', async () => {
     const rows = await rowsOf(TTL, `${NS}A`);
     expect(rows.map((r) => r.label)).toEqual(['Sub class of', '← Sub class of', '← Instance of']);
     expect(rows[1]!.values).toEqual([{ kind: 'value', value: { type: 'iri', iri: `${NS}Sub` } }]);

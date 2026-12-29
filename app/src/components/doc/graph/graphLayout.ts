@@ -59,7 +59,7 @@ export function restingForces(elements: ElementDefinition[]): Forces {
   const links: Link[] = edges.map((e) => {
     const a = degree.get(e.data.source as string) ?? 1;
     const b = degree.get(e.data.target as string) ?? 1;
-    const taxonomy = !!e.data.up; // views.json "hierarchy"
+    const taxonomy = !!e.data.up; // views/*.json "hierarchy"
     const distance = Math.min(a, b) <= 1 ? LEAF_DISTANCE : (HUB_DISTANCE + PER_SQRT_DEGREE * (Math.sqrt(a) + Math.sqrt(b))) * (taxonomy ? 1 : 1.4);
     return { source: e.data.source as string, target: e.data.target as string, taxonomy, distance };
   });

@@ -56,7 +56,7 @@ function fitView(cy: cytoscape.Core) {
 }
 
 /** Readable text on the node colour (MUI's contrast helper); dark text on light, faded fills. */
-/** The node's look, set as node data from style.css (see withFittedLabels): shape, colour, blank. */
+/** The node's look, set as node data from style/*.css (see withFittedLabels): shape, colour, blank. */
 const lookOf = (el: cytoscape.NodeSingular) => ({ shape: el.data('shape') as string, blank: !!el.data('blank') });
 
 function textColor(theme: Theme, el: cytoscape.NodeSingular): string {
@@ -123,7 +123,7 @@ function stylesheet(theme: Theme): StylesheetJson {
     {
       selector: 'edge',
       style: {
-        // Neutral links; style.css gives each relation its look (colour, line, arrows).
+        // Neutral links; style/*.css gives each relation its look (colour, line, arrows).
         width: 1.4,
         'curve-style': 'bezier',
         'line-color': '#616161',
@@ -147,7 +147,7 @@ function stylesheet(theme: Theme): StylesheetJson {
 
 const NO_RULES: GraphStyleRule[] = [];
 
-/** The default look with style.css rules (presets/style.css) on top. */
+/** The default look with style/*.css rules (presets/style/*.css) on top. */
 const sheetFor = (theme: Theme, extra: GraphStyleRule[]) => withExtraStyle(stylesheet(theme) as { selector: string }[], extra) as StylesheetJson;
 
 
@@ -202,7 +202,7 @@ interface GraphCanvasProps {
   label?: string;
   /** Selected edge as text ("a — label → b"), or null. */
   onEdge?: (description: string | null) => void;
-  /** The rules from presets/style.css, on top of the default look. */
+  /** The rules from presets/style/*.css, on top of the default look. */
   extraStyle?: GraphStyleRule[];
   height: number | string;
 }
@@ -243,7 +243,7 @@ export function GraphCanvas({
   const busyEnd = useEffectEvent(() => busy.end());
   /** A style change alone restyles the graph in place (effect below), without a new layout. */
   const currentSheet = useEffectEvent(() => sheetFor(theme, extraStyle));
-  // style.css rules for one whole kind give its shape and colour (the label fits the shape).
+  // style/*.css rules for one whole kind give its shape and colour (the label fits the shape).
   const currentGlyphs = useEffectEvent(() => legendOverrides(extraStyle).nodes);
 
   useEffect(() => {

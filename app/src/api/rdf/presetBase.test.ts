@@ -21,7 +21,7 @@ describe('the default view (OWL queries, read by the generic graph)', () => {
       'rdfs:Datatype': 7,
       resource: 1,
     });
-    // A link's kind is its predicate's CURIE, named by views.json (else by the predicate's name).
+    // A link's kind is its predicate's CURIE, named by views/*.json (else by the predicate's name).
     expect(graph.edges.every((e) => e.relation === compactIri(e.predicate, model.prefixes))).toBe(true);
     expect(graph.edges.find((e) => e.relation === 'rdfs:subClassOf')).toMatchObject({ relationName: 'Sub class of', up: true });
     expect(graph.nodes.find((n) => n.kind === 'owl:Class')).toMatchObject({ kindName: 'Class', kindOrder: 0 });

@@ -2,27 +2,37 @@
 
 How the playground draws every ontology's graphs (`/graph` and the graph on `/doc`). These files belong
 to the app and are reviewed like its code; the ontology repository holds only the ontology (`main.ttl`).
-The queries are plain SPARQL 1.1 and the look uses CSS syntax. `views.json` is the UI map: it adds no
-RDF vocabulary, it only says which queries draw which view.
+The queries are plain SPARQL 1.1 and the look uses CSS syntax. The views files are the UI map: they add no
+RDF vocabulary, they only say which queries draw which view.
 
-- `queries/*.rq`: SPARQL 1.1 queries (CONSTRUCT for the graph and details, SELECT for the tree and chips), each with its own `PREFIX` lines. Open and run them in
-  any SPARQL tool, or paste them into the playground's SPARQL panel.
-- `views.json`: the views (chips). Here:
-  - **OWL**, the default view (every OWL 2 construct);
-  - **Taxonomy** (the class tree only);
-  - **NOMAD** (the OWL view plus each property's representation and signal quantity kind).
-- `style.css`: the look. Here: the OWL look, one rule per kind (e.g. `owl:Class`) and relation (e.g. `rdfs:subClassOf`).
+Three folders; the app combines every file in each:
 
-## `views.json`
+```
+queries/owl/*.rq        the OWL view: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations
+queries/taxonomy/*.rq   the Taxonomy view (the class tree only)
+queries/fairmat/*.rq    FAIRmat's own filters (NOMAD representation and signal): the only files with FAIRmat terms
+views/*.json            the views (chips); 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json
+style/*.css             the look; 10-owl.css: one rule per kind (e.g. owl:Class) and relation (e.g. rdfs:subClassOf)
+```
+
+- **`queries/`**: SPARQL 1.1 queries (CONSTRUCT for the graph and details, SELECT for the tree and chips), each
+  with its own `PREFIX` lines. A view names them by their path in `queries/` (`owl/labels.rq`). Open and run them
+  in any SPARQL tool, or paste them into the playground's SPARQL panel.
+- **`views/*.json`** are read in file-name order. A later file's view with the same `id` replaces the earlier one;
+  `names` and `hierarchy` add up.
+- **`style/*.css`** are joined in file-name order, so a later rule wins, as in CSS.
+- The OWL and Taxonomy views use no FAIRmat terms, so they work on any ontology; a test keeps it so.
+
+## `views/*.json`
 
 ```json
 { "views": [
   { "id": "owl", "title": "OWL", "description": "…", "default": true,
-    "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq"],
-    "tree": "owl-tree.rq", "chips": "owl-chips.rq", "details": "annotations.rq", "relations": "owl-relations.rq" },
+    "graph": ["owl/entities.rq", "owl/kinds.rq", "owl/labels.rq"],
+    "tree": "owl/tree.rq", "chips": "owl/chips.rq", "details": "owl/annotations.rq", "relations": "owl/relations.rq" },
   { "id": "nomad", "title": "NOMAD",
-    "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq", "nomad-signal.rq"] },
-  { "id": "flat", "title": "Flat", "hidden": true, "graph": ["taxonomy.rq", "labels.rq"] } ],
+    "graph": ["owl/entities.rq", "owl/kinds.rq", "owl/labels.rq", "fairmat/nomad-signal.rq"] },
+  { "id": "flat", "title": "Flat", "hidden": true, "graph": ["taxonomy/taxonomy.rq", "owl/labels.rq"] } ],
   "names": { "skos:Concept": "Concept" } }
 ```
 
@@ -55,9 +65,9 @@ The graph is read from the queries' output alone (h r t), with no OWL logic:
   - With several types, the first one listed in `"names"` wins.
   - A node without a type is an "Other resource".
 - **Link kind:** a link's kind is the CURIE of its predicate (e.g. `rdfs:subClassOf`).
-- The app itself knows no vocabulary: names, order and look of every kind come from `views.json` and `style.css`.
-- **Names:** the output's `rdfs:label` literals (`labels.rq` adds them), else the end of the IRI.
-- **Legend names:** from `"names"` in `views.json` (by CURIE or IRI), else the type's or predicate's name:
+- The app itself knows no vocabulary: names, order and look of every kind come from `views/*.json` and `style/*.css`.
+- **Names:** the output's `rdfs:label` literals (`owl/labels.rq` adds them), else the end of the IRI.
+- **Legend names:** from `"names"` in `views/*.json` (by CURIE or IRI), else the type's or predicate's name:
 
   ```json
   "names": { "skos:Concept": "Concept", "skos:broader": "Broader" }
@@ -66,10 +76,10 @@ The graph is read from the queries' output alone (h r t), with no OWL logic:
   - `x rdf:type T` draws x. T, and the "type" link to it, are drawn only when T is a node of the view anyway
     (typed or linked).
   - Vocabulary IRIs (`rdf:`, `rdfs:`, `owl:`, `xsd:`) and literals are not nodes.
-- **Blank nodes** are drawn smaller (`node[?blank]` in style.css). Anonymous OWL expressions are, for now, named
+- **Blank nodes** are drawn smaller (`node[?blank]` in the style). Anonymous OWL expressions are, for now, named
   by their Manchester text.
 
-So a view states what things are in its own output. The default OWL views do it with `owl-kinds.rq`, which
+So a view states what things are in its own output. The default OWL views do it with `owl/kinds.rq`, which
 gives each entity its OWL 2 type: declared, or implied by its axioms. A test keeps the default graph from
 changing unnoticed (`../rdf/presetBase.test.ts`). If the default view's queries fail, the error is shown and
 nothing is drawn: the app has no graph of its own.
@@ -87,11 +97,11 @@ Each panel is one query, and its result variables are the contract:
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
 - The tree and chips queries run after the graph queries, in the same chain, so they also see what the view
-  drew (e.g. the types from `owl-kinds.rq`). The details query runs over the file alone.
+  drew (e.g. the types from `owl/kinds.rq`). The details query runs over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
 - The tree's Metadata group and the Axioms and Expressions groups come from the model, not from a query.
 
-## Look: `style.css`
+## Look: `style/*.css`
 
 A style sheet in CSS syntax with [Cytoscape.js style properties](https://js.cytoscape.org/#style):
 

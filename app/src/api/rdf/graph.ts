@@ -16,7 +16,7 @@ export interface GraphNode {
   id: string;
   label: string;
   kind: NodeKind;
-  /** Legend name and order of its kind (views.json names). */
+  /** Legend name and order of its kind (views/*.json names). */
   kindName?: string;
   kindOrder?: number;
   /** Referenced, but not declared in this file. */
@@ -33,10 +33,10 @@ export interface GraphEdge {
   target: string;
   label: string;
   relation: LinkKind;
-  /** Legend name and order of its kind (views.json names). */
+  /** Legend name and order of its kind (views/*.json names). */
   relationName?: string;
   relationOrder?: number;
-  /** Points up a hierarchy (views.json "hierarchy"): the layout stacks along it. */
+  /** Points up a hierarchy (views/*.json "hierarchy"): the layout stacks along it. */
   up?: boolean;
   /** The IRI that names the link: its predicate. */
   predicate: string;
@@ -52,7 +52,7 @@ const MAX_LABEL = 40;
 
 const isVocabulary = (iri: string) => BUILTIN_NAMESPACES.some((ns) => iri.startsWith(ns));
 
-/** How a view's output becomes a graph (views.json): kind names in legend order, and the links that point up. */
+/** How a view's output becomes a graph (views/*.json): kind names in legend order, and the links that point up. */
 export interface GraphLook {
   /** Legend names by CURIE or IRI; their order is the legend order, and for a thing with several types the first named one is its kind. */
   names?: Record<string, string>;
@@ -68,7 +68,7 @@ export interface GraphLook {
  * - a labelled link is an rdf:Statement (rdf:subject, rdf:predicate, rdf:object, optional rdfs:label);
  * - a node's kind is the CURIE of its rdf:type in the output (the first one named in `look.names`, else the
  *   first); without a type it is an "Other resource" (`resource`);
- * - names are the output's rdfs:label literals (see labels.rq), else the end of the IRI;
+ * - names are the output's rdfs:label literals (see owl/labels.rq), else the end of the IRI;
  * - "x rdf:type T" draws x; T and the "type" link only when T is a node of the view anyway (typed or linked);
  * - vocabulary IRIs (rdf:, rdfs:, owl:, xsd:) and literals are not nodes.
  *

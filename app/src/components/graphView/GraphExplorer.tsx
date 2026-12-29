@@ -28,7 +28,7 @@ interface GraphExplorerProps {
  *  - chip / node selected (?node=) → camera centres and zooms on it, no new layout;
  *  - double-click a node → its neighbourhood (degree 2 by default, adjustable, like /doc);
  *  - SPARQL → only the nodes the query returns (and the links between them);
- *  - view chip → the graph its CONSTRUCT queries draw (views.json).
+ *  - view chip → the graph its CONSTRUCT queries draw (views/*.json).
  * A neighbourhood is shown on top of a SPARQL result; closing it returns to the result.
  */
 export function GraphExplorer({ model, source, text }: GraphExplorerProps) {

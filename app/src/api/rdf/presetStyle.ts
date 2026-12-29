@@ -1,5 +1,5 @@
 /**
- * The graph look: `presets/style.css`, a style sheet in W3C CSS syntax with Cytoscape.js
+ * The graph look: `presets/style/*.css`, a style sheet in W3C CSS syntax with Cytoscape.js
  * properties, applied on top of the app's default look in every graph view:
  *
  *   node[kind = "class"]          { background-color: #2A4CDF; shape: ellipse; }
@@ -158,7 +158,7 @@ function splitOutside(text: string, sep: string): string[] {
   return parts.map((p) => p.trim()).filter(Boolean);
 }
 
-/** Parses and filters a style.css text; dropped parts come back as warnings. */
+/** Parses and filters a style/*.css text; dropped parts come back as warnings. */
 export function parseGraphStyle(text: string): { style: GraphStyle; warnings: string[] } {
   const { entries: json, warnings } = cssRules(text);
   if (json.length > MAX_STYLE_RULES) warnings.push(`only the first ${MAX_STYLE_RULES} entries are used`);
@@ -185,7 +185,7 @@ export function parseGraphStyle(text: string): { style: GraphStyle; warnings: st
 }
 
 /**
- * A default style sheet with style.css rules on top. Its state rules (selectors with `:` or `.`, e.g.
+ * A default style sheet with style/*.css rules on top. Its state rules (selectors with `:` or `.`, e.g.
  * node:selected, node.focus) are repeated after them, so selection and focus stay visible.
  */
 export function withExtraStyle<T extends { selector: string }>(sheet: T[], extra: GraphStyleRule[]): (T | GraphStyleRule)[] {

@@ -33,7 +33,7 @@ describe('labels inside nodes', () => {
   });
 
   // The canvas labels read `data(fitted)` (a function label is re-measured on every move of the live forces).
-  it("stores each node's look (style.css's rule for its kind) and shortened label as data, leaves edges and the full label alone", () => {
+  it("stores each node's look (style/*.css's rule for its kind) and shortened label as data, leaves edges and the full label alone", () => {
     const long = 'hasComponentQuantityKind';
     const [node, edge, other] = withFittedLabels(
       [

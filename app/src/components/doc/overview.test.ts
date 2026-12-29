@@ -19,7 +19,7 @@ const flatten = (items: OverviewItem[]): OverviewItem[] => items.flatMap((i) => 
 const leaves = (item: OverviewItem | undefined) => flatten(item?.children ?? []).filter((i) => i.target);
 const roots = (item: OverviewItem | undefined) => (item?.children ?? []).map((i) => i.target);
 
-describe('buildOverview from the default tree query (owl-tree.rq)', () => {
+describe('buildOverview from the default tree query (owl/tree.rq)', () => {
   it('groups like the design: Metadata, class roots, one group per kind, then the axiom widget', () => {
     const { items } = buildOverview(model, view);
     expect(items[0]!.label).toBe('Metadata');

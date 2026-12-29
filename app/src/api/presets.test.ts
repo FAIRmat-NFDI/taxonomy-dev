@@ -4,12 +4,13 @@ import { bindThis, checkRule } from './rdf/presets';
 
 const Q = 'CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }';
 const loadPresets = (files: Partial<PresetFiles> = {}) => load({ ...APP_PRESET_FILES, ...files });
-/** A views.json text and its queries. */
+/** One views file (views/a.json) and its queries. */
 const views = (list: object[], queries: Record<string, string> = { 'a.rq': Q, 'b.rq': Q, 'c.rq': Q }): PresetFiles => ({
-  views: JSON.stringify({ views: list }),
+  views: { 'a.json': JSON.stringify({ views: list }) },
   queries,
-  style: '',
+  style: {},
 });
+const one = (doc: object | string) => ({ 'a.json': typeof doc === 'string' ? doc : JSON.stringify(doc) });
 
 describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology repository', () => {
   it('the OWL base and the Taxonomy and NOMAD chips, the OWL look, no warning', async () => {
@@ -21,11 +22,18 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     expect(nomad.base?.id).toBe('owl');
     expect(nomad.rules.map((r) => r.match(/CONSTRUCT \{ \?c rep:(\w+)/)?.[1])).toEqual(['HasRepresentation', 'HasSignal']);
     expect(set.presets.find((p) => p.id === 'taxonomy')?.base).toBeUndefined();
-    // The OWL look: one style.css rule per kind / relation, every one of them kept.
+    // The OWL look: one style/*.css rule per kind / relation, every one of them kept.
     expect(set.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
     expect(set.style.legend.edges['owl:allValuesFrom']).toEqual({ color: '#FF0066', line: 'dashed' });
     expect([set.base.tree, set.base.chips, set.base.details, set.base.relations].every((q) => typeof q === 'string')).toBe(true);
     expect(set.warning).toBeNull();
+  });
+
+  it('FAIRmat\'s own terms only in queries/fairmat/ and views/30-fairmat.json: the OWL and Taxonomy views work on any ontology', () => {
+    const all = { ...Object.fromEntries(Object.entries(APP_PRESET_FILES.queries).map(([k, v]) => [`queries/${k}`, v])), ...Object.fromEntries(Object.entries(APP_PRESET_FILES.views).map(([k, v]) => [`views/${k}`, v])), ...Object.fromEntries(Object.entries(APP_PRESET_FILES.style).map(([k, v]) => [`style/${k}`, v])) };
+    const coupled = Object.keys(all).filter((path) => /fairmat-nfdi\.eu|nomad/i.test(all[path]!));
+    expect(coupled.sort()).toEqual(['queries/fairmat/nomad-representation.rq', 'queries/fairmat/nomad-signal.rq', 'views/30-fairmat.json']);
+    expect(Object.keys(APP_PRESET_FILES.queries).every((path) => /^(owl|taxonomy|fairmat)\/[\w-]+\.rq$/.test(path))).toBe(true);
   });
 
   it('every shipped query is a plain SPARQL file with its own PREFIX lines', () => {
@@ -34,14 +42,14 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     for (const [, text] of files) expect(text).toMatch(/^PREFIX \w+: <[^>]+>/);
   });
 
-  it('style.css: kept rules, what was dropped as a warning', async () => {
-    const set = await loadPresets({ style: "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) } @import url(x.css);" });
+  it('style/*.css: kept rules, what was dropped as a warning', async () => {
+    const set = await loadPresets({ style: { 'x.css': "node[kind = 'class'] { background-color: #123456; background-image: url(x.png) } @import url(x.css);" } });
     expect(set.style.rules).toEqual([{ selector: "node[kind = 'class']", style: { 'background-color': '#123456' } }]);
-    expect(set.warning).toMatch(/^style\.css: .*background-image/);
+    expect(set.warning).toMatch(/^style\/x\.css: .*background-image/);
   });
 });
 
-describe('parseViews: views.json, the UI map', () => {
+describe('parseViews: views/*.json, the UI map', () => {
   it('a view whose queries start with the default view\'s adds to it; others replace it; hidden = behind "+N"', () => {
     const { base, presets } = parseViews(
       views([
@@ -92,23 +100,44 @@ describe('parseViews: views.json, the UI map', () => {
 
   it('"show" (kinds the legend starts with) and "hierarchy" (links that point up)', () => {
     const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'], show: ['skos:Concept'] }];
-    const parsed = parseViews({ ...views(list), views: JSON.stringify({ views: list, hierarchy: ['skos:broader'] }) });
+    const parsed = parseViews({ ...views(list), views: one({ views: list, hierarchy: ['skos:broader'] }) });
     expect([parsed.base.show, parsed.hierarchy]).toEqual([['skos:Concept'], ['skos:broader']]);
     expect(() => parseViews(views([{ ...list[0], show: 'skos:Concept' }]))).toThrow(/view a: "show" must list/);
-    expect(() => parseViews({ ...views(list), views: JSON.stringify({ views: list, hierarchy: 'x' }) })).toThrow(/"hierarchy" must list/);
+    expect(() => parseViews({ ...views(list), views: one({ views: list, hierarchy: 'x' }) })).toThrow(/"hierarchy" must list/);
   });
 
   it('"names": legend names by CURIE or IRI', () => {
     const list = [{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }];
-    expect(parseViews({ ...views(list), views: JSON.stringify({ views: list, names: { 'skos:Concept': 'Concept' } }) }).names).toEqual({ 'skos:Concept': 'Concept' });
+    expect(parseViews({ ...views(list), views: one({ views: list, names: { 'skos:Concept': 'Concept' } }) }).names).toEqual({ 'skos:Concept': 'Concept' });
     expect(parseViews(views(list)).names).toEqual({});
-    expect(() => parseViews({ ...views(list), views: JSON.stringify({ views: list, names: { 'skos:Concept': 1 } }) })).toThrow(/"names" must map/);
+    expect(() => parseViews({ ...views(list), views: one({ views: list, names: { 'skos:Concept': 1 } }) })).toThrow(/"names" must map/);
+  });
+
+  it('views/*.json combine in file-name order: a later view with the same id replaces, names and hierarchy add up', () => {
+    const files: PresetFiles = {
+      views: {
+        '20-mine.json': JSON.stringify({ views: [{ id: 'b', title: 'Mine', graph: ['b.rq'] }, { id: 'c', title: 'C', graph: ['a.rq'] }], names: { 'x:B': 'Bee' }, hierarchy: ['x:up'] }),
+        '10-base.json': JSON.stringify({ views: [{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }, { id: 'b', title: 'Old', graph: ['a.rq'] }], names: { 'x:A': 'A', 'x:B': 'B' }, hierarchy: ['x:up', 'x:broader'] }),
+      },
+      queries: { 'a.rq': Q, 'b.rq': Q },
+      style: {},
+    };
+    const { base, presets, names, hierarchy } = parseViews(files);
+    expect([base.id, ...presets.map((p) => `${p.id}:${p.title}`)]).toEqual(['a', 'b:Mine', 'c:C']);
+    expect([names, hierarchy]).toEqual([{ 'x:A': 'A', 'x:B': 'Bee' }, ['x:up', 'x:broader']]);
+    expect(() => parseViews({ ...files, views: { ...files.views, '30-bad.json': '{' } })).toThrow(/^views\/30-bad\.json: /);
+  });
+
+  it('style/*.css join in file-name order: a later rule wins, as in CSS', async () => {
+    const set = await loadPresets({ style: { 'b.css': "node[kind = 'x:A'] { background-color: #222222 }", 'a.css': "node[kind = 'x:A'] { background-color: #111111; shape: diamond }" } });
+    expect(set.style.rules.map((r) => r.style['background-color'])).toEqual(['#111111', '#222222']);
+    expect(set.style.legend.nodes['x:A']).toEqual({ color: '#222222', shape: 'diamond' });
   });
 
   it('exactly one default view; the file must be a views list', () => {
     expect(() => parseViews(views([{ id: 'a', title: 'A', graph: ['a.rq'] }]))).toThrow(/exactly one view .* \(found 0\)/);
-    expect(() => parseViews({ ...views([]), views: '{"views": [], "extra": 1}' })).toThrow(/expected \{ "views"/);
-    expect(() => parseViews({ ...views([]), views: '{' })).toThrow(/^views\.json: /);
+    expect(() => parseViews({ ...views([]), views: one('{"views": [], "extra": 1}') })).toThrow(/expected \{ "views"/);
+    expect(() => parseViews({ ...views([]), views: one('{') })).toThrow(/^views\/a\.json: /);
   });
 });
 

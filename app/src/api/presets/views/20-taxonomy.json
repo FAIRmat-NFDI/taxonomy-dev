@@ -1,0 +1,10 @@
+{
+  "views": [
+    {
+      "id": "taxonomy",
+      "title": "Taxonomy",
+      "description": "Class hierarchy only: subClassOf between named classes.",
+      "graph": ["taxonomy/taxonomy.rq", "owl/labels.rq"]
+    }
+  ]
+}

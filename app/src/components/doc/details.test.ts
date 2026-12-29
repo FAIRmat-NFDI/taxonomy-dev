@@ -5,7 +5,7 @@ import { detailGroups } from './details';
 
 const NS = 'https://example.org/fairmat/playground#';
 
-describe('detailGroups from the default details query (annotations.rq, $this = the selected IRI)', () => {
+describe('detailGroups from the default details query (owl/annotations.rq, $this = the selected IRI)', () => {
   it('collects labels, definitions and other annotations, labels first; no logical statements', async () => {
     const { model, details } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
     const groups = detailGroups(model, `${NS}Sample`, details(`${NS}Sample`));
