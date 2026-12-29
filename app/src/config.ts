@@ -21,7 +21,7 @@ export const config = Object.freeze({
   source: {
     owner,
     repo,
-    branch: env.VITE_GH_BRANCH || 'main',
+    branch: env.VITE_GH_BRANCH || 'develop',
     /** File at the repository root by default. */
     path: env.VITE_ONTOLOGY_PATH || 'main.ttl',
   },
