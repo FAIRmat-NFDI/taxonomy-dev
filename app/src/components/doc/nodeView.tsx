@@ -1,10 +1,6 @@
-import type { ReactNode } from 'react';
-import type { LineSpan, LoadedSource, NodeFacts, OntologyModel, SelectRow } from '@/api';
+import type { LoadedSource, NodeFacts, OntologyModel, SelectRow } from '@/api';
 import type { OntologyNode } from '@/hooks/usePresets';
-import { LineLink } from './LineLink';
 import type { PropertyRow } from './PropertySection';
-
-const joinNodes = (nodes: ReactNode[]) => nodes.flatMap((n, i) => (i ? [', ', n] : [n]));
 
 export interface NodeView {
   title: string;
@@ -12,16 +8,15 @@ export interface NodeView {
 }
 
 /**
- * Summary of whatever `?node=` points at, from the view (name, kind) and the file (lines, who points at it): the
- * same for a class, an anonymous expression, an axiom or the ontology itself. Null when nothing has that id.
+ * Summary of whatever `?node=` points at, from the view (name, kind) and the file (who points at it): the same for a
+ * class, an anonymous expression, an axiom or the ontology itself. No file line numbers (those are in the Turtle view).
+ * Null when nothing has that id.
  */
-export function describeNode(facts: NodeFacts | null, source: LoadedSource, nameOf: (id: string) => string, ontology: OntologyNode | null): NodeView | null {
+export function describeNode(facts: NodeFacts | null, nameOf: (id: string) => string, ontology: OntologyNode | null): NodeView | null {
   if (!facts) return null;
-  const lines = (spans: LineSpan[]) => (spans.length ? joinNodes(spans.map((s) => <LineLink key={s.start} source={source} span={s} />)) : '—');
   const rows: PropertyRow[] = [
     { label: 'IRI', value: facts.blank ? 'anonymous (no IRI)' : facts.id },
     { label: 'Kind', value: (facts.kind ?? '—') + (facts.external ? ' (not defined in this file)' : '') },
-    { label: 'Defined at', value: lines(facts.spans) },
   ];
   for (const { group, label } of facts.marks) rows.push({ label: group, value: label });
   if (facts.blank) rows.push({ label: 'Used by', value: facts.incoming.map(nameOf).join(', ') || '—' });

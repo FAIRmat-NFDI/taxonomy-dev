@@ -30,7 +30,7 @@ export function EntityPanel() {
   const ready = status === 'ready' && model && source;
   const nameOf = useCallback((id: string) => facts(id)?.label ?? id, [facts]);
   const accessLabel = access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined;
-  const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, accessLabel, ontology, summary)) : null;
+  const view = ready ? (selected ? describeNode(facts(selected), nameOf, ontology) : describeOntology(model, source, !access?.canComment, accessLabel, ontology, summary)) : null;
   const isHeader = !!selected && ontology?.id === selected;
 
   return (
