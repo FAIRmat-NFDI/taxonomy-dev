@@ -49,7 +49,7 @@ const FILTER_KEYS = new Set(['id', 'title', 'description', 'default', 'graph', '
 /** Widget query files and the query form each must have. */
 const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['bases', 'filters']);
-const PANEL_KEYS = new Set(['title', 'as', 'query', 'style', 'group', 'hint', 'badge', 'layout', 'scope']);
+const PANEL_KEYS = new Set(['title', 'as', 'query', 'style', 'group', 'hint', 'badge', 'layout', 'scope', 'notes']);
 /** A base's panels as written (only the lists of objects: parseViews checks the rest). */
 const panelsOf = (view: Record<string, unknown>) => (Array.isArray(view.panels) ? (view.panels as unknown[]).filter((p): p is Record<string, unknown> => !!p && typeof p === 'object') : []);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -184,7 +184,12 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
       const layout = (p.layout ?? 'force') as ViewPanel['layout'];
       if (!PANEL_LAYOUTS.includes(layout)) fail(`${at}: "layout" must be ${PANEL_LAYOUTS.map((l) => `"${l}"`).join(', ')}.`);
       if (p.scope !== undefined && (as !== 'graph' || typeof p.scope !== 'string')) fail(`${at}: "scope" (graph panels) must name one query file.`);
-      const query = { ...(typeof p.query === 'string' ? { query: read(p.query, 'SELECT') } : {}), ...(typeof p.scope === 'string' ? { scope: read(p.scope, 'SELECT') } : {}) };
+      if (p.notes !== undefined && (as === 'rows' || typeof p.notes !== 'string')) fail(`${at}: "notes" (graph and uml panels) must name one query file.`);
+      const query = {
+        ...(typeof p.query === 'string' ? { query: read(p.query, 'SELECT') } : {}),
+        ...(typeof p.scope === 'string' ? { scope: read(p.scope, 'SELECT') } : {}),
+        ...(typeof p.notes === 'string' ? { notes: read(p.notes, 'SELECT') } : {}),
+      };
       return { title: p.title as string, as, ...query, style: lookOf((p.style as string[] | undefined) ?? []), ...Object.fromEntries(texts.map((k) => [k, p[k]])), layout };
     });
     const columns: ColumnMap = { ...DEFAULT_MAP, ...(map as Partial<ColumnMap>) };
@@ -240,7 +245,7 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
 function addLoneQueries(repo: PresetFiles, lists: Record<Kind, Entry[]>): string[] {
   const warnings: string[] = [];
   const all = [...lists.bases, ...lists.filters];
-  const named = new Set(all.flatMap(({ view }) => [view.graph, ...Object.keys(WIDGETS).map((k) => view[k]), view.hides, ...panelsOf(view).flatMap((p) => [p.query, p.scope])].flat()));
+  const named = new Set(all.flatMap(({ view }) => [view.graph, ...Object.keys(WIDGETS).map((k) => view[k]), view.hides, ...panelsOf(view).flatMap((p) => [p.query, p.scope, p.notes])].flat()));
   const base = lists.bases.find(({ view }) => view.default === true)?.view;
   for (const [path, text] of inOrder(repo.queries)) {
     if (named.has(path)) continue;

@@ -12,9 +12,9 @@ switched on or off on top of it (any number, each naming the bases it fits). A f
 pages all show the one view they make.
 
 ```
-base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml, graphol
-base/taxonomy/*.rq      the Taxonomy base (the class tree only)
-base/rdf/draw.rq        the RDF base: every triple as it is, no rules
+base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml, graphol, axiom-notes
+base/taxonomy/*.rq      the Taxonomy base (the class tree only: its own tree and chips list classes, no axioms)
+base/rdf/*.rq           the RDF base: every triple as it is, no rules; tree and chips group subjects by their rdf:type
 filters/owl/*.rq        Hide deprecated (owl:deprecated true)
 filters/fairmat/*.rq    FAIRmat's own filters (NOMAD representation and signal): the only files with FAIRmat terms
 views/*.json            the bases and filters; 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json, 40-rdf.json
@@ -214,6 +214,10 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 - **`scope`** (optional, `graph` panels): a SELECT `?item` with `$this` over the file: the panel draws only those things
   and the links between them, as given by its draw query (no degree control). The Graphol panel's scope,
   `base/owl/own-axioms.rq`, is the entry's own axioms; without a scope a graph panel draws the neighbourhood.
+- **`notes`** (optional, `graph` and `uml` panels): a rows query (`SELECT ?h ?r ?t ?label` with `$this`) shown as
+  text under the drawing. The Graphol panel's notes, `base/owl/axiom-notes.rq`, are "Disjoint with" (`owl:disjointWith`
+  either way, `owl:AllDisjointClasses`) and "Used in" (the classes and properties whose axioms name the entry inside an
+  expression).
 - A base without its own `panels` has the default base's. Taxonomy has only its Graph; RDF its Triples (rows) and
   Graph, so neither shows the OWL axioms.
 
@@ -242,6 +246,9 @@ Graphol kinds (`?kind`), and whose look, `style/graphol.css`, gives each kind it
 | `graphol:Domain`, `Range` | a box per property's domain / range (white / black), `urn:graphol:domain:…` |
 | `graphol:Inclusion` (`?up`), `Equivalence`, `Disjoint`, `Membership` | the axioms as the file writes them |
 | `graphol:Input` | dashed: a restriction's property and filler, an operator's operands, a property into its domain / range box |
+
+A restriction's and an operator's inputs are the ones the file writes on that node: the copies `expressions.rq` makes
+for the other panels are skipped, so nested expressions stay a tree.
 
 Links the file does not write as such (inputs, the domain / range boxes) name their file node in `?from`, so the
 reverse lookup shows where they are written; a test checks every link of the sample ontology.

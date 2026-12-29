@@ -5,6 +5,8 @@
       "title": "Taxonomy",
       "description": "Class hierarchy only: subClassOf between named classes.",
       "graph": ["base/owl/labels.rq", "base/taxonomy/taxonomy.rq"],
+      "tree": "base/taxonomy/tree.rq",
+      "chips": "base/taxonomy/chips.rq",
       "panels": [{ "title": "Graph", "as": "graph" }]
     }
   ]

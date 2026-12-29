@@ -193,6 +193,9 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [{ title: 'G', as: 'graph', query: 'r.rq', scope: 'r.rq' }] }], queries, [], style)).base.panels[0]).toMatchObject({ scope: R });
     expect(one({ title: 'X', as: 'uml', query: 'r.rq', scope: 'r.rq' })).toThrow(/panel 1: "scope" \(graph panels\) must name one query file/);
     expect(one({ title: 'X', as: 'graph', scope: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
+    // notes: rows under a drawn panel
+    expect(parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], panels: [{ title: 'U', as: 'uml', query: 'r.rq', notes: 'r.rq' }] }], queries, [], style)).base.panels[0]).toMatchObject({ notes: R });
+    expect(one({ title: 'X', as: 'rows', query: 'r.rq', notes: 'r.rq' })).toThrow(/panel 1: "notes" \(graph and uml panels\)/);
   });
 
   it('a filter adds queries ("graph") or hides things ("hides": a SELECT ?item); a hides filter switched on changes no query', () => {

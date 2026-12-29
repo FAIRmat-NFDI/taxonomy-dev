@@ -65,6 +65,29 @@ describe('the Graphol panel (owl/graphol.rq: a graph panel with its own draw que
     expect(drawn.some((d) => d.startsWith('x ') || d.includes('Membership'))).toBe(false);
   });
 
+  it('a nested restriction: each box has its own inputs only (not the chain\'s flattened copies on the outer node)', async () => {
+    const nested = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      :B a owl:Class . :C a owl:Class . :p a owl:ObjectProperty . :q a owl:ObjectProperty .
+      :G a owl:Class ; rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :p ; owl:someValuesFrom [ a owl:Class ;
+        owl:intersectionOf ( :B [ a owl:Restriction ; owl:onProperty :q ; owl:someValuesFrom :C ] ) ] ] .`;
+    const { graph } = await graphol(nested);
+    const label = new Map(graph.nodes.map((n) => [n.id, short(n.id) === '_' ? n.label : short(n.id)]));
+    const inputs = (box: string) => graph.edges.filter((e) => e.relation === 'graphol:Input' && label.get(e.target) === box).map((e) => label.get(e.source)).sort();
+    const outer = graph.edges.find((e) => short(e.source) === 'G' && e.relation === 'graphol:Inclusion')!.target;
+    expect(graph.edges.filter((e) => e.target === outer && e.relation === 'graphol:Input').map((e) => label.get(e.source)).sort()).toEqual(['and', 'p']);
+    expect(inputs('and')).toEqual(['B', 'exists']);
+  });
+
+  it('"notes": Disjoint with (also AllDisjointClasses) and Used in (other entries\' axioms that name it inside an expression)', async () => {
+    const text = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      :A a owl:Class ; owl:disjointWith :B . :B a owl:Class . :C a owl:Class . :D a owl:Class . :p a owl:ObjectProperty .
+      [] a owl:AllDisjointClasses ; owl:members ( :A :C ) .
+      :D rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :p ; owl:someValuesFrom :A ] , :A .`;
+    const { run } = await graphol(text);
+    const rows = run.forPanelNotes('Graphol style', `${NS}A`).map((r) => `${r.label} ${short(r.t!)}`).sort();
+    expect(rows).toEqual(['Disjoint with B', 'Disjoint with C', 'Used in D']);
+  });
+
   it('every link of the sample ontology resolves to file lines (its triple, or the node it came from)', async () => {
     const text = readFileSync(new URL('../../../../../samples/example-main.ttl', import.meta.url), 'utf8');
     const { graph, run } = await graphol(text);

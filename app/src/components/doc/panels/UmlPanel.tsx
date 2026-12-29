@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { Skeleton, Typography } from '@mui/material';
+import { Box, Skeleton, Typography } from '@mui/material';
 import { useViewPanel } from '@/hooks/usePresets';
 import { GraphCanvas } from '../graph/GraphCanvas';
 import { SectionCard } from '../SectionCard';
 import { BackTo, PanelBadge, PanelHint } from './PanelHead';
+import { PanelRows } from './RowsPanel';
 import { useCentre, type PanelProps } from './panelProps';
 import { umlElements } from './uml';
 
@@ -35,6 +36,11 @@ export default function UmlPanel({ panel, model, text, source, nodeId, nameOf, h
         <Typography variant="body2" color="text.secondary">
           Nothing for this node.
         </Typography>
+      )}
+      {panel.notes && (
+        <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+          <PanelRows query={panel.notes} title={`${panel.title} notes`} model={model} text={text} source={source} nodeId={centre} />
+        </Box>
       )}
     </SectionCard>
   );

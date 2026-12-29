@@ -72,6 +72,8 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
     panel: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.query, iri),
     /** A graph panel's scope rows for a thing (its ?item: what the panel draws). */
     scope: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.scope, iri),
+    /** A drawn panel's notes rows for a thing. */
+    forPanelNotes: (title: string, iri: string) => forThing(preset.panels.find((p) => p.title === title)?.notes, iri),
     relations: (iri: string) => forThing(preset.panels.find((p) => p.as === 'rows')?.query, iri),
   };
 }

@@ -9,6 +9,7 @@ import { filterElements, useGraphFilter } from './graphFilter';
 import { useViewPanel } from '@/hooks/usePresets';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, subgraphOf, type Direction } from './neighbourhood';
 import { BackTo, PanelBadge, PanelHint } from '../panels/PanelHead';
+import { PanelRows } from '../panels/RowsPanel';
 import { useCentre, type PanelProps } from '../panels/panelProps';
 import { usePresetView } from './usePresetView';
 
@@ -124,6 +125,11 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
           {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={setCentre} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} height={360} />}
           <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />
         </>
+      )}
+      {panel.notes && (
+        <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+          <PanelRows query={panel.notes} title={`${panel.title} notes`} model={model} text={text} source={source} nodeId={centre} />
+        </Box>
       )}
 
       <Dialog

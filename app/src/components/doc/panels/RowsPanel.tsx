@@ -57,11 +57,11 @@ function Rows({ model, source, rows }: { model: OntologyModel; source: LoadedSou
 }
 
 /**
- * A "rows" panel: the selected thing's links as its query returns them (h r t), both ways (e.g. Relations).
- * Anonymous values (restrictions, …) open inline with their own rows.
+ * The rows of a SELECT h r t with $this for one thing, both ways; anonymous values (restrictions, …) open inline with
+ * their own rows. A "rows" panel's body, and a drawn panel's "notes" under its drawing.
  */
-export function RowsPanel({ panel, model, text, source, nodeId, heading }: PanelProps) {
-  const run = useViewPanel(panel.query, text, `${source.branch}@${source.commit ?? ''}`, nodeId);
+export function PanelRows({ query, title, model, text, source, nodeId }: { query: string | undefined; title: string; model: OntologyModel; text: string | null; source: LoadedSource; nodeId: string }) {
+  const run = useViewPanel(query, text, `${source.branch}@${source.commit ?? ''}`, nodeId);
   const rows: PropertyRow[] = useMemo(
     () =>
       run.data
@@ -83,23 +83,29 @@ export function RowsPanel({ panel, model, text, source, nodeId, heading }: Panel
         : [],
     [run.data, model, nodeId, source],
   );
+  if (run.error)
+    return (
+      <Typography variant="body2" color="error">
+        The {title} query failed: {run.error.message}
+      </Typography>
+    );
+  if (!run.data && run.isPending && run.fetchStatus !== 'idle') return <Skeleton variant="rounded" height={64} />;
+  return rows.length ? (
+    <PropertySection rows={rows} />
+  ) : (
+    <Typography variant="body2" color="text.secondary">
+      Nothing for this node.
+    </Typography>
+  );
+}
+
+/** A "rows" panel: the selected thing's links as its query returns them (h r t), both ways (e.g. Relations). */
+export function RowsPanel({ panel, model, text, source, nodeId, heading }: PanelProps) {
   return (
     <Box data-tour="relations">
       <SectionCard title={heading?.title ?? panel.title} badge={<PanelBadge panel={panel} />} actions={heading?.menu}>
         <PanelHint panel={panel} />
-        {run.error ? (
-          <Typography variant="body2" color="error">
-            The {panel.title} query failed: {run.error.message}
-          </Typography>
-        ) : !run.data && run.isPending && run.fetchStatus !== 'idle' ? (
-          <Skeleton variant="rounded" height={64} />
-        ) : rows.length ? (
-          <PropertySection rows={rows} />
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            Nothing for this node.
-          </Typography>
-        )}
+        <PanelRows query={panel.query} title={panel.title} model={model} text={text} source={source} nodeId={nodeId} />
       </SectionCard>
     </Box>
   );

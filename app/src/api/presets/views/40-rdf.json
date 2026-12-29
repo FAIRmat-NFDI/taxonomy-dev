@@ -6,6 +6,8 @@
       "description": "Every triple of the file as it is: no rules, nothing left out.",
       "graph": [],
       "draw": "base/rdf/draw.rq",
+      "tree": "base/rdf/tree.rq",
+      "chips": "base/rdf/chips.rq",
       "panels": [{ "title": "Triples", "as": "rows", "query": "base/owl/relations.rq" }, { "title": "Graph", "as": "graph" }]
     }
   ]

@@ -67,6 +67,8 @@ export interface ViewPanel {
   /** A graph panel's things to draw: a SELECT ?item with $this over the file (e.g. its own axioms); none = the
    * neighbourhood. */
   scope?: string;
+  /** A drawn panel's rows under its drawing: a SELECT h r t with $this over the file (e.g. Disjoint with, Used in). */
+  notes?: string;
 }
 
 /**
