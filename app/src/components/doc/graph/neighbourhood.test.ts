@@ -23,8 +23,8 @@ describe('the default view graph', () => {
 
   it('centres a flattened restriction on its owner', () => {
     const OWL = 'http://www.w3.org/2002/07/owl#';
-    const has = (id: string, p: string, o: string) => model.document.nodes[id]!.triples.some((t) => t.predicate === p && t.object === o);
-    const restriction = Object.keys(model.document.nodes).find((id) => !id.includes(':') && has(id, `${OWL}onProperty`, `${NS}hasComponent`) && has(id, `${OWL}someValuesFrom`, `${NS}Layer`))!;
+    const has = (id: string, p: string, o: string) => model.triples.some((t) => t.h === id && t.r === p && t.t === o);
+    const restriction = model.triples.map((t) => t.h).find((id) => !id.includes(':') && has(id, `${OWL}onProperty`, `${NS}hasComponent`) && has(id, `${OWL}someValuesFrom`, `${NS}Layer`))!;
     expect(graphRootFor(model, graph, restriction)).toBe(`${NS}CoatedSubstrate`);
   });
 });

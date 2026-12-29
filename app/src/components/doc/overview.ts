@@ -1,4 +1,4 @@
-import type { OntologyGraph, OntologyModel, SelectRow } from '@/api';
+import { isWritten, type OntologyGraph, type OntologyModel, type SelectRow } from '@/api';
 
 /**
  * View model of the Overview tree (pure).
@@ -114,7 +114,7 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
   const node = (id: string): TreeNode => {
     const n = nodes.get(id);
     const flags: NonNullable<OverviewItem['flags']> = [];
-    if (n ? n.external : !model.document.nodes[id]?.triples.length) flags.push('external');
+    if (n ? n.external : !isWritten(model, id)) flags.push('external');
     if (deprecated(id)) flags.push('deprecated');
     return { label: label(id), flags: flags.length ? flags : undefined, color: n ? colorOf(n.kind, n.kindOrder) : undefined, hidden: hideDeprecated && deprecated(id) };
   };

@@ -1,3 +1,4 @@
+import type { ColumnMap } from './graph';
 import { isGraphQuery } from './sparqlResult';
 
 /**
@@ -17,8 +18,10 @@ export interface GraphPreset {
   rules: string[];
   /** The default view it adds to: its query list starts with all of the default view's queries. */
   base?: GraphPreset;
-  /** The draw query (SELECT h r t, run at the end of the chain): its rows are the graph. */
+  /** The draw query (SELECT ?h ?r ?t …, run at the end of the chain): its rows are the graph. */
   draw?: string;
+  /** Which of the draw query's other columns gives which part of the picture ("map"; inherited like a widget). */
+  map?: ColumnMap;
   /** Names (SELECT ?item ?label ?kind, at the end of the chain): what node pages and links call things the graph does not draw. */
   labels?: string;
   /** Widget queries (its own, else the default view's): the /doc tree and the /graph chips (SELECT, run after the graph queries in the same chain), the Overview rows of the selected thing (SELECT h r t with $this). */

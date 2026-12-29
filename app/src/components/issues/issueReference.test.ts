@@ -31,8 +31,7 @@ describe('issueReference', () => {
   });
 
   it('references anonymous nodes by their name and lines (a general class axiom)', () => {
-    const gci = view.model.document.nodes[Object.keys(view.model.document.nodes).find((id) => view.facts(id)?.spans[0]?.start === 227)!]!;
-    const id = Object.keys(view.model.document.nodes).find((k) => view.model.document.nodes[k] === gci)!;
+    const id = [...new Set(view.model.triples.map((t) => t.h))].find((h) => view.facts(h)?.spans[0]?.start === 227)!;
     const ref = issueReference(source, view.facts(id))!;
     expect(ref.iri).toBeUndefined();
     expect(ref.anchor).toMatchObject({ entityIri: id, lineStart: 227, lineEnd: 229 });

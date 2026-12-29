@@ -1,23 +1,12 @@
-import { DataFactory, Parser, type Quad, type Term } from 'n3';
+import { DataFactory, Parser, type Quad } from 'n3';
 import { AppError } from '../errors';
-import type { LineSpan, LocatedTriple, ObjectTerm, ParsedOntology, Subject } from '../types';
+import type { LineSpan } from '../types';
 
-function toObjectTerm(term: Term): ObjectTerm {
-  switch (term.termType) {
-    case 'NamedNode':
-      return { termType: 'NamedNode', value: term.value };
-    case 'BlankNode':
-      return { termType: 'BlankNode', value: term.value };
-    case 'Literal':
-      return {
-        termType: 'Literal',
-        value: term.value,
-        language: term.language || undefined,
-        datatype: term.datatype?.value,
-      };
-    default:
-      throw new AppError('PARSE_ERROR', `Unsupported term type in object position: ${term.termType}`);
-  }
+/** A triple of the file, where it is written: the line that completed it and its statement block (`subject … .`). */
+export interface LocatedQuad {
+  quad: Quad;
+  line: number;
+  block: LineSpan;
 }
 
 /**
@@ -38,7 +27,6 @@ type ParseWithTokens = (
   input: string,
   callbacks: {
     onQuad: (error: Error | null, quad: Quad | null) => void;
-    onPrefix?: (prefix: string, iri: Term | string) => void;
     onToken: (token: LexToken) => void;
     onTokenEnd: (token: LexToken) => void;
   },
@@ -48,15 +36,12 @@ const OPEN = new Set(['[', '(']);
 const CLOSE = new Set([']', ')']);
 
 /**
- * Turtle → plain triples, with source positions (N3.js).
- *
- * Positions come from the token stream: every triple gets the line of the token
- * that completed it, and the index of the top-level statement (`subject … .`)
- * it belongs to. Runs in a Web Worker in the app (see engine.ts).
+ * The RDF adaptor's reading half: Turtle → N3 quads, each with where it is written (N3.js token positions: the line of
+ * the token that completed it, and its top-level statement). Runs in the SPARQL worker (see sparqlStore.ts).
  */
-export function parseTurtle(source: string, baseIRI?: string): Promise<ParsedOntology> {
+export function parseTurtle(source: string, baseIRI?: string): Promise<LocatedQuad[]> {
   const parser = new Parser({ format: 'text/turtle', baseIRI, factory: stableFactory(), blankNodePrefix: '_:l' });
-  const triples: LocatedTriple[] = [];
+  const located: Array<{ quad: Quad; line: number; statement: number }> = [];
   const statements: LineSpan[] = [];
 
   let line = 1;
@@ -89,15 +74,8 @@ export function parseTurtle(source: string, baseIRI?: string): Promise<ParsedOnt
         },
         onQuad: (error, quad) => {
           if (error) return reject(new AppError('PARSE_ERROR', error.message, error));
-          if (!quad) return resolve({ triples, statements, lineCount: source.split('\n').length });
-          triples.push({
-            subject: toObjectTerm(quad.subject) as Subject,
-            predicate: { termType: 'NamedNode', value: quad.predicate.value },
-            object: toObjectTerm(quad.object),
-            graph: quad.graph.termType === 'DefaultGraph' ? undefined : quad.graph.value,
-            line,
-            statement: statements.length,
-          });
+          if (!quad) return resolve(located.map(({ quad, line, statement }) => ({ quad, line, block: statements[statement] ?? { start: line, end: line } })));
+          located.push({ quad, line, statement: statements.length });
         },
       });
     } catch (e) {

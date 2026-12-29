@@ -1,51 +1,14 @@
-import { AppError, type AppErrorCode } from '../errors';
+import { AppError } from '../errors';
 import type { OntologyModel } from '../types';
-import { ontologyModel } from './document';
-import { parseTurtle } from './parser';
-
-export interface ModelRequest {
-  id: number;
-  text: string;
-  baseIRI?: string;
-}
-export type ModelResponse = { id: number; model: OntologyModel } | { id: number; error: { code: AppErrorCode; message: string } };
+import { LINE_QUERY, modelFromRows } from './lines';
+import { runSparql } from './sparql';
 
 /**
- * Turtle text → OntologyModel (the file as RDF).
- *
- * Runs in a dedicated Web Worker (one, reused) when the platform has workers, and on the
- * calling thread otherwise (tests, SSR). The engine is a seam: a WASM parser/store such as
- * Oxigraph can replace the worker body later without touching callers.
+ * Turtle text → OntologyModel: the SPARQL worker loads the file (the RDF adaptor) for this version, and the line
+ * query reads back every written triple and where. The views' queries then reuse the same store.
  */
-let worker: Worker | null = null;
-let nextId = 0;
-const pending = new Map<number, { resolve: (m: OntologyModel) => void; reject: (e: AppError) => void }>();
-
-function getWorker(): Worker {
-  if (worker) return worker;
-  worker = new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }: MessageEvent<ModelResponse>) => {
-    const request = pending.get(data.id);
-    if (!request) return;
-    pending.delete(data.id);
-    if ('error' in data) request.reject(new AppError(data.error.code, data.error.message));
-    else request.resolve(data.model);
-  };
-  worker.onerror = (event) => {
-    const error = new AppError('UNKNOWN', `Ontology worker failed: ${event.message}`);
-    pending.forEach((p) => p.reject(error));
-    pending.clear();
-    worker?.terminate();
-    worker = null;
-  };
-  return worker;
-}
-
-export async function modelFromTurtle(text: string, baseIRI?: string): Promise<OntologyModel> {
-  if (typeof Worker === 'undefined') return ontologyModel(await parseTurtle(text, baseIRI));
-  const id = nextId++;
-  return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    getWorker().postMessage({ id, text, baseIRI } satisfies ModelRequest);
-  });
+export async function modelFromTurtle(text: string, version: string): Promise<OntologyModel> {
+  const result = await runSparql(text, version, LINE_QUERY);
+  if (result.kind !== 'select') throw new AppError('PARSE_ERROR', 'The line query returned no rows.');
+  return modelFromRows(result.table, text.split('\n').length);
 }

@@ -5,7 +5,9 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 # The Relations section of the selected thing ($this) as h r t rows: its logical OWL / RDFS statements and property
 # values, the rows of the anonymous things inside them (4 levels deep; a list as its items), and the named things that
 # point to it. Rows are named and ordered by the table below (else by the end of the property's IRI).
-SELECT DISTINCT ?h ?r ?t ?label ?order
+# A literal value is ?value (and ?lang), a node ?t. ?line: where the file writes the row's triple (the store's line
+# graphs, urn:line:<line>#…; a triple written twice gives two rows).
+SELECT DISTINCT ?h ?r ?t ?value ?lang ?label ?order ?line
 WHERE {
   {
     { BIND($this AS ?h) }
@@ -15,17 +17,22 @@ WHERE {
     UNION { $this ?p1 ?v1 . ?v1 (rdf:rest*/rdf:first)? ?b1 . ?b1 ?p2 ?v2 . ?v2 (rdf:rest*/rdf:first)? ?b2 . ?b2 ?p3 ?v3 . ?v3 (rdf:rest*/rdf:first)? ?b3 . ?b3 ?p4 ?v4 . ?v4 (rdf:rest*/rdf:first)? ?h . FILTER(isBlank(?h) && isBlank(?b1) && isBlank(?b2) && isBlank(?b3)) }
     FILTER NOT EXISTS { ?h rdf:first [] }
     ?h ?r ?o .
-    ?o (rdf:rest*/rdf:first)? ?t .
+    OPTIONAL { GRAPH ?g { ?h ?r ?o } FILTER(STRSTARTS(STR(?g), "urn:line:")) }
+    ?o (rdf:rest*/rdf:first)? ?x .
     FILTER(?r NOT IN (rdf:first, rdf:rest))
-    FILTER NOT EXISTS { ?t rdf:first [] }
-    FILTER(?t != rdf:nil)
+    FILTER NOT EXISTS { ?x rdf:first [] }
+    FILTER(?x != rdf:nil)
     FILTER(?h != $this || ?r IN (rdf:type, rdfs:subClassOf, rdfs:subPropertyOf, rdfs:domain, rdfs:range, owl:equivalentClass, owl:equivalentProperty,
       owl:disjointWith, owl:disjointUnionOf, owl:propertyDisjointWith, owl:inverseOf, owl:propertyChainAxiom, owl:hasKey, owl:sameAs, owl:differentFrom)
       || EXISTS { ?r a owl:ObjectProperty } || EXISTS { ?r a owl:DatatypeProperty })
     # A declaration is the Overview's "Kind", not a relation.
-    FILTER(?h != $this || ?r != rdf:type || ?t NOT IN (owl:Class, rdfs:Class, owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty, owl:NamedIndividual, rdfs:Datatype, owl:Ontology))
+    FILTER(?h != $this || ?r != rdf:type || ?x NOT IN (owl:Class, rdfs:Class, owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty, owl:NamedIndividual, rdfs:Datatype, owl:Ontology))
   }
-  UNION { ?h ?r $this FILTER(isIRI(?h) && ?h != $this) BIND($this AS ?t) }
+  UNION { ?h ?r $this FILTER(isIRI(?h) && ?h != $this) BIND($this AS ?x) OPTIONAL { GRAPH ?g { ?h ?r $this } FILTER(STRSTARTS(STR(?g), "urn:line:")) } }
+  BIND(IF(isLiteral(?x), ?none, ?x) AS ?t)
+  BIND(IF(isLiteral(?x), ?x, ?none) AS ?value)
+  BIND(LANG(?x) AS ?lang)
+  BIND(STRBEFORE(STRAFTER(STR(?g), "urn:line:"), "#") AS ?line)
   OPTIONAL {
     VALUES (?r ?named ?order) {
       (owl:Class "Class" 0)

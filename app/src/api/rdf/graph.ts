@@ -1,5 +1,6 @@
 import type { OntologyModel } from '../types';
-import type { SelectLiterals, SelectRow } from './sparqlResult';
+import { incomingOf, isBlankId, isWritten } from './lines';
+import type { SelectRow } from './sparqlResult';
 
 /**
  * A graph as plain data (for any graph library): the rows of a view's draw query, h r t. The core knows no
@@ -40,6 +41,8 @@ export interface GraphEdge {
   up?: boolean;
   /** ?r as the query gave it (e.g. a predicate IRI). */
   predicate: string;
+  /** A link the view derived: the file node it came from (the map's "from" column). */
+  from?: string;
 }
 
 export interface OntologyGraph {
@@ -48,94 +51,105 @@ export interface OntologyGraph {
 }
 
 /**
- * One row of an h r t query: a node row (?h alone) or a link row (?h ?r ?t), with what the query says about it.
- * The draw query's rows are the graph; a details or relations query's rows are the selected thing's rows.
+ * Which draw-query column gives which part of the picture (a view's "map" in views/*.json). The core reads ?h ?r ?t
+ * itself; every other column is the view's to name.
  */
-export interface HrtRow {
-  h: string;
-  r?: string;
-  t?: string;
-  /** The node's or the link's name. */
-  label?: string;
-  kind?: string;
-  kindName?: string;
-  order?: number;
-  up?: boolean;
-  /** Space-separated words that style sheets can select on (node[?word]). */
-  flags?: string;
-  /** ?t is a literal (its language tag, if any). */
-  literal?: true;
-  language?: string;
+export interface ColumnMap {
+  /** A node's or link's name. */
+  label: string;
+  /** Its kind, for the legend and style sheets (node[kind = …]). */
+  kind: string;
+  /** The kind's legend name. */
+  legend: string;
+  /** The kind's legend order (a number). */
+  order: string;
+  /** "true": the link points up a hierarchy; the layout stacks along it. */
+  stack: string;
+  /** Space-separated words, each a true value for style sheets (node[?word]). */
+  flags: string;
+  /** A derived link's source node in the file (where the reverse lookup finds it). */
+  from: string;
 }
-
-/** SELECT rows as h r t rows (rows without ?h are skipped). */
-export function hrtRows(table: SelectRow[], literals: SelectLiterals[] = []): HrtRow[] {
-  const out: HrtRow[] = [];
-  table.forEach((row, i) => {
-    if (!row.h) return;
-    const literal = literals[i]?.t;
-    const order = row.order !== undefined && row.order !== '' ? Number(row.order) : NaN;
-    out.push({
-      h: row.h,
-      ...(row.r ? { r: row.r } : {}),
-      ...(row.t !== undefined ? { t: row.t } : {}),
-      ...(row.label ? { label: row.label } : {}),
-      ...(row.kind ? { kind: row.kind } : {}),
-      ...(row.kindName ? { kindName: row.kindName } : {}),
-      ...(Number.isFinite(order) ? { order } : {}),
-      ...(row.up === 'true' || row.up === '1' ? { up: true } : {}),
-      ...(row.flags ? { flags: row.flags } : {}),
-      ...(literal !== undefined ? { literal: true as const, ...(literal ? { language: literal } : {}) } : {}),
-    });
-  });
-  return out;
-}
+export const DEFAULT_MAP: ColumnMap = { label: 'label', kind: 'kind', legend: 'kindName', order: 'order', stack: 'up', flags: 'flags', from: 'from' };
 
 const MAX_LABEL = 40;
-const isBlank = (id: string) => !id.includes(':');
+const number = (value: string | undefined) => (value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined);
 
 /**
- * The graph of a view's draw rows: a node row names and styles a node, a link row draws a link from ?h to ?t
- * (literals are not nodes). What the file says only marks a node `external` (no triples about it) and `blank`.
+ * The graph of a view's draw rows, raw: a row with ?h alone names and styles a node, a row with ?h ?r ?t draws a link
+ * (?t is a node: the query leaves literals out). The file only marks a node `external` (no triples about it).
  */
-export function graphFromRows(model: OntologyModel, rows: HrtRow[], deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
+export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: ColumnMap = DEFAULT_MAP, deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
   const nodes = new Map<string, GraphNode>();
-  // Legend order: the query's ?order, else first appearance after the ordered kinds.
+  // Legend order: the query's order column, else first appearance after the ordered kinds.
   const appearance = new Map<string, number>();
-  const orderOf = (kind: string, row: HrtRow) => row.order ?? appearance.get(kind) ?? appearance.set(kind, 1_000_000 + appearance.size).get(kind)!;
+  const orderOf = (kind: string, order: number | undefined) => order ?? appearance.get(kind) ?? appearance.set(kind, 1_000_000 + appearance.size).get(kind)!;
   const node = (id: string) => {
     let n = nodes.get(id);
     if (!n) {
-      const blank = isBlank(id);
-      n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !model.document.nodes[id]?.triples.length, ...(blank ? { blank: true } : {}), ...(deprecated.has(id) ? { deprecated: true as const } : {}) };
+      const blank = isBlankId(id);
+      n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !isWritten(model, id), ...(blank ? { blank: true } : {}), ...(deprecated.has(id) ? { deprecated: true as const } : {}) };
       nodes.set(id, n);
     }
     return n;
   };
-  // A node with several node rows (e.g. several kinds) takes the one with the lowest ?order (rows without it last).
+  // A node with several node rows (e.g. several kinds) takes the one with the lowest order (rows without it last).
   const rank = new Map<string, number>();
   const edges = new Map<string, GraphEdge>();
   for (const row of rows) {
-    if (row.r === undefined || row.t === undefined) {
-      const n = node(row.h);
-      const own = row.order ?? Infinity;
-      if (rank.has(row.h) && rank.get(row.h)! <= own) continue;
-      rank.set(row.h, own);
-      if (row.label) n.label = n.blank && row.label.length > MAX_LABEL ? `${row.label.slice(0, MAX_LABEL - 1)}…` : row.label;
-      if (row.kind) Object.assign(n, { kind: row.kind, kindName: row.kindName ?? row.kind, kindOrder: orderOf(row.kind, row) });
-      for (const flag of row.flags?.split(/\s+/).filter(Boolean) ?? []) n[flag] = true;
+    const { h, r, t } = row;
+    if (!h) continue;
+    const label = row[map.label] || undefined;
+    const kind = row[map.kind] || undefined;
+    const order = number(row[map.order]);
+    if (!r || !t) {
+      const n = node(h);
+      const own = order ?? Infinity;
+      if (rank.has(h) && rank.get(h)! <= own) continue;
+      rank.set(h, own);
+      if (label) n.label = n.blank && label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1)}…` : label;
+      if (kind) Object.assign(n, { kind, kindName: row[map.legend] || kind, kindOrder: orderOf(kind, order) });
+      for (const flag of row[map.flags]?.split(/\s+/).filter(Boolean) ?? []) n[flag] = true;
       continue;
     }
-    if (row.literal || row.h === row.t) continue;
-    node(row.h);
-    node(row.t);
-    const label = row.label ?? row.r;
-    const id = `${row.h}|${label}|${row.t}`;
+    if (h === t) continue;
+    // The triple itself, and its name: two links of one triple stay two (e.g. "exactly 1" and "exactly 2").
+    const id = `${h}|${r}|${t}|${label ?? ''}`;
     if (edges.has(id)) continue;
-    const relation = row.kind ?? row.r;
-    edges.set(id, { id, source: row.h, target: row.t, label, relation, relationName: row.kindName ?? label, relationOrder: orderOf(relation, row), predicate: row.r, ...(row.up ? { up: true } : {}) });
+    node(h);
+    node(t);
+    const relation = kind ?? r;
+    const from = row[map.from];
+    edges.set(id, {
+      id,
+      source: h,
+      target: t,
+      label: label ?? r,
+      relation,
+      relationName: row[map.legend] || label || r,
+      relationOrder: orderOf(relation, order),
+      predicate: r,
+      ...(row[map.stack] === 'true' || row[map.stack] === '1' ? { up: true } : {}),
+      ...(from ? { from } : {}),
+    });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
+}
+
+/**
+ * The drawn nodes some triples make: both ends of a triple drawn as a link, and the subject of a triple whose object
+ * is not drawn (e.g. a type). Triples about things the graph does not draw (statements, provenance) make none.
+ */
+export function drawnBy(graph: OntologyGraph, triples: Array<{ subject: string; object: string }>): Set<string> {
+  const drawn = new Set(graph.nodes.map((n) => n.id));
+  const linked = new Set(graph.edges.map((e) => `${e.source}|${e.target}`));
+  const out = new Set<string>();
+  for (const { subject, object } of triples) {
+    if (!drawn.has(subject)) continue;
+    if (linked.has(`${subject}|${object}`)) out.add(subject).add(object);
+    else if (!drawn.has(object)) out.add(subject);
+  }
+  return out;
 }
 
 /**
@@ -161,7 +175,7 @@ export function graphRootFor(model: OntologyModel, graph: OntologyGraph, id: str
   for (let level = [id]; level.length; ) {
     const hit = level.find((n) => drawn.has(n));
     if (hit) return hit;
-    level = level.filter(isBlank).flatMap((n) => model.document.nodes[n]?.incoming ?? []).filter((n) => !seen.has(n) && !!seen.add(n));
+    level = level.filter(isBlankId).flatMap((n) => incomingOf(model, n)).filter((n) => !seen.has(n) && !!seen.add(n));
   }
   return null;
 }

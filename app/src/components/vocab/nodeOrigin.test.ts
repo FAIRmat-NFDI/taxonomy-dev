@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { incomingOf } from '@/api';
 import { runView } from '@/api/rdf/runView.testing';
 import { isWebIri, nodeOrigin } from './nodeOrigin';
 
@@ -24,11 +25,11 @@ describe('nodeOrigin', () => {
   });
 
   it('blank nodes are anonymous: an expression with the named thing it is written in, an axiom without one', () => {
-    const ids = Object.keys(view.model.document.nodes).filter((id) => !id.includes(':') && view.model.document.nodes[id]!.triples.length);
-    const owned = ids.find((id) => view.model.document.nodes[id]!.incoming.some((s) => s.startsWith(NS)))!;
+    const ids = [...new Set(view.model.triples.map((t) => t.h))].filter((id) => !id.includes(':'));
+    const owned = ids.find((id) => incomingOf(view.model, id).some((s) => s.startsWith(NS)))!;
     expect(origin(owned)).toMatchObject({ kind: 'anonymous', isAxiom: false, text: view.facts(owned)!.label });
     expect((origin(owned) as { owner: string }).owner.startsWith(NS)).toBe(true);
-    const axiom = ids.find((id) => !view.model.document.nodes[id]!.incoming.length)!;
+    const axiom = ids.find((id) => !incomingOf(view.model, id).length)!;
     expect(origin(axiom)).toMatchObject({ kind: 'anonymous', isAxiom: true, owner: null });
   });
 

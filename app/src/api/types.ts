@@ -1,5 +1,5 @@
 /** Data shapes shared by the api layer, the store and the UI. Plain, serializable objects only. */
-import type { RdfDocument } from './rdf/document';
+import type { FileTriple } from './rdf/lines';
 
 // ── User & session ──────────────────────────────────────────────────────────
 export interface AuthUser {
@@ -94,65 +94,19 @@ export interface OntologyFileRef {
   sha: string;
 }
 
-// ── RDF ─────────────────────────────────────────────────────────────────────
-export interface NamedNode {
-  termType: 'NamedNode';
-  value: string;
-}
-export interface BlankNode {
-  termType: 'BlankNode';
-  value: string;
-}
-export interface Literal {
-  termType: 'Literal';
-  value: string;
-  language?: string;
-  datatype?: string;
-}
-export type Subject = NamedNode | BlankNode;
-export type ObjectTerm = NamedNode | BlankNode | Literal;
-
-export interface Triple {
-  subject: Subject;
-  predicate: NamedNode;
-  object: ObjectTerm;
-  /** Named graph; undefined = default graph. */
-  graph?: string;
-}
-
-/** 1-based, inclusive line range in the source file. */
+// ── The loaded ontology ─────────────────────────────────────────────────────
 export interface LineSpan {
   start: number;
   end: number;
 }
 
-/** A triple plus where it came from in the Turtle source. */
-export interface LocatedTriple extends Triple {
-  /** Line on which the triple was completed (usually the object's line). */
-  line: number;
-  /** Index into `ParsedOntology.statements` — the top-level statement it belongs to. */
-  statement: number;
-}
+/** A value shown on a node page: a literal (with its language), an anonymous node, or an IRI. */
+export type NodeValue = { type: 'iri'; iri: string } | { type: 'literal'; value: string; language?: string } | { type: 'expression'; id: string };
 
-export interface ParsedOntology {
-  triples: LocatedTriple[];
-  /** Top-level Turtle statements (`subject … .`), in file order. */
-  statements: LineSpan[];
-  lineCount: number;
-}
-
-// ── The loaded ontology ─────────────────────────────────────────────────────
-/** A value as the UI shows it: an IRI, a literal, an anonymous node, or an RDF list. */
-export type NodeValue =
-  | { type: 'iri'; iri: string }
-  | { type: 'literal'; value: string; language?: string; datatype?: string }
-  | { type: 'expression'; id: string }
-  | { type: 'list'; items: NodeValue[] };
-
-/** The loaded file as plain triples, built once per file version (in a Web Worker) and kept in Redux. */
+/** The loaded file: every written triple and where (from the store's line graphs, see rdf/lines.ts). Plain JSON. */
 export interface OntologyModel {
-  /** Triples, lines and incoming links per node: the file's lines for the source view, issues and links. */
-  document: RdfDocument;
+  triples: FileTriple[];
+  lineCount: number;
 }
 
 // ── Comments (GitHub Issues) ────────────────────────────────────────────────

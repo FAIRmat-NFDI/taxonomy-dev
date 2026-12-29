@@ -1,32 +1,26 @@
 /** What a SPARQL query returned, reduced to what the graph needs. Plain data (crosses the worker boundary). */
 export type SparqlResult =
-  | { kind: 'select'; rows: number; variables: string[]; iris: string[]; table: SelectRow[]; literals: SelectLiterals[] }
+  | { kind: 'select'; rows: number; variables: string[]; iris: string[]; table: SelectRow[] }
   | { kind: 'construct'; rows: number; iris: string[]; triples: GraphTriple[] }
   | { kind: 'ask'; value: boolean };
 
-/** One SELECT row: each bound variable's value (an IRI, a blank-node id or a literal's text). */
-export type SelectRow = Record<string, string>;
-/** Per SELECT row, its variables bound to a literal: their language tag ('' = none). */
-export type SelectLiterals = Record<string, string>;
-
 /**
- * A CONSTRUCT triple (h r t), e.g. from a graph preset. Terms are IRIs or blank-node ids (the model's ids,
- * see sparqlStore.ts); a literal object is flagged.
+ * One SELECT row: each bound variable's value (an IRI, a blank-node id or a literal's text). A query that needs to
+ * tell a literal from a node says so in its own columns (e.g. ?value and ?lang for literals, ?t for nodes).
  */
+export type SelectRow = Record<string, string>;
+
+/** A CONSTRUCT triple (h r t), e.g. from a graph preset: IRIs, blank-node ids (the parser's) or literal text. */
 export interface GraphTriple {
   subject: string;
   predicate: string;
   object: string;
-  literal?: true;
-  /** A literal's language tag. */
-  language?: string;
 }
 
 /** Minimal RDF/JS term shape (Oxigraph terms implement it). */
 interface Term {
   termType: string;
   value: string;
-  language?: string;
 }
 interface QuadLike {
   subject: Term;
@@ -43,7 +37,7 @@ export function isGraphQuery(query: string): boolean {
 /**
  * Oxigraph's `query()` output → SparqlResult. SELECT rows are Maps (variable → term), CONSTRUCT /
  * DESCRIBE return quads, ASK a boolean. `iris` holds IRIs only; CONSTRUCT `triples` keep every triple (blank
- * nodes by id, literals flagged), SELECT `table` each row's values. `query`: an empty array is a SELECT's or a CONSTRUCT's; the query tells.
+ * nodes by id), SELECT `table` each row's values. `query`: an empty array is a SELECT's or a CONSTRUCT's; the query tells.
  */
 export function toSparqlResult(output: unknown, query?: string): SparqlResult {
   if (typeof output === 'boolean') return { kind: 'ask', value: output };
@@ -58,27 +52,20 @@ export function toSparqlResult(output: unknown, query?: string): SparqlResult {
     for (const q of output as QuadLike[]) {
       add(q.subject);
       add(q.object);
-      const t: GraphTriple = { subject: q.subject.value, predicate: q.predicate.value, object: q.object.value };
-      if (q.object.termType === 'Literal') t.literal = true;
-      if (q.object.language) t.language = q.object.language;
-      triples.push(t);
+      triples.push({ subject: q.subject.value, predicate: q.predicate.value, object: q.object.value });
     }
     return { kind: 'construct', rows: output.length, iris: [...iris], triples };
   }
   const variables = new Set<string>();
   const table: SelectRow[] = [];
-  const literals: SelectLiterals[] = [];
   for (const row of output as Map<string, Term>[]) {
     const values: SelectRow = {};
-    const literal: SelectLiterals = {};
     for (const [name, term] of row) {
       variables.add(name);
       add(term);
       if (term) values[name] = term.value;
-      if (term?.termType === 'Literal') literal[name] = term.language ?? '';
     }
     table.push(values);
-    literals.push(literal);
   }
-  return { kind: 'select', rows: output.length, variables: [...variables], iris: [...iris], table, literals };
+  return { kind: 'select', rows: output.length, variables: [...variables], iris: [...iris], table };
 }

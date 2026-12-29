@@ -2,8 +2,10 @@ PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
 
-CONSTRUCT { ?s ?via ?x . ?x ?p ?o . ?x a ?xkind }
+# A flattened link is derived from the nested node or list it was written on (prov:wasDerivedFrom: where the file writes it).
+CONSTRUCT { ?s ?via ?x . ?x ?p ?o . ?x a ?xkind . _:from a rdf:Statement ; rdf:subject ?x ; rdf:predicate ?p ; rdf:object ?o ; prov:wasDerivedFrom ?src }
 WHERE {
   ?s ?via ?x .
   FILTER(isIRI(?s) && isBlank(?x))
@@ -25,9 +27,9 @@ WHERE {
   OPTIONAL {
     ?x (owl:onProperty|owl:someValuesFrom|owl:allValuesFrom|owl:hasValue|owl:onClass|owl:onDataRange|owl:intersectionOf|owl:unionOf|owl:complementOf|owl:datatypeComplementOf|owl:oneOf|owl:onDatatype|owl:withRestrictions|owl:inverseOf|owl:qualifiedCardinality|owl:minQualifiedCardinality|owl:maxQualifiedCardinality|rdf:first|rdf:rest)* ?n .
     FILTER(isBlank(?n))
-    { ?n ?p ?o FILTER(?p NOT IN (rdf:type, rdf:first, rdf:rest)) }
+    { ?n ?p ?o FILTER(?p NOT IN (rdf:type, rdf:first, rdf:rest)) BIND(?n AS ?src) }
     UNION
-    { ?n ?p ?list . ?list rdf:first [] . ?list rdf:rest*/rdf:first ?o FILTER(?p NOT IN (rdf:first, rdf:rest)) }
+    { ?n ?p ?list . ?list rdf:first [] . ?list rdf:rest*/rdf:first ?o FILTER(?p NOT IN (rdf:first, rdf:rest)) BIND(?list AS ?src) }
     FILTER(isIRI(?o) && ?o != ?s)
     FILTER(!REGEX(STR(?o), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
     FILTER EXISTS {

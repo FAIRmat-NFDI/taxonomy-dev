@@ -40,10 +40,10 @@ describe('SPARQL (Oxigraph) → graph result', () => {
     expect(r.table).toContainEqual({ c: `${NS}Layer` });
   });
 
-  it('CONSTRUCT: a literal keeps its language tag', () => {
+  it('CONSTRUCT: triples are plain h r t values (no term flags: queries say what they need in their own output)', () => {
     const r = run('CONSTRUCT { ?s rdfs:label ?l } WHERE { ?s rdfs:label ?l FILTER(lang(?l) != "") } LIMIT 1');
     if (r.kind !== 'construct') throw new Error(r.kind);
-    expect(r.triples[0]).toMatchObject({ literal: true, language: expect.stringMatching(/^[a-z]/) });
+    expect(Object.keys(r.triples[0]!).sort()).toEqual(['object', 'predicate', 'subject']);
   });
 
   it('CONSTRUCT: subjects and objects of the quads', () => {
@@ -56,9 +56,9 @@ describe('SPARQL (Oxigraph) → graph result', () => {
     expect(run(`ASK { :Sample a owl:Class }`)).toEqual({ kind: 'ask', value: true });
   });
 
-  it('SELECT rows keep which values are literals (and their language)', () => {
-    const r = toSparqlResult(store.query('SELECT ?s ?l WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#label> ?l } LIMIT 3'));
-    expect(r.kind === 'select' && r.literals.length === 3 && r.literals.every((l) => 'l' in l && !('s' in l))).toBe(true);
+  it('SELECT rows are values only: a query that tells a literal from a node says so in its own columns', () => {
+    const r = toSparqlResult(store.query('SELECT ?s ?value ?lang WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#label> ?value BIND(LANG(?value) AS ?lang) } LIMIT 3'));
+    expect(r.kind === 'select' && r.table.length === 3 && r.table.every((row) => typeof row.value === 'string' && 'lang' in row)).toBe(true);
   });
 
   it('syntax errors throw', () => {

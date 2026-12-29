@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { EMPTY_STYLE, graphFromRows, hrtRows, isIri, nodeFacts, presetsApi, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
+import { DEFAULT_MAP, drawnBy, EMPTY_STYLE, graphFromRows, isIri, nodeFacts, presetsApi, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
 import { useOntology } from './useOntology';
 
 /**
@@ -37,13 +37,13 @@ export function useSelectedView(): [string | null, (id: string | null) => void] 
 
 /**
  * The graph a view draws for one file version: its base's queries (if it adds to the base) and its own CONSTRUCT
- * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (h r t rows: the graph),
+ * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (raw rows, read through its map: the graph),
  * its labels, tree, chips and deprecated queries (SELECT rows; null = none). `ownKinds`: node kinds of what its own
  * queries made. Disabled for no view or no text.
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
   return useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.labels, preset?.tree, preset?.chips, preset?.deprecated, version],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.deprecated, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
@@ -52,20 +52,20 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
       const baseRules = preset!.base?.rules ?? [];
       const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips, preset!.deprecated];
       const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, lists.filter((q) => q !== undefined));
-      const [draw, names, tree, chips, deprecated] = lists.map((q) => (q === undefined ? null : { table: run.tables.shift()!, literals: run.literals.shift()! }));
-      const graph = graphFromRows(model, draw ? hrtRows(draw.table, draw.literals) : [], new Set((deprecated?.table ?? []).map((row) => row.item!).filter(Boolean)));
+      const [draw, names, tree, chips, deprecated] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
+      const graph = graphFromRows(model, draw ?? [], preset!.map ?? DEFAULT_MAP, new Set((deprecated ?? []).map((row) => row.item!).filter(Boolean)));
       // Kinds of what its own queries made (they may only add links between things the base typed).
-      const own = new Set(run.perRule.slice(baseRules.length).flat().flatMap((t) => [t.subject, t.object]));
+      const own = drawnBy(graph, run.perRule.slice(baseRules.length).flat());
       const ownKinds = [...new Set(graph.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];
       // What the labels query calls things (also those the graph does not draw), for node pages and links.
       const labels: Record<string, string> = {};
       const kinds: Record<string, string> = {};
-      for (const row of names?.table ?? []) {
+      for (const row of names ?? []) {
         if (!row.item) continue;
         if (row.label) labels[row.item] ??= row.label;
         if (row.kind) kinds[row.item] ??= row.kind;
       }
-      return { graph, labels, kinds, ownKinds, tree: tree?.table ?? null, chips: chips?.table ?? null };
+      return { graph, labels, kinds, ownKinds, tree, chips };
     },
   });
 }

@@ -1,25 +1,33 @@
-import type { LocatedTriple } from '../types';
+import type { Term } from 'n3';
+import type { LineSpan } from '../types';
+import type { LocatedQuad } from './parser';
 
 /** The RDF/JS term factory of an Oxigraph build ('oxigraph' in node, 'oxigraph/web.js' in the worker). */
 export interface TermFactory<Q> {
   namedNode(iri: string): unknown;
   blankNode(id: string): unknown;
   literal(value: string, languageOrDatatype?: unknown): unknown;
-  quad(subject: unknown, predicate: unknown, object: unknown): Q;
+  quad(subject: unknown, predicate: unknown, object: unknown, graph?: unknown): Q;
 }
 
 /**
- * The app's own parse as store quads. Blank nodes keep the parser's ids (b0, b1, …), so a query returns the
- * same ids as the ontology model's expressions — and blank nodes stay blank nodes (isBlank / isIRI unchanged).
+ * Where a triple is written, as a named graph: `urn:line:<line>#<block start>-<block end>` (the line that completed
+ * it, and its statement block). The adaptor's only format; `lines.ts` reads it back.
  */
-export function storeQuads<Q>(triples: LocatedTriple[], f: TermFactory<Q>): Q[] {
-  const term = (t: LocatedTriple['object']) =>
-    t.termType === 'NamedNode'
-      ? f.namedNode(t.value)
-      : t.termType === 'BlankNode'
-        ? f.blankNode(t.value)
-        : f.literal(t.value, t.language ?? (t.datatype ? f.namedNode(t.datatype) : undefined));
-  return triples.map((t) => f.quad(term(t.subject), f.namedNode(t.predicate.value), term(t.object)));
+export const lineGraph = (line: number, block: LineSpan) => `urn:line:${line}#${block.start}-${block.end}`;
+
+/**
+ * The file as store quads: every triple in the default graph (what every query reads), and again in the named graph
+ * of where it is written (the reverse lookup: `GRAPH ?g { … }`). A triple written twice is in both places' graphs.
+ * Blank nodes keep the parser's ids (b0, b1, …), so they are the same in every result and URL.
+ */
+export function storeQuads<Q>(located: LocatedQuad[], f: TermFactory<Q>): Q[] {
+  const term = (t: Term) =>
+    t.termType === 'NamedNode' ? f.namedNode(t.value) : t.termType === 'BlankNode' ? f.blankNode(t.value) : f.literal(t.value, t.termType === 'Literal' ? t.language || f.namedNode(t.datatype.value) : undefined);
+  return located.flatMap(({ quad, line, block }) => {
+    const [s, p, o] = [term(quad.subject), f.namedNode(quad.predicate.value), term(quad.object)];
+    return [f.quad(s, p, o), f.quad(s, p, o, f.namedNode(lineGraph(line, block)))];
+  });
 }
 
 /** The parts of an Oxigraph store a rule chain needs (web and node builds both fit). */

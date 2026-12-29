@@ -49,6 +49,9 @@ style/*.css             the look; 10-owl.css: one rule per kind (e.g. owl:Class)
   - Any other view replaces the default view.
 - **`draw`**: the SELECT that turns the chain's output into nodes and links (h r t rows, see below). The default
   view needs one.
+- **`map`** (optional): which of the draw query's columns gives which part of the picture, e.g.
+  `{ "label": "name", "legend": "kindName" }`. Keys: `label`, `kind`, `legend`, `order`, `stack`, `flags`, `from`;
+  each defaults to the column of the table below. A view that draws with the default view's query uses its map.
 - **`labels`**, **`tree`**, **`chips`**, **`details`**, **`relations`**, **`deprecated`**, **`ontology`**, **`summary`**:
   one query file each for names and kinds, the side panels, the deprecated things, the ontology itself and the summary
   (see below). A view without its own uses the default view's.
@@ -59,19 +62,22 @@ Unknown keys, a missing file or a refused query are errors, and they name the vi
 
 The app knows no vocabulary. A view's `graph` queries build its output (CONSTRUCT, one chain: each query sees the
 file and what the queries before it made); then its SELECT queries read the file and that output. They see the
-output alone as `GRAPH ?out { … }`. The graph is the rows of the `draw` query, h r t:
+output alone as `GRAPH ?out { … }`. The graph is the rows of the `draw` query, raw: the app reads `?h ?r ?t` and
+takes every other column through the view's `map` (defaults below):
 
 | Variable | A node row (`?h` alone) | A link row (`?h ?r ?t`) |
 |---|---|---|
 | `?h` | the node (IRI or blank) | the source |
-| `?r`, `?t` | | the predicate and the target (literals and self links are skipped) |
+| `?r`, `?t` | | the predicate and the target, a node (leave literals out; self links are skipped) |
 | `?label` | its name (else its IRI) | its name |
 | `?kind` | its kind for the legend and style (`node[kind = "owl:Class"]`; else "resource") | its kind (else `?r`) |
 | `?kindName`, `?order` | the kind's legend name and order | the same |
 | `?up` | | `true`: points up a hierarchy, the layout stacks along it |
 | `?flags` | words that style sheets select on (`"core draft"` → `node[?core]`) | |
+| `?from` | | a link the view derived: the file node it came from (see below) |
 
 - Several rows for one node: the one with the lowest `?order` names it (its kind, label).
+- One link per triple and name: two links of one triple with different names stay two.
 - **External:** a node with no triples about it in the file (only pointed at) is drawn with a dashed outline
   (`node[?external]`); **blank** nodes are drawn smaller (`node[?blank]`).
 - The graph draws every IRI the draw query outputs: leave out what should not be a node yourself.
@@ -83,6 +89,24 @@ order. `owl/labels.rq` names anonymous OWL expressions by their text, one level 
 A test keeps the default graph from changing unnoticed (`../rdf/presetBase.test.ts`). If the default view's queries
 fail, the error is shown and nothing is drawn: the app has no graph of its own.
 
+## Where the file writes it: the line graphs
+
+The app loads the file into the SPARQL store twice over: every triple in the default graph (what every query reads),
+and again in a named graph for where it is written, `urn:line:<line>#<block start>-<block end>` (the line that
+completed it and its statement block). Node pages ("Defined at"), the Turtle tab, issues and links find their lines
+by exact term in these graphs, never by a name:
+
+- **A node:** its triples' places (an IRI's statement blocks; an anonymous node's lines, the anonymous nodes inside
+  it included).
+- **A link:** its triple's places. A link the view **derived** (a restriction drawn as "has part some B", a list's
+  members, a flattened expression) is not a triple of the file: the rule that makes it says where it came from, as a
+  statement, `[] rdf:subject ?h ; rdf:predicate ?r ; rdf:object ?t ; prov:wasDerivedFrom ?source`, and the draw query
+  returns that `?source` as `?from`. The app then shows `?source`'s lines. A derived link without one has no lines.
+- **A query** can read the places itself: `GRAPH ?g { $this ?p ?o } FILTER(STRSTARTS(STR(?g), "urn:line:"))`,
+  `STRBEFORE(STRAFTER(STR(?g), "urn:line:"), "#")` is the line (`owl/relations.rq` does this for `?line`).
+- A triple written twice is in both places' graphs. A test checks that every link of every built-in view resolves to
+  file lines that write it (`../rdf/presetBase.test.ts`).
+
 ## The side panels
 
 Each panel is one query, and its result variables are the contract:
@@ -92,11 +116,11 @@ Each panel is one query, and its result variables are the contract:
 | `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). A `/` nests groups: `"Axioms/Disjoint classes"` is a group inside the group "Axioms". |
 | `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
 | Names (`labels`) | `SELECT ?item ?label ?kind` | Names and kind names of things for node pages, value links and issues, also of things the graph does not draw. |
-| Overview rows (`details`) | `SELECT ?h ?r ?t ?label` | One row per `?r`, in row order (`ORDER BY`), named by `?label`; `$this` is the selected IRI. |
+| Overview rows (`details`) | `SELECT ?h ?r ?t ?value ?lang ?label` | One row per `?r`, in row order (`ORDER BY`), named by `?label`; `$this` is the selected IRI. A value is a node (`?t`) or a literal (`?value`, with `?lang`). |
 | Deprecated things (`deprecated`) | `SELECT ?item` | These things are hidden from the graph, the tree and the chips unless "Show deprecated" is on (`node[?deprecated]` in the style). |
 | The ontology itself (`ontology`) | `SELECT ?item ?label` | The summary's title, and what an issue is about when nothing is selected. Over the file alone. |
 | Summary (`summary`) | `SELECT ?label ?count` | The "Contents" rows of the summary, in row order. Over the file alone (so it counts what the file says, not what the view infers). |
-| Relations (`relations`) | `SELECT ?h ?r ?t ?label ?order` | Rows with `?h = $this`: its own links, by `?r` in row order. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
+| Relations (`relations`) | `SELECT ?h ?r ?t ?value ?lang ?label ?order ?line` | Rows with `?h = $this`: its own links, by `?r` in row order, each at its `?line`; a literal is `?value`. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
 - The draw, labels, tree, chips and deprecated queries run after the graph queries, in the same chain, so they also

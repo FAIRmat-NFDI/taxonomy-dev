@@ -20,7 +20,7 @@ function Value({ model, source, value }: { model: OntologyModel; source: LoadedS
   if (value.kind === 'value')
     return (
       <Box>
-        <ValueView model={model} value={value.value} />
+        <ValueView value={value.value} />
         {line}
       </Box>
     );
@@ -70,7 +70,7 @@ export function RelationsSection({ model, text, source, nodeId }: RelationsSecti
   const rows: PropertyRow[] = useMemo(
     () =>
       run.data
-        ? relationRows(model, nodeId, run.data).map((row) => ({
+        ? relationRows(nodeId, run.data).map((row) => ({
             label: row.label,
             value: (
               <Stack spacing={0.75}>

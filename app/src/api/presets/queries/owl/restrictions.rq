@@ -2,8 +2,10 @@ PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
 
-CONSTRUCT { _:link a rdf:Statement ; rdf:subject ?s ; rdf:predicate ?q ; rdf:object ?target ; rdfs:label ?label }
+# A labelled link from the class to the filler, derived from the restriction ?r (prov:wasDerivedFrom: where the file writes it).
+CONSTRUCT { _:link a rdf:Statement ; rdf:subject ?s ; rdf:predicate ?q ; rdf:object ?target ; rdfs:label ?label ; prov:wasDerivedFrom ?r }
 WHERE {
   VALUES (?q ?word) {
     (owl:someValuesFrom "some") (owl:allValuesFrom "only") (owl:hasValue "value")

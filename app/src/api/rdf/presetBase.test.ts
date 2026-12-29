@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadPresets } from '../presets';
+import { linkSpans, spansOf } from './lines';
 import { runView } from './runView.testing';
 
 const count = (list: string[]) => Object.fromEntries([...new Set(list)].sort().map((k) => [k, list.filter((x) => x === k).length]));
@@ -53,6 +54,29 @@ describe('the default view (OWL queries, read by the generic graph)', () => {
       ['Axioms', 9],
     ]);
     expect(ontology).toEqual({ id: 'https://example.org/fairmat/playground', label: 'Taxonomy Playground showcase' });
-    expect([model.document.lineCount, model.document.tripleCount]).toEqual([445, 582]);
+    expect([model.lineCount, model.triples.length]).toEqual([445, 582]);
+  });
+});
+
+describe('the reverse lookup: every drawn link back to where the file writes it', () => {
+  it('in every built-in view, each link resolves to file lines that write it (never a guess, never nowhere)', async () => {
+    const text = readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8');
+    const lines = text.split('\n');
+    const set = await loadPresets();
+    for (const view of [set.base, ...set.presets]) {
+      const { graph, model } = await runView(text, view);
+      const missing = graph.edges.filter((e) =>
+        !linkSpans(model, e).some((span) =>
+          e.target.includes(':')
+            ? // A named target: its name is on those lines (its triple, or the restriction / list / expression it was derived from).
+              lines.slice(span.start - 1, span.end).join('\n').includes(e.target.replace(/^.*[#/]/, ''))
+            : // An anonymous target: those lines touch its own lines.
+              spansOf(model, e.target).some((b) => span.start <= b.end + 1 && b.start <= span.end),
+        ),
+      );
+      expect({ view: view.id, missing: missing.map((e) => e.id) }).toEqual({ view: view.id, missing: [] });
+      // The OWL views derive links (restrictions, lists, nested expressions) and name their source (?from).
+      if (view.id !== 'taxonomy') expect(graph.edges.filter((e) => e.from).length).toBeGreaterThan(0);
+    }
   });
 });

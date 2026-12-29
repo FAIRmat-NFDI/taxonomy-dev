@@ -10,21 +10,15 @@ const TTL = `
 :Specimen a owl:Class ; rdfs:subClassOf :Sample .
 `;
 
-describe('parseTurtle', () => {
-  it('parses turtle into plain triples', async () => {
-    const result = await parseTurtle(TTL);
-
-    expect(result.triples).toHaveLength(4);
-    expect(result.triples).toContainEqual(
-      expect.objectContaining({
-        subject: { termType: 'NamedNode', value: 'https://example.org/onto#Specimen' },
-        predicate: { termType: 'NamedNode', value: 'http://www.w3.org/2000/01/rdf-schema#subClassOf' },
-      }),
-    );
-    expect(result.triples.filter((t) => t.predicate.value === 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type' && t.object.value === 'http://www.w3.org/2002/07/owl#Class')).toHaveLength(2);
+describe('parseTurtle (the RDF adaptor\'s reading half)', () => {
+  it('reads every triple as an N3 quad', async () => {
+    const quads = (await parseTurtle(TTL)).map((q) => q.quad);
+    expect(quads).toHaveLength(4);
+    expect(quads.some((q) => q.subject.value === 'https://example.org/onto#Specimen' && q.predicate.value === 'http://www.w3.org/2000/01/rdf-schema#subClassOf')).toBe(true);
+    expect(quads.find((q) => q.object.termType === 'Literal')?.object).toMatchObject({ value: 'Sample', language: 'en' });
   });
 
-  it('records the line of every triple and the span of every statement', async () => {
+  it('records the line of every triple and its statement block', async () => {
     const ttl = [
       '@prefix : <https://example.org/onto#> .', // 1
       ':A a :C ;', // 2
@@ -35,23 +29,18 @@ describe('parseTurtle', () => {
       ':E :p ( :x', // 7
       '  :y ) .', // 8
     ].join('\n');
-    const { triples, statements } = await parseTurtle(ttl);
-    const at = (s: string, p: string) => triples.find((t) => t.subject.value.endsWith(s) && t.predicate.value.endsWith(p));
-
-    expect(statements).toEqual([
-      { start: 2, end: 5 },
-      { start: 7, end: 8 },
-    ]);
-    expect(at('#A', 'type')).toMatchObject({ line: 2, statement: 0 });
+    const located = await parseTurtle(ttl);
+    const at = (s: string, p: string) => located.find(({ quad }) => quad.subject.value.endsWith(s) && quad.predicate.value.endsWith(p));
+    expect(at('#A', 'type')).toMatchObject({ line: 2, block: { start: 2, end: 5 } });
     expect(at('#A', '#p')?.line).toBe(4); // completed at the closing "]"
-    expect(triples.find((t) => t.object.value.endsWith('#D'))).toMatchObject({ line: 5, statement: 0 });
-    expect(at('#E', '#p')).toMatchObject({ line: 8, statement: 1 });
+    expect(located.find(({ quad }) => quad.object.value.endsWith('#D'))).toMatchObject({ line: 5, block: { start: 2, end: 5 } });
+    expect(at('#E', '#p')).toMatchObject({ line: 8, block: { start: 7, end: 8 } });
   });
 
   it('numbers blank nodes per parse, so ids are stable for the same text', async () => {
     const ttl = '[] a <https://example.org/onto#Z> .';
     const [a, b] = await Promise.all([parseTurtle(ttl), parseTurtle(ttl)]);
-    expect(a.triples[0]!.subject.value).toBe(b.triples[0]!.subject.value);
+    expect(a[0]!.quad.subject.value).toBe(b[0]!.quad.subject.value);
   });
 
   it('wraps syntax errors in AppError', async () => {

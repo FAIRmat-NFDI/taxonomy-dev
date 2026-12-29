@@ -1,23 +1,26 @@
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
 
 # The OWL view's graph as h r t rows (presets/README.md), from what the view's queries made (GRAPH ?out):
-#  links   every triple there (not types, names or the labelled-link statements); rdf:Statement = a labelled link;
-#          "x a T" only when T is drawn anyway (typed itself, or linked)
+#  links   every triple there (not types, names or statements); an rdf:Statement with an rdfs:label = a labelled link;
+#          "x a T" only when T is drawn anyway (typed itself, or linked). ?from: the file node a link was derived from
+#          (a statement's prov:wasDerivedFrom), so the reverse lookup finds where the file writes it.
 #  nodes   every typed thing and every end of a link, one row per type: the table below names the kind and
 #          orders the legend; the node shows the kind ordered first
-SELECT ?h ?r ?t ?label ?kind ?kindName ?order ?up
+SELECT ?h ?r ?t ?label ?kind ?kindName ?order ?up ?from
 WHERE {
   {
     {
       GRAPH ?out { ?h ?r ?t }
       FILTER(!isLiteral(?t) && ?h != ?t && ?r != rdf:type)
       FILTER NOT EXISTS { GRAPH ?out { ?h a rdf:Statement } }
+      OPTIONAL { GRAPH ?out { ?derived rdf:subject ?h ; rdf:predicate ?r ; rdf:object ?t ; prov:wasDerivedFrom ?from } }
     }
     UNION
     {
-      GRAPH ?out { ?st a rdf:Statement ; rdf:subject ?h ; rdf:predicate ?r ; rdf:object ?t . OPTIONAL { ?st rdfs:label ?said } }
+      GRAPH ?out { ?st a rdf:Statement ; rdf:subject ?h ; rdf:predicate ?r ; rdf:object ?t ; rdfs:label ?said . OPTIONAL { ?st prov:wasDerivedFrom ?from } }
       FILTER(?h != ?t)
     }
     UNION
@@ -26,7 +29,7 @@ WHERE {
       FILTER(?t != rdf:Statement && ?h != ?t)
       FILTER EXISTS {
         GRAPH ?out {
-          { ?t a ?any } UNION { ?t ?p1 ?o1 FILTER(?p1 != rdf:type && !isLiteral(?o1)) } UNION { ?s2 ?p2 ?t FILTER(?p2 NOT IN (rdf:type, rdf:predicate)) }
+          { ?t a ?any } UNION { ?t ?p1 ?o1 FILTER(?p1 != rdf:type && !isLiteral(?o1)) } UNION { ?s2 ?p2 ?t FILTER(?p2 NOT IN (rdf:type, rdf:predicate, prov:wasDerivedFrom)) }
         }
       }
       BIND(rdf:type AS ?r)
@@ -42,7 +45,7 @@ WHERE {
         GRAPH ?out {
           { ?h a ?a FILTER(?a != rdf:Statement) }
           UNION { ?h ?p ?o FILTER(!isLiteral(?o) && ?p NOT IN (rdf:type, rdf:subject, rdf:predicate, rdf:object) && ?h != ?o) FILTER NOT EXISTS { ?h a rdf:Statement } }
-          UNION { ?s ?p ?h FILTER(!isLiteral(?h) && ?p NOT IN (rdf:type, rdf:predicate) && ?s != ?h) }
+          UNION { ?s ?p ?h FILTER(!isLiteral(?h) && ?p NOT IN (rdf:type, rdf:predicate, prov:wasDerivedFrom) && ?s != ?h) }
         }
       }
     }

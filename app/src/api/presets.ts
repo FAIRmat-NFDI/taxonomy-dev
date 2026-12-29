@@ -3,8 +3,8 @@ import { getFile, getPublicFile, listTree } from './github/repository';
 import type { LoadedSource } from './ontology';
 import type { ReadMode } from './types';
 import { endRuleChain, runSparql } from './rdf/sparql';
-import { hrtRows, type HrtRow } from './rdf/graph';
-import type { GraphTriple, SelectLiterals, SelectRow } from './rdf/sparqlResult';
+import { DEFAULT_MAP, type ColumnMap } from './rdf/graph';
+import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
 import { bindThis, checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
 
@@ -43,7 +43,7 @@ export const APP_PRESET_FILES: PresetFiles = {
 /** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
 const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'draw', 'labels', 'tree', 'chips', 'details', 'relations', 'deprecated', 'ontology', 'summary']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'draw', 'labels', 'tree', 'chips', 'details', 'relations', 'deprecated', 'ontology', 'summary']);
 /** Widget query files and the query form each must have. */
 const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', relations: 'SELECT', deprecated: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['views']);
@@ -103,6 +103,9 @@ export function parseViews(
     if (view.description !== undefined && typeof view.description !== 'string') fail(`view ${name}: "description" must be text.`);
     for (const flag of ['default', 'hidden'] as const) if (view[flag] !== undefined && typeof view[flag] !== 'boolean') fail(`view ${name}: "${flag}" must be true or false.`);
     if (view.show !== undefined && !isTextList(view.show)) fail(`view ${name}: "show" must list node kinds.`);
+    const map = (view.map ?? {}) as Record<string, unknown>;
+    if (typeof map !== 'object' || Array.isArray(map) || Object.entries(map).some(([k, v]) => !Object.hasOwn(DEFAULT_MAP, k) || typeof v !== 'string' || !/^\w+$/.test(v)))
+      fail(`view ${name}: "map" names draw-query columns: ${Object.keys(DEFAULT_MAP).map((k) => `"${k}"`).join(', ')} → a column name.`);
     const graph = view.graph;
     if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
     const read = (path: string, form: 'CONSTRUCT' | 'SELECT' = 'CONSTRUCT') => {
@@ -119,7 +122,8 @@ export function parseViews(
       if (typeof view[key] !== 'string') fail(`view ${name}: "${key}" must name one query file.`);
       widgets[key] = read(view[key] as string, form);
     }
-    const preset = { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules, ...widgets };
+    const columns: ColumnMap = { ...DEFAULT_MAP, ...(map as Partial<ColumnMap>) };
+    const preset = { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules, ...(view.map ? { map: columns } : {}), ...widgets };
     return { preset, graph: graph as string[], isDefault: view.default === true, file };
   });
   const defaults = parsed.filter((p) => p.isDefault);
@@ -127,7 +131,11 @@ export function parseViews(
   const base = defaults[0]!;
   // Without a draw query the graph would stay empty without a word.
   if (!base.preset.draw) failIn(base.file)(`view ${base.preset.id}: the default view needs "draw" (the query that draws its graph).`);
-  for (const p of parsed) for (const key of Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>) p.preset[key] ??= base.preset[key];
+  for (const p of parsed) {
+    // The map goes with the draw query: a view that draws with the default view's query reads its columns the same way.
+    if (!p.preset.draw && !p.preset.map && base.preset.map) p.preset.map = base.preset.map;
+    for (const key of Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>) p.preset[key] ??= base.preset[key];
+  }
   const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
   return {
     warnings,
@@ -263,10 +271,9 @@ export async function runPresetRules(
   text: string,
   version: string,
   selects: string[] = [],
-): Promise<{ perRule: GraphTriple[][]; tables: SelectRow[][]; literals: SelectLiterals[][] }> {
+): Promise<{ perRule: GraphTriple[][]; tables: SelectRow[][] }> {
   const perRule: GraphTriple[][] = [];
   const tables: SelectRow[][] = [];
-  const literals: SelectLiterals[][] = [];
   let total = 0;
   const chain = `run-${chains++}`;
   try {
@@ -285,21 +292,20 @@ export async function runPresetRules(
       const result = await runSparql(text, version, query, RULE_TIMEOUT_MS, chain);
       if (result.kind !== 'select') throw new AppError('PARSE_ERROR', `List query ${i + 1}: only SELECT queries can fill a list.`);
       tables.push(result.table);
-      literals.push(result.literals);
     }
   } finally {
     endRuleChain(chain);
   }
-  return { perRule, tables, literals };
+  return { perRule, tables };
 }
 
-/** A view's h r t query for one thing ($this = its IRI; details, relations): its rows. */
-export async function runForThing(query: string, iri: string, text: string, version: string): Promise<HrtRow[]> {
+/** A view's h r t query for one thing ($this = its IRI; details, relations): its rows, raw. */
+export async function runForThing(query: string, iri: string, text: string, version: string): Promise<SelectRow[]> {
   const problem = checkRule(query, 'SELECT');
   if (problem) throw new AppError('PARSE_ERROR', `Query for the selected thing: ${problem}`);
   const result = await runSparql(text, version, bindThis(query, iri), RULE_TIMEOUT_MS);
   if (result.kind !== 'select') throw new AppError('PARSE_ERROR', 'Query for the selected thing: only SELECT queries are allowed.');
-  return hrtRows(result.table, result.literals);
+  return result.table;
 }
 
 /** A view's SELECT query over the file alone (not the view's chain): its rows. */

@@ -1,10 +1,10 @@
 import { Chip, Link } from '@mui/material';
-import type { NodeValue, OntologyModel } from '@/api';
+import type { NodeValue } from '@/api';
 import { useNodeFacts } from '@/hooks/usePresets';
 import { NodeLink } from './NodeLink';
 
 /** A value: a literal (with language), a link to a node of the file (by its name in the view), or an external IRI (as it is). */
-export function ValueView({ model, value }: { model: OntologyModel; value: NodeValue }) {
+export function ValueView({ value }: { value: NodeValue }) {
   const { facts } = useNodeFacts();
   switch (value.type) {
     case 'literal':
@@ -27,7 +27,5 @@ export function ValueView({ model, value }: { model: OntologyModel; value: NodeV
     }
     case 'expression':
       return <NodeLink id={value.id}>{facts(value.id)?.label ?? value.id}</NodeLink>;
-    case 'list':
-      return <>({value.items.map((v, i) => (i ? [', ', <ValueView key={i} model={model} value={v} />] : <ValueView key={i} model={model} value={v} />))})</>;
   }
 }

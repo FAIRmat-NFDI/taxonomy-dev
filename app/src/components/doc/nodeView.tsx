@@ -40,7 +40,8 @@ export function describeOntology(
   ontology: OntologyNode | null,
   summary: SelectRow[] | null,
 ): NodeView {
-  const { lineCount, tripleCount } = model.document;
+  const { lineCount } = model;
+  const tripleCount = model.triples.length;
   const sections: NodeView['sections'] = [
     {
       rows: [
