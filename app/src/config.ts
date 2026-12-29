@@ -13,11 +13,11 @@ const env = { ...import.meta.env, ...runtime };
 export interface Branding {
   /** App name: header, browser tab, /vocab title. */
   title: string;
-  /** Header logo: a file served by the app ("/branding/logo.svg") or an https URL; null = the bundled placeholder. */
+  /** Header logo: a file served by the app ("/branding/logo.svg") or an https URL; null = the bundled FAIRmat logo. */
   logoUrl: string | null;
   /** Target of the "About" button (https); null = no button. */
   aboutUrl: string | null;
-  /** MUI palette primary.main / secondary.main (#rgb or #rrggbb); null = the default brand colour. */
+  /** MUI palette primary.main / secondary.main (#rgb or #rrggbb); null = FAIRmat red / Area D. */
   primaryColor: string | null;
   secondaryColor: string | null;
   /** MUI typography.fontFamily (a bundled or system font); null = Titillium Web. */

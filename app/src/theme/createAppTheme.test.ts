@@ -5,21 +5,21 @@ import { fairmatBrand, fairmatColors, fontWeights, nomadBrand, nomadColors, with
 const VARIANTS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'subtitle1', 'subtitle2', 'body1', 'body2', 'button', 'caption', 'overline', 'nav'] as const;
 
 describe('createAppTheme', () => {
-  it('uses the NOMAD brand by default and exposes both official palettes', () => {
+  it('uses the FAIRmat brand by default (red, Area D) and exposes both official palettes', () => {
     const theme = createAppTheme();
 
-    expect(theme.palette.primary.main).toBe(nomadColors.primary);
-    expect(theme.palette.primary.dark).toBe(nomadColors.complementary);
-    expect(theme.palette.secondary.main).toBe(nomadColors.oasis);
+    expect(theme.palette.primary.main).toBe(fairmatColors.areaG);
+    expect(theme.palette.secondary.main).toBe(fairmatColors.areaD);
     expect(theme.palette.fairmat.areaG).toBe(fairmatColors.areaG);
     expect(theme.palette.nomad.camels).toBe(nomadColors.camels);
     expect(theme.vars).toBeDefined(); // CSS variables enabled
   });
 
-  it('switches to the FAIRmat brand without touching components', () => {
-    const theme = createAppTheme({ brand: fairmatBrand });
-    expect(theme.palette.primary.main).toBe(fairmatColors.areaG);
-    expect(theme.palette.nomad.primary).toBe(nomadBrand.primary.main);
+  it('switches to the NOMAD brand without touching components', () => {
+    const theme = createAppTheme({ brand: nomadBrand });
+    expect(theme.palette.primary.main).toBe(nomadColors.primary);
+    expect(theme.palette.primary.dark).toBe(nomadColors.complementary);
+    expect(theme.palette.fairmat.areaG).toBe(fairmatBrand.primary.main);
   });
 
   it("an institute's colours and font (config.branding) reach the MUI palette and typography", () => {

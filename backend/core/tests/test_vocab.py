@@ -83,6 +83,7 @@ def vocab_client(make_client, tmp_path):
         VITE_GH_OWNER="FAIRmat-NFDI",
         VITE_GH_REPO="ontology",
         VITE_GH_BRANCH="develop",
+        VITE_APP_TITLE="FAIRmat Properties Taxonomy",
     )
 
 
@@ -107,14 +108,14 @@ def test_one_url_machine_formats_by_accept_header(vocab_client):
 
 def test_browsers_get_the_web_app_with_term_metadata(vocab_client):
     page = vocab_client.get("/vocab/Sample", headers={"accept": "text/html,application/xhtml+xml"}).text
-    assert "<title>sample · FAIRTaxonomy vocabulary</title>" in page
+    assert "<title>sample · FAIRmat Properties Taxonomy vocabulary</title>" in page
     assert '<meta name="description" content="A portion of material' in page
     assert '<link rel="alternate" type="text/turtle" href="http://localhost:4000/vocab/Sample.ttl">' in page
     assert '<script type="application/ld+json">' in page
     assert '<script src="/runtime-config.js"></script>' in page and "<script>" not in page  # no inline scripts (CSP)
     js = vocab_client.get("/runtime-config.js")
     assert js.headers["content-type"].startswith("text/javascript")
-    assert 'window.__FAIRTAXONOMY__={"VITE_GH_OWNER": "FAIRmat-NFDI", "VITE_GH_REPO": "ontology", "VITE_GH_BRANCH": "develop", "VITE_API_BASE_URL": "/"}' in js.text
+    assert 'window.__FAIRTAXONOMY__={"VITE_GH_OWNER": "FAIRmat-NFDI", "VITE_GH_REPO": "ontology", "VITE_GH_BRANCH": "develop", "VITE_APP_TITLE": "FAIRmat Properties Taxonomy", "VITE_API_BASE_URL": "/"}' in js.text
 
 
 def test_whole_vocabulary(vocab_client):

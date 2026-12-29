@@ -240,6 +240,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
     http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(20, connect=5))
     services = Services(config, http)
     shell = AppShell(config.static_dir) if config.static_dir else None
+    vocab_title = f"{config.app_runtime.get('VITE_APP_TITLE') or 'Ontology'} vocabulary"  # browser tab of /vocab pages
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -513,7 +514,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
         return FROM_TYPE[chosen]
 
     def minimal_page(meta: dict[str, Any] | None, path: str) -> str:
-        title = html.escape((meta or {}).get("label") or "FAIRTaxonomy vocabulary")
+        title = html.escape((meta or {}).get("label") or vocab_title)
         iri = f"<p><code>{html.escape(meta['iri'])}</code></p>" if meta and meta.get("iri") else ""
         desc = f"<p>{html.escape(meta['description'])}</p>" if meta and meta.get("description") else ""
         links = " · ".join(f'<a href="{html.escape(path)}.{f["ext"]}">{f["ext"]}</a>' for f in FORMATS.values())
@@ -534,7 +535,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             if shell:
                 return HTMLResponse(
                     shell.render(
-                        title=f"{meta['label']} · FAIRTaxonomy vocabulary" if meta else "FAIRTaxonomy vocabulary",
+                        title=f"{meta['label']} · {vocab_title}" if meta else vocab_title,
                         description=meta.get("description") if meta else None,
                         alternates=[{"type": f["type"], "href": f"{path}.{f['ext']}"} for f in FORMATS.values()],
                         json_ld=await v.render_term(iri, "jsonld") if iri else None,
@@ -588,7 +589,7 @@ def create_app(config: Config | None = None, transport: httpx.AsyncBaseTransport
             # Browsers get a page (the app shows its own "not found"); machines get JSON.
             if not has_ext and best_type(req.headers.get("accept"), ["application/json", "text/html"]) == "text/html":
                 if shell:
-                    page = shell.render(title="Not found · FAIRTaxonomy vocabulary", description=message)
+                    page = shell.render(title=f"Not found · {vocab_title}", description=message)
                     return HTMLResponse(page, status_code=404, headers={"Vary": "Accept"})
                 return HTMLResponse(minimal_page({"label": "Not found", "description": message}, vocab_base), status_code=404)
             raise ApiError(404, "unknown_term", message)

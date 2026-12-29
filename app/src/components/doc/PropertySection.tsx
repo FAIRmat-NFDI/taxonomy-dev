@@ -34,7 +34,7 @@ export function PropertySection({ title, rows }: PropertySectionProps) {
           m: 0,
           p: 2,
           borderRadius: 2,
-          bgcolor: 'nomad.backgroundPrimary',
+          bgcolor: 'background.default',
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr)',
           columnGap: 3,
