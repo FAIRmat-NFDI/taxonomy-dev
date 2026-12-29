@@ -49,8 +49,8 @@ export function usePresetView({ model, text, version, showDeprecated, keep = nul
   const ownBase = loaded.data?.base ?? null;
   const baseQuery = usePresetGraph(ownBase, model, text, version, look);
   const ownBaseGraph = useMemo(
-    () => (baseQuery.data ? (showDeprecated ? baseQuery.data.graph : withoutDeprecated(model, baseQuery.data.graph, keep)) : null),
-    [model, baseQuery.data, showDeprecated, keep],
+    () => (baseQuery.data ? (showDeprecated ? baseQuery.data.graph : withoutDeprecated(baseQuery.data.graph, keep)) : null),
+    [baseQuery.data, showDeprecated, keep],
   );
   const waiting = !!text && (loaded.isPending || (!!ownBase && !ownBaseGraph && !baseQuery.error));
   const base = ownBaseGraph ?? EMPTY;
@@ -61,8 +61,8 @@ export function usePresetView({ model, text, version, showDeprecated, keep = nul
   const preset = presets.find((p) => p.id === presetId) ?? null;
   const query = usePresetGraph(preset, model, text, version, look);
   const drawn = useMemo(
-    () => (preset && query.data ? (showDeprecated ? query.data.graph : withoutDeprecated(model, query.data.graph, keep)) : null),
-    [model, preset, query.data, showDeprecated, keep],
+    () => (preset && query.data ? (showDeprecated ? query.data.graph : withoutDeprecated(query.data.graph, keep)) : null),
+    [preset, query.data, showDeprecated, keep],
   );
   const graph = drawn ?? base;
 

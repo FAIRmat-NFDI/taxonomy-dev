@@ -47,9 +47,9 @@ export const APP_PRESET_FILES: PresetFiles = {
 /** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
 const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details', 'relations']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details', 'relations', 'deprecated']);
 /** Widget query files and the query form each must have. */
-const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT', relations: 'CONSTRUCT' } as const;
+const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT', relations: 'CONSTRUCT', deprecated: 'SELECT' } as const;
 const TOP_KEYS = new Set(['views', 'names', 'hierarchy']);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 

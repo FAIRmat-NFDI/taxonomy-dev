@@ -28,8 +28,8 @@ interface NeighbourhoodGraphProps {
  */
 export default function NeighbourhoodGraph({ model, text, source, nodeId, onSelect }: NeighbourhoodGraphProps) {
   const [showDeprecated] = useShowDeprecated();
-  // A deprecated node opened directly keeps its own graph.
-  const keep = model.entities[nodeId]?.deprecated ? nodeId : null;
+  // The node opened always stays (also when it is deprecated).
+  const keep = nodeId;
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
   const { graph, loading, preset, presetRow, presetError, style } = usePresetView({

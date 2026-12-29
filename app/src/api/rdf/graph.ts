@@ -19,8 +19,10 @@ export interface GraphNode {
   /** Legend name and order of its kind (views/*.json names). */
   kindName?: string;
   kindOrder?: number;
-  /** Referenced, but not declared in this file. */
+  /** Referenced, but not defined in this file (no triples about it). */
   external: boolean;
+  /** One of the view's deprecated things (its "deprecated" query). */
+  deprecated?: true;
   /** Its rdf:type IRIs outside the OWL / RDF vocabularies, space-separated (for style sheets: node[types *= '…']). */
   types: string;
   /** An anonymous (blank) node (for style sheets: node[?blank]). */
@@ -75,7 +77,7 @@ export interface GraphLook {
  * `model` is the file's OWL 2 reading, used only for an anonymous expression's text and whether an IRI is
  * defined in this file.
  */
-export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], look: GraphLook = {}): OntologyGraph {
+export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], look: GraphLook = {}, deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
   const names = look.names ?? {};
   const hierarchy = new Set(look.hierarchy ?? []);
   const types = new Map<string, string[]>();
@@ -113,13 +115,14 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], l
     const own = types.get(id) ?? [];
     const rank = (t: string) => (named.includes(compact(t)) ? named.indexOf(compact(t)) : named.length + (isVocabulary(t) ? 1 : 0));
     const type = [...own].sort((a, b) => rank(a) - rank(b))[0];
-    const label = blank ? (model.expressions[id]?.text ?? labels.get(id) ?? '[ ]') : labelOf(id);
+    const label = blank ? (labels.get(id) ?? '[ ]') : labelOf(id);
     const base = {
       id,
       label: label.length > MAX_LABEL && blank ? `${label.slice(0, MAX_LABEL - 1)}…` : label,
-      external: !blank && !model.entities[id]?.declared,
+      external: !blank && !model.document.nodes[id]?.triples.length,
       types: own.filter((t) => !isVocabulary(t)).join(' '),
       ...(blank ? { blank: true } : {}),
+      ...(deprecated.has(id) ? { deprecated: true as const } : {}),
     };
     if (!type) return { ...base, kind: 'resource' };
     const kind = kindOf(type);
@@ -165,23 +168,30 @@ export function graphFromTriples(model: OntologyModel, triples: GraphTriple[], l
 }
 
 /**
- * The graph without deprecated entities and their links (except `keep`, e.g. the node being viewed).
- * Anonymous expressions that only a hidden entity pointed at go too.
+ * The graph without its deprecated nodes and their links (except `keep`, e.g. the node being viewed).
+ * Anonymous nodes that only a hidden node pointed at go too.
  */
-export function withoutDeprecated(model: OntologyModel, graph: OntologyGraph, keep: string | null = null): OntologyGraph {
-  const isDeprecated = (id: string) => !!model.entities[id]?.deprecated;
-  const isThing = (id: string) => !!model.entities[id];
-  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && isDeprecated(n.id)).map((n) => n.id));
+export function withoutDeprecated(graph: OntologyGraph, keep: string | null = null): OntologyGraph {
+  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && n.deprecated).map((n) => n.id));
   if (!hidden.size) return graph;
   const visible = graph.edges.filter((e) => !hidden.has(e.source) && !hidden.has(e.target));
   const targets = new Set(visible.map((e) => e.target));
-  for (const n of graph.nodes) if (!isThing(n.id) && !targets.has(n.id)) hidden.add(n.id);
+  for (const n of graph.nodes) if (n.blank && !targets.has(n.id)) hidden.add(n.id);
   return { nodes: graph.nodes.filter((n) => !hidden.has(n.id)), edges: visible.filter((e) => !hidden.has(e.source)) };
 }
 
-/** Graph node to centre on for a selected node id (a flattened restriction centres on its owner). */
+/**
+ * Graph node to centre on for a selected node id: itself, else for an anonymous node the nearest drawn node that
+ * points at it in the file, through anonymous nodes only (a flattened restriction centres on the thing it belongs to).
+ */
 export function graphRootFor(model: OntologyModel, graph: OntologyGraph, id: string): string | null {
-  if (graph.nodes.some((n) => n.id === id)) return id;
-  const owner = model.expressions[id]?.owners.find((o) => !!model.entities[o]);
-  return owner ?? null;
+  const drawn = new Set(graph.nodes.map((n) => n.id));
+  const isBlank = (n: string) => !n.includes(':');
+  const seen = new Set([id]);
+  for (let level = [id]; level.length; ) {
+    const hit = level.find((n) => drawn.has(n));
+    if (hit) return hit;
+    level = level.filter(isBlank).flatMap((n) => model.document.nodes[n]?.incoming ?? []).filter((n) => !seen.has(n) && !!seen.add(n));
+  }
+  return null;
 }

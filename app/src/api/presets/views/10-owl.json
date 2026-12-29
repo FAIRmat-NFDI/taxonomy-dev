@@ -5,12 +5,13 @@
       "title": "OWL",
       "description": "Every OWL 2 construct of the ontology.",
       "default": true,
-      "graph": ["owl/entities.rq", "owl/lists.rq", "owl/restrictions.rq", "owl/expressions.rq", "owl/kinds.rq", "owl/labels.rq"],
+      "graph": ["owl/labels.rq", "owl/entities.rq", "owl/lists.rq", "owl/restrictions.rq", "owl/expressions.rq", "owl/kinds.rq"],
       "show": ["owl:Class"],
       "tree": "owl/tree.rq",
       "chips": "owl/chips.rq",
       "details": "owl/annotations.rq",
-      "relations": "owl/relations.rq"
+      "relations": "owl/relations.rq",
+      "deprecated": "owl/deprecated.rq"
     }
   ],
   "names": {

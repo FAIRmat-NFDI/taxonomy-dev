@@ -21,6 +21,8 @@ export interface GraphPreset {
   tree?: string;
   chips?: string;
   details?: string;
+  /** Deprecated things (SELECT ?item, run after the graph queries in the same chain): hidden unless "Show deprecated". */
+  deprecated?: string;
   /** The Relations section of the selected thing (CONSTRUCT with $this); anonymous values open with their DESCRIBE closure. */
   relations?: string;
 }

@@ -133,11 +133,11 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf }: OverviewRows, 
   }
   const label = (id: string) => names.get(id) ?? nodes.get(id)?.label ?? compactIri(id, model.prefixes);
   const sorted = (ids: Iterable<string>) => [...ids].sort((a, b) => label(a).localeCompare(label(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b));
-  const deprecated = (id: string) => !!model.entities[id]?.deprecated;
+  const deprecated = (id: string) => !!nodes.get(id)?.deprecated;
   const node = (id: string): TreeNode => {
     const n = nodes.get(id);
     const flags: NonNullable<OverviewItem['flags']> = [];
-    if (n ? n.external : model.entities[id] && !model.entities[id].declared) flags.push('external');
+    if (n ? n.external : !model.document.nodes[id]?.triples.length) flags.push('external');
     if (deprecated(id)) flags.push('deprecated');
     return { label: label(id), flags: flags.length ? flags : undefined, color: n ? colorOf(n.kind, n.kindOrder) : undefined, hidden: hideDeprecated && deprecated(id) };
   };

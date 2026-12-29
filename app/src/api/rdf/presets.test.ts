@@ -88,8 +88,11 @@ describe('default presets', () => {
     expect(withBase.nodes.some((n) => n.kind === 'owl:Restriction' && n.blank)).toBe(true); // the base's expression nodes
   });
 
-  it('hide deprecated entities like the OWL graph does', () => {
-    const graph = withoutDeprecated(model, graphFromTriples(model, triplesOf(presets[0]!)));
+  it('hide deprecated things: the view\'s deprecated query (owl/deprecated.rq) marks them', () => {
+    const rows = toSparqlResult(store.query(presets[0]!.deprecated!) as ReturnType<Store['query']>);
+    const deprecated = new Set(rows.kind === 'select' ? rows.table.map((r) => r.item!) : []);
+    expect([...deprecated].map((iri) => iri.replace(/^.*[#/]/, ''))).toEqual(['Old']);
+    const graph = withoutDeprecated(graphFromTriples(model, triplesOf(presets[0]!), {}, deprecated));
     expect(graph.nodes.map((n) => n.label).sort()).toEqual(['Current', 'Property']);
     expect(graph.edges).toHaveLength(1);
   });

@@ -17,6 +17,7 @@ import type {
   PrefixMap,
 } from '../types';
 import { BUILTIN_NAMESPACES, NS, OWL, RDF, RDFS, SKOS, XSD } from './vocab';
+import { rdfDocument } from './document';
 
 /**
  * Parsed triples → node model (OntologyModel).
@@ -508,6 +509,7 @@ export function materialize(parsed: ParsedOntology): OntologyModel {
 
   const count = (kind: EntityKind) => Object.values(entities).filter((e) => e.kinds.includes(kind) && e.declared).length;
   return {
+    document: rdfDocument(parsed),
     header,
     prefixes,
     entities,

@@ -49,17 +49,17 @@ export function useViewLook(presets: PresetSet | undefined): GraphLook {
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string, look: GraphLook = {}) {
   return useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.tree, preset?.chips, version, look],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.tree, preset?.chips, preset?.deprecated, version, look],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
       // One chain: the base's queries first, so the view's own queries also see what the base produced.
       const baseRules = preset!.base?.rules ?? [];
-      const lists = [preset!.tree, preset!.chips];
+      const lists = [preset!.tree, preset!.chips, preset!.deprecated];
       const { perRule, tables } = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, model.prefixes, lists.filter((q) => q !== undefined));
-      const [tree, chips] = lists.map((q) => (q === undefined ? null : tables.shift()!));
-      const graph = graphFromTriples(model, perRule.flat(), look);
+      const [tree, chips, deprecated] = lists.map((q) => (q === undefined ? null : tables.shift()!));
+      const graph = graphFromTriples(model, perRule.flat(), look, new Set((deprecated ?? []).map((row) => row.item!).filter(Boolean)));
       // Kinds as the whole output says (its own queries may only add links between things the base typed).
       const own = new Set(perRule.slice(baseRules.length).flat().flatMap((t) => [t.subject, t.object]));
       const ownKinds = [...new Set(graph.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];

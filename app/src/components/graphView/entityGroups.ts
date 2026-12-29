@@ -24,7 +24,7 @@ export function chipGroups(model: OntologyModel, rows: SelectRow[], graph: Ontol
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const groups = new Map<string, Map<string, EntityChip>>();
   for (const { item, group = '', label } of rows) {
-    if (!item || nodes.get(item)?.external || (hideDeprecated && model.entities[item]?.deprecated)) continue;
+    if (!item || nodes.get(item)?.external || (hideDeprecated && nodes.get(item)?.deprecated)) continue;
     const chips = groups.get(group) ?? new Map<string, EntityChip>();
     groups.set(group, chips);
     if (!chips.has(item)) chips.set(item, { id: item, label: label ?? nodes.get(item)?.label ?? compactIri(item, model.prefixes), curie: compactIri(item, model.prefixes) });

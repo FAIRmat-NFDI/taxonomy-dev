@@ -1,4 +1,5 @@
 /** Data shapes shared by the api layer, the store and the UI. Plain, serializable objects only. */
+import type { RdfDocument } from './rdf/document';
 
 // ── User & session ──────────────────────────────────────────────────────────
 export interface AuthUser {
@@ -239,6 +240,8 @@ export interface OntologyHeader {
  * each with its source lines. Built once per file version (in a Web Worker) and kept in Redux.
  */
 export interface OntologyModel {
+  /** The file as plain RDF (triples, lines and incoming links per node): what the generic core reads. */
+  document: RdfDocument;
   header: OntologyHeader | null;
   prefixes: PrefixMap;
   entities: Record<string, EntityNode>;

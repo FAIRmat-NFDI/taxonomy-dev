@@ -6,7 +6,7 @@
  *   edge[relation = "subClassOf"] { line-color: #555; line-style: dotted; }
  *
  * Element data that selectors can use: nodes `kind`, `label`, `types` (rdf:type IRIs, space-separated),
- * `external`; links `relation`, `predicate` (IRI), `label`. The file comes from any repository, so only known
+ * `external`, `blank`, `deprecated`; links `relation`, `predicate` (IRI), `label`. The file comes from any repository, so only known
  * visual properties are kept, at-rules (@import, …) are refused and nothing loads a URL.
  */
 

@@ -4,7 +4,7 @@
       "id": "nomad",
       "title": "NOMAD",
       "description": "The OWL graph plus each property's representation (HasRepresentation) and signal quantity kind (HasSignal).",
-      "graph": ["owl/entities.rq", "owl/lists.rq", "owl/restrictions.rq", "owl/expressions.rq", "owl/kinds.rq", "owl/labels.rq", "fairmat/nomad-representation.rq", "fairmat/nomad-signal.rq"]
+      "graph": ["owl/labels.rq", "owl/entities.rq", "owl/lists.rq", "owl/restrictions.rq", "owl/expressions.rq", "owl/kinds.rq", "fairmat/nomad-representation.rq", "fairmat/nomad-signal.rq"]
     }
   ]
 }

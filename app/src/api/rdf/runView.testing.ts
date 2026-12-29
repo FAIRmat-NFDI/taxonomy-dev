@@ -25,6 +25,7 @@ export async function runView(text: string, view?: GraphPreset) {
   };
   const tree = rows(preset.tree);
   const chips = rows(preset.chips);
+  const deprecated = new Set(rows(preset.deprecated).map((r) => r.item!));
   endChain(store, 'test', { namedNode });
   const construct = (query: string | undefined, iri: string): GraphTriple[] => {
     const r = query ? toSparqlResult(store.query(bindThis(query, iri)) as ReturnType<Store['query']>, query) : null;
@@ -33,5 +34,5 @@ export async function runView(text: string, view?: GraphPreset) {
   const details = (iri: string) => construct(preset.details, iri);
   // As runRelations: the query's triples, and the blank-node triples of the thing's DESCRIBE.
   const relations = (iri: string) => ({ triples: construct(preset.relations, iri), closure: construct('DESCRIBE $this', iri).filter((t) => t.subject !== iri) });
-  return { model, names: presets.names, graph: graphFromTriples(model, triples, { names: presets.names, hierarchy: presets.hierarchy }), tree, chips, details, relations };
+  return { model, names: presets.names, graph: graphFromTriples(model, triples, { names: presets.names, hierarchy: presets.hierarchy }, deprecated), tree, chips, details, relations };
 }
