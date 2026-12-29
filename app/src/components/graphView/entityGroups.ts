@@ -20,7 +20,7 @@ const byLabel = (a: EntityChip, b: EntityChip) => a.label.localeCompare(b.label,
 
 /**
  * The chips query's rows (SELECT ?item ?group ?label) as chip groups, in row order, each sorted by label. Names
- * come from ?label, else the view's graph. Things the file only references (external) are left out (the facets'
+ * come from ?label, else the view's graph. Things the file only references (external) are left out (the filters'
  * hidden ones are not in the rows).
  */
 export function chipGroups(rows: SelectRow[], graph: OntologyGraph): ChipGroupData[] {

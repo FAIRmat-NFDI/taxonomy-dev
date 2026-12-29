@@ -26,26 +26,20 @@
         { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
         { "title": "Graph", "as": "graph" }
       ],
-      "facets": "base/owl/facets.rq",
-      "facetsOff": [
-        "Deprecated"
-      ],
-      "facetColumns": {
-        "lang": {
-          "title": "Language",
-          "varies": [
-            "label",
-            "value",
-            "line"
-          ],
-          "default": "en"
-        }
-      },
       "ontology": "base/owl/ontology.rq",
       "summary": "base/owl/summary.rq",
       "style": [
         "owl.css"
       ]
+    }
+  ],
+  "filters": [
+    {
+      "id": "no-deprecated",
+      "title": "Hide deprecated",
+      "description": "Leaves out the things the file marks deprecated (owl:deprecated true).",
+      "hides": "filters/owl/deprecated.rq",
+      "default": true
     }
   ]
 }

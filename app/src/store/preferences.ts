@@ -1,36 +1,25 @@
 /**
  * View preferences of this browser, as cookies kept for a year (no personal data, like the tour cookies).
- * Read once at start-up; changed from the Filters dialog.
+ * Read once at start-up; changed from the Filters dialog. The filters themselves are in the URL (?with=).
  */
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
-const FACETS = 'tp_facets';
+const LANG = 'tp_lang';
 
-/** The facet choice (chip labels off, picked column values); `off` null = the view's defaults. */
-export interface StoredFacets {
-  off: string[] | null;
-  columns: Record<string, string>;
-}
-
-const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
-
-/** This browser's facet choice, or the view's defaults when there is none (or it cannot be read). */
-export function readFacets(): StoredFacets {
-  const none: StoredFacets = { off: null, columns: {} };
-  if (typeof document === 'undefined') return none;
-  const raw = document.cookie.split('; ').find((c) => c.startsWith(`${FACETS}=`));
-  if (!raw) return none;
+/** The language picked in the Filters dialog, or null (the data's most common one) when none is (or it cannot be read). */
+export function readLanguage(): string | null {
+  if (typeof document === 'undefined') return null;
+  const raw = document.cookie.split('; ').find((c) => c.startsWith(`${LANG}=`));
+  if (!raw) return null;
   try {
-    const v = JSON.parse(decodeURIComponent(raw.slice(FACETS.length + 1))) as { off?: unknown; columns?: unknown };
-    const columns = v.columns && typeof v.columns === 'object' && !Array.isArray(v.columns) ? Object.fromEntries(Object.entries(v.columns).filter(([, x]) => typeof x === 'string')) : {};
-    return { off: isTexts(v.off) ? v.off : null, columns: columns as Record<string, string> };
+    const value = decodeURIComponent(raw.slice(LANG.length + 1));
+    return /^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/.test(value) ? value : null;
   } catch {
-    return none;
+    return null;
   }
 }
 
-/** Remembers the choice; the defaults again clear the cookie. */
-export function writeFacets(facets: StoredFacets): void {
+/** Remembers the language; null (Reset) clears the cookie. */
+export function writeLanguage(lang: string | null): void {
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  const reset = facets.off === null && !Object.keys(facets.columns).length;
-  document.cookie = `${FACETS}=${reset ? '' : encodeURIComponent(JSON.stringify(facets))}; Path=/; Max-Age=${reset ? 0 : ONE_YEAR_SECONDS}; SameSite=Lax${secure}`;
+  document.cookie = `${LANG}=${lang ? encodeURIComponent(lang) : ''}; Path=/; Max-Age=${lang ? ONE_YEAR_SECONDS : 0}; SameSite=Lax${secure}`;
 }

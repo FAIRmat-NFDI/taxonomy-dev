@@ -12,7 +12,7 @@ interface PresetViewOptions {
   text: string | null;
   /** File version (branch@commit): one SPARQL store and one cached result per version. */
   version: string;
-  /** Kept even when a facet hides it (e.g. the node being viewed). */
+  /** Kept even when a filter hides it (e.g. the node being viewed). */
   keep?: string | null;
   legendFilter: GraphFilterControls;
   /** Called when the failed view's alert goes back to the default view (e.g. to close a neighbourhood). */
@@ -35,7 +35,7 @@ export interface PresetView {
 }
 
 /**
- * Graph presets for one graph view (/graph and the /doc graph): the selected view's graph with the facets applied,
+ * Graph presets for one graph view (/graph and the /doc graph): the selected view's graph narrowed by the filters that hide and the language,
  * and the legend reset when the drawn graph changes (during render, so the graph is laid out once).
  */
 const EMPTY: OntologyGraph = { nodes: [], edges: [] };
@@ -105,7 +105,7 @@ export function usePresetView({ model, text, version, keep = null, legendFilter,
   return { graph, loading: waiting && graph === base, chosen, presetRow, presetError, style: selection?.view.style ?? EMPTY_STYLE };
 }
 
-/** The graph to draw: without the facets' hidden things, but `keep` (e.g. the node being viewed) stays. */
+/** The graph to draw: without the things filters hide, but `keep` (e.g. the node being viewed) stays. */
 function shown(data: { graph: OntologyGraph; full: OntologyGraph; hidden: ReadonlySet<string> }, keep: string | null): OntologyGraph {
   return keep && data.hidden.has(keep) ? withoutItems(data.full, new Set([...data.hidden].filter((id) => id !== keep))) : data.graph;
 }

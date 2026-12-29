@@ -1,0 +1,11 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+
+# The "Hide deprecated" filter: the things it hides (owl:deprecated true), from the tree, the chips, the graphs and
+# the node pages' rows. ?group ?label mark them (a node page row "Status: Deprecated", the style flag node[?Deprecated]).
+SELECT DISTINCT ?item ?group ?label
+WHERE {
+  ?item owl:deprecated ?flag .
+  FILTER(isIRI(?item) && STR(?flag) IN ("true", "1"))
+  BIND("Status" AS ?group)
+  BIND("Deprecated" AS ?label)
+}

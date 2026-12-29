@@ -21,7 +21,7 @@ export interface OverviewItem {
   color?: string;
   /** Number of leaves below a group. */
   count?: number;
-  /** cycle: this class is its own ancestor here (children not repeated); struck: hidden at first, shown by a facet chip. */
+  /** cycle: this class is its own ancestor here (children not repeated); struck: hidden at first, shown when its filter is switched off. */
   flags?: Array<'cycle' | 'external' | 'struck'>;
   children?: OverviewItem[];
 }
@@ -160,7 +160,7 @@ function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: O
   return { items: ordered, top };
 }
 
-/** The facets' part (facets.ts): things left out (their children take their place), and things struck through. */
+/** The hiding filters' part (narrow.ts): things left out (their children take their place), and things struck through. */
 export interface Marks {
   hidden: ReadonlySet<string>;
   struck: ReadonlySet<string>;

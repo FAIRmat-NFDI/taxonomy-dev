@@ -15,9 +15,9 @@ const one = (doc: object | string) => ({ 'a.json': typeof doc === 'string' ? doc
 const NONE = { rules: [], legend: { nodes: {}, edges: {} } };
 
 describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology repository', () => {
-  it('the OWL and Taxonomy bases, the HasRepresentation and HasSignal filters of OWL, the OWL look, no warning', async () => {
+  it('the OWL, Taxonomy and RDF bases, the Hide deprecated filter and the HasRepresentation and HasSignal filters of OWL, the OWL look, no warning', async () => {
     const set = await loadPresets();
-    expect(set.bases.map((p) => p.id)).toEqual(['owl', 'taxonomy']);
+    expect(set.bases.map((p) => p.id)).toEqual(['owl', 'taxonomy', 'rdf']);
     expect(set.base.id).toBe('owl');
     expect(set.base.show).toEqual(['owl:Class']);
     // Kind names, legend order and the links that point up are the draw query's, not the view file's.
@@ -25,6 +25,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     expect(set.base.draw).toMatch(/\(rdfs:subClassOf "rdfs:subClassOf" "Sub class of" \d+ true\)/);
     expect(set.base.rules).toHaveLength(6); // OWL constructs, kinds, labels
     expect(set.filters.map((f) => [f.id, f.requires, f.default, f.rules.map((r) => r.match(/CONSTRUCT \{ \?c rep:(\w+)/)?.[1])])).toEqual([
+      ['no-deprecated', [], true, []],
       ['representation', ['owl'], false, ['HasRepresentation']],
       ['signal', ['owl'], false, ['HasSignal']],
     ]);
@@ -35,6 +36,8 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     expect([set.base.draw, set.base.labels, set.base.tree, set.base.chips, set.base.details, ...set.base.panels.map((p) => p.query ?? '')].every((q) => typeof q === 'string')).toBe(true);
     // A base without its own draw and labels queries uses the default base's.
     expect(set.bases[1]!.draw).toBe(set.base.draw);
+    // The RDF base: no rules, every triple (its own draw query).
+    expect([set.bases[2]!.rules, set.bases[2]!.draw]).toEqual([[], expect.stringMatching(/\?h \?r \?t FILTER\(!isLiteral\(\?t\)\)/)]);
     expect(set.warning).toBeNull();
   });
 
@@ -67,7 +70,7 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
         { id: 'flat', title: 'Flat', hidden: true, graph: ['b.rq', 'a.rq'] },
       ]),
     );
-    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D, panels: [], facetConfig: { off: [], columns: {} }, style: NONE });
+    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D, panels: [], hides: [], style: NONE });
     expect(bases.map((p) => [p.id, p.base, p.rules.length, p.shown, p.description])).toEqual([
       ['skos', undefined, 1, true, ''],
       ['hu', undefined, 2, true, 'D'],
@@ -118,7 +121,7 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(one({ id: 'x', title: 'X', graph: ['a.rq'], rules: [] })).toThrow(/x: unknown key "rules"/);
     expect(one({ id: 'base', title: 'X', graph: ['a.rq'] })).toThrow(/used twice/);
     expect(one({ id: 'x', graph: ['a.rq'] })).toThrow(/"title" is missing/);
-    expect(one({ id: 'x', title: 'X', graph: [] })).toThrow(/"graph" must list/);
+    expect(one({ id: 'x', title: 'X', graph: 'a.rq' })).toThrow(/"graph" must list/);
     expect(one({ id: 'x', title: 'X', graph: ['toString'] })).toThrow(/no query file toString/); // not an inherited key
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'CONSTRUCT { ?s ?p ?o } WHERE { SERVICE <http://x> { ?s ?p ?o } }' })).toThrow(/x: s\.rq: SERVICE/);
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
@@ -177,31 +180,32 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(one({ title: 'X', as: 'rows', query: 'r.rq', look: 1 })).toThrow(/unknown key "look"/);
   });
 
-  it('"facets", "facetsOff", "facetColumns": inherited from the default base unless a base has its own; data only, checked', () => {
+  it('a filter adds queries ("graph") or hides things ("hides": a SELECT ?item); a hides filter switched on changes no query', () => {
     const S = 'SELECT ?item ?group ?label WHERE { ?item a ?group BIND("x" AS ?label) }';
-    const queries = { 'a.rq': Q, 'f.rq': S };
-    const columns = { lang: { title: 'Language', varies: ['label'], default: 'en' } };
-    const { base, bases } = parseViews(
-      views(
-        [
-          { id: 'a', title: 'A', default: true, graph: ['a.rq'], facets: 'f.rq', facetsOff: ['Deprecated'], facetColumns: columns },
-          { id: 'b', title: 'B', graph: ['a.rq'] },
-          { id: 'c', title: 'C', graph: ['a.rq'], facetsOff: [] },
-        ],
-        queries,
-      ),
-    );
-    expect(base).toMatchObject({ facets: S, facetConfig: { off: ['Deprecated'], columns } });
-    expect(bases[1]).toMatchObject({ facets: S, facetConfig: { off: ['Deprecated'], columns } });
-    expect(bases[2]!.facetConfig).toEqual({ off: [], columns });
-    const one = (view: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], ...view }], queries));
-    expect(one({ facets: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
-    expect(one({ facetsOff: 'Deprecated' })).toThrow(/a: "facetsOff" must list chip labels/);
-    expect(one({ facetColumns: { lang: 'Language' } })).toThrow(/a: "facetColumns" maps a row column/);
-    expect(one({ facetColumns: { 'la ng': { title: 'L' } } })).toThrow(/"facetColumns"/);
-    expect(one({ facetColumns: { lang: { title: 'L', varies: [], pick: 'de' } } })).toThrow(/"facetColumns"/);
-    expect(one({ facetColumns: { lang: { title: 'L' } } })).toThrow(/"facetColumns"/);
-    expect(one({ deprecated: 'f.rq' })).toThrow(/unknown key "deprecated"/);
+    const queries = { 'a.rq': Q, 'b.rq': Q, 'f.rq': S };
+    const filters = [
+      { id: 'adds', title: 'Adds', graph: ['b.rq'] },
+      { id: 'old', title: 'Hide old', hides: 'f.rq', default: true },
+      { id: 'onlyA', title: 'Only A', hides: 'f.rq', requires: ['a'] },
+    ];
+    const set = { ...parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'] }, { id: 'raw', title: 'Raw', graph: [] }], queries, filters)), warning: null };
+    expect(set.filters.map((f) => [f.id, f.rules.length, f.hides])).toEqual([['adds', 1, undefined], ['old', 0, S], ['onlyA', 0, S]]);
+    // Each base runs the hides queries of the filters that fit it; a base may have no queries of its own.
+    expect(set.bases.map((b) => [b.id, b.rules.length, b.hides.map((h) => [h.id, h.default])])).toEqual([['a', 1, [['old', true], ['onlyA', false]]], ['raw', 0, [['old', true]]]]);
+    const atFirst = selectView(set, null, null);
+    expect([atFirst.view, atFirst.hiding]).toEqual([set.base, ['old']]);
+    // Switching a hides filter keeps the view (nothing runs again); one that adds makes a new one.
+    expect(selectView(set, null, ['onlyA']).view).toBe(set.base);
+    expect(selectView(set, null, ['onlyA']).hiding).toEqual(['onlyA']);
+    expect(selectView(set, null, ['adds', 'old']).view.title).toBe('A + Adds');
+    expect(selectView(set, null, ['adds']).view).toBe(selectView(set, null, ['adds', 'old']).view);
+    const one = (filter: object, base: object = {}) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], ...base }], queries, [filter]));
+    expect(one({ id: 'x', title: 'X' })).toThrow(/x: a filter adds queries \("graph"\) or hides things \("hides"\): one of the two/);
+    expect(one({ id: 'x', title: 'X', graph: ['b.rq'], hides: 'f.rq' })).toThrow(/one of the two/);
+    expect(one({ id: 'x', title: 'X', hides: 'a.rq' })).toThrow(/x: a\.rq: only SELECT/);
+    expect(one({ id: 'x', title: 'X', hides: ['f.rq'] })).toThrow(/"hides" must name one query file/);
+    // The facet keys are gone.
+    for (const key of ['facets', 'facetsOff', 'facetColumns']) expect(one({ id: 'x', title: 'X', graph: ['b.rq'] }, { [key]: 'f.rq' })).toThrow(new RegExp(`unknown key "${key}"`));
   });
 
   it('"show" (kinds the legend starts with); no "names" or "hierarchy": the draw query says those', () => {

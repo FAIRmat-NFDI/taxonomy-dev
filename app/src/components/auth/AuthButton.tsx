@@ -15,7 +15,7 @@ import type { SignInMode } from './signInConfig';
 interface AuthButtonProps {
   compact?: boolean;
   onTour?: () => void;
-  /** Opens the Filters dialog (views and facets). */
+  /** Opens the Filters dialog (bases, filters and the language). */
   onFilters?: () => void;
 }
 

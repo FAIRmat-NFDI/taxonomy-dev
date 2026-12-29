@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFacets, presetsApi } from '@/api';
+import { narrowRows } from '@/api';
 import { runView } from '@/api/rdf/runView.testing';
 import { restingForces } from '../graph/graphLayout';
 import { MAX_BOXES, umlElements } from './uml';
@@ -17,8 +17,8 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
 
 const diagram = async (iri: string, lang = 'en') => {
   const run = await runView(TTL);
-  // As useViewPanel: the view's facets (one language per name).
-  const rows = applyFacets(run.panel('UML', iri), new Set(), { lang }, (await presetsApi.loadPresets()).base.facetConfig.columns);
+  // As useViewPanel: one language per name.
+  const rows = narrowRows(run.panel('UML', iri), new Set(), lang);
   return { rows, elements: umlElements(run.model, iri, rows, (id) => id.replace(NS, '')) };
 };
 
@@ -40,7 +40,7 @@ describe('the UML panel (owl/uml.rq rows → boxes and links)', () => {
     expect(boxes[0]!.data.radius).toBeGreaterThan(24);
   });
 
-  it('the language facet picks one name per link', async () => {
+  it('the language picks one name per link', async () => {
     const { elements } = await diagram(`${NS}A`, 'de');
     expect(elements.filter((e) => e.group === 'edges').map((e) => e.data.label)).toContain('hat');
     expect(elements.filter((e) => e.group === 'edges').map((e) => e.data.label)).not.toContain('has');

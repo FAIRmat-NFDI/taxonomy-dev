@@ -103,11 +103,11 @@ describe('default presets', () => {
     expect(withBase.nodes.some((n) => n.kind === 'owl:Restriction' && n.blank)).toBe(true); // the base's expression nodes
   });
 
-  it('hides deprecated things at first: the facets query (owl/facets.rq, inherited) marks them, "facetsOff" hides them', async () => {
-    const rows = toSparqlResult(store.query(presets[0]!.facets!) as ReturnType<Store['query']>);
+  it('hides deprecated things at first: the "Hide deprecated" filter (filters/owl/deprecated.rq, on by default) marks and hides them', async () => {
+    expect(presets[0]!.hides.map((h) => [h.id, h.default])).toEqual([['no-deprecated', true]]);
+    const rows = toSparqlResult(store.query(presets[0]!.hides[0]!.query) as ReturnType<Store['query']>);
     expect(rows.kind === 'select' && rows.table.map((r) => [r.item!.replace(/^.*[#/]/, ''), r.group, r.label])).toEqual([['Old', 'Status', 'Deprecated']]);
-    expect(presets[0]!.facetConfig.off).toEqual(['Deprecated']);
-    const graph = (await runView(FIXTURE, presets[0]!)).faceted.graph;
+    const graph = (await runView(FIXTURE, presets[0]!)).narrowed.graph;
     expect(graph.nodes.map((n) => n.label).sort()).toEqual(['Current', 'Property']);
     expect(graph.edges).toHaveLength(1);
   });

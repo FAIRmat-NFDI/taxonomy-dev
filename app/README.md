@@ -65,9 +65,9 @@ branch or the signed-in user changes:
 
 The selected node is in the URL (`/doc?node=<IRI or blank-node id>`), so links and the back button work, and the
 Overview tree in the mobile drawer and the desktop column stay in sync without shared state. So is the view: its
-base (`?view=taxonomy`) and the filters that add to it (`?with=representation,signal`). The Filters dialog (account
-menu, graph legends) chooses them and the facets (e.g. deprecated things, the language): they narrow the rows the view's queries already gave, for every widget at once, and are kept
-in a cookie (`src/api/rdf/facets.ts`).
+base (`?view=taxonomy`) and the filters on (`?with=no-deprecated,signal`): a filter adds queries or hides things.
+The Filters dialog (account menu, graph legends) chooses them and the language (a cookie). Hiding and the language
+narrow the rows the view's queries already gave, for every widget at once (`src/api/rdf/narrow.ts`).
 
 ## Scripts
 

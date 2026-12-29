@@ -11,7 +11,7 @@ interface ChipGroupProps {
   /** `header` for a section, `subheader` for a part of one. */
   level?: 'header' | 'subheader';
   items: EntityChip[];
-  /** Selected entity (one at a time; or a set, e.g. the facet chips that are on); its chip is filled. */
+  /** Selected entity (one at a time; or a set, e.g. the filters that are on); its chip is filled. */
   selected: string | null | ReadonlySet<string>;
   /** Clicking a chip selects it; clicking the selected chip again clears the selection. */
   onToggle: (id: string) => void;

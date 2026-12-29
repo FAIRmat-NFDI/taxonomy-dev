@@ -38,7 +38,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
   it('no presets/ folder: the app\'s bases and filters, no warning', async () => {
     repoFiles['main.ttl'] = '';
     const set = await loadPresetsFor(source(), 'anonymous');
-    expect(ids(set)).toEqual(['owl', 'taxonomy', '|', 'representation', 'signal']);
+    expect(ids(set)).toEqual(['owl', 'taxonomy', 'rdf', '|', 'no-deprecated', 'representation', 'signal']);
     expect(set.warning).toBeNull();
     expect(calls).toEqual(['tree c0ffee']); // nothing else read
   });
@@ -46,7 +46,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
   it('VITE_USE_DEFAULT_PRESET=true: the app\'s own only, the repository is not read', async () => {
     repoFiles['presets/nomad-signal.rq'] = SIGNAL;
     const set = await loadPresetsFor(source(), 'anonymous', true);
-    expect(ids(set)).toEqual(['owl', 'taxonomy', '|', 'representation', 'signal']);
+    expect(ids(set)).toEqual(['owl', 'taxonomy', 'rdf', '|', 'no-deprecated', 'representation', 'signal']);
     expect(calls).toEqual([]);
   });
 
@@ -79,8 +79,8 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     repoFiles['presets/filters/signal.rq'] = SIGNAL;
     repoFiles['presets/style/ours.css'] = 'node[kind = "owl:Class"] { background-color: #123456 }';
     const set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.bases.map((p) => `${p.id}:${p.title}`)).toEqual(['owl:OWL', 'taxonomy:Our tree']);
-    expect(set.filters.map((p) => p.id)).toEqual(['representation', 'signal', 'signals']);
+    expect(set.bases.map((p) => `${p.id}:${p.title}`)).toEqual(['owl:OWL', 'taxonomy:Our tree', 'rdf:RDF']);
+    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'signals']);
     expect(set.bases[1]!.rules[1]).toBe(SIGNAL);
     expect(set.base.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' }); // owl.css comes after ours.css
     expect(set.base.style.rules[0]!.style['background-color']).toBe('#123456');
@@ -99,7 +99,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     repoFiles['presets/remote.rq'] = service;
     repoFiles['presets/fine.rq'] = SIGNAL;
     let set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.filters.map((p) => p.id)).toEqual(['representation', 'signal', 'fine']);
+    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'fine']);
     expect(set.warning).toMatch(/^presets\/remote\.rq: .*SERVICE/);
 
     delete repoFiles['presets/remote.rq'];
@@ -107,7 +107,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     repoFiles['presets/filters/remote.rq'] = service;
     repoFiles['presets/style/s.css'] = 'node { background-color: #000000 }';
     set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.filters.map((p) => p.id)).toEqual(['representation', 'signal']);
+    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal']);
     expect(set.base.style.rules.some((r) => r.style['background-color'] === '#000000')).toBe(false);
     expect(set.warning).toMatch(/presets are not used: presets\/views\/v\.json: v: presets\/filters\/remote\.rq: .*SERVICE/);
   });
@@ -124,6 +124,6 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
 
     calls.length = 0;
     set = await loadPresetsFor(source(null), 'anonymous');
-    expect([set.filters.length, set.warning, calls]).toEqual([2, null, []]);
+    expect([set.filters.length, set.warning, calls]).toEqual([3, null, []]);
   });
 });

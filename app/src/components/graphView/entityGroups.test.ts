@@ -8,7 +8,7 @@ let rows: SelectRow[];
 let shownRows: SelectRow[] | null;
 let graph: OntologyGraph;
 beforeAll(async () => {
-  ({ chips: rows, graph, faceted: { chips: shownRows } } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')));
+  ({ chips: rows, graph, narrowed: { chips: shownRows } } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')));
 });
 
 describe('chipGroups from the default chips query (owl/chips.rq)', () => {
@@ -24,7 +24,7 @@ describe('chipGroups from the default chips query (owl/chips.rq)', () => {
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
   });
 
-  it('leaves deprecated entities out at first (the facets apply to the rows)', () => {
+  it('leaves deprecated entities out at first (the hiding filter applies to the rows)', () => {
     const ids = (g: ReturnType<typeof chipGroups>) => g.flatMap((x) => x.items.map((c) => c.id));
     const old = ['https://example.org/fairmat/playground#OldSampleType', 'https://example.org/fairmat/playground#oldOperator'];
     expect(ids(chipGroups(rows, graph))).toEqual(expect.arrayContaining(old));

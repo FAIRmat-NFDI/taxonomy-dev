@@ -6,15 +6,18 @@ to the app and are reviewed like its code. An ontology repository can add its ow
 The queries are plain SPARQL 1.1 and the look uses CSS syntax. The views files are the UI map: they add no
 RDF vocabulary, they only say which queries draw which view.
 
-Two ideas: a **base** draws the whole ontology one way (OWL, Taxonomy; one at a time), and **filters** add to a
-base (HasRepresentation, HasSignal; any number, each naming the bases it fits). The graphs, the tree, the chips and
-the node pages all show the one view they make.
+Two ideas: a **base** draws the whole ontology one way (OWL, Taxonomy, RDF; one at a time), and **filters** are
+switched on or off on top of it (any number, each naming the bases it fits). A filter either **adds** queries
+(HasRepresentation, HasSignal) or **hides** things (Hide deprecated). The graphs, the tree, the chips and the node
+pages all show the one view they make.
 
 ```
 base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml
 base/taxonomy/*.rq      the Taxonomy base (the class tree only)
+base/rdf/draw.rq        the RDF base: every triple as it is, no rules
+filters/owl/*.rq        Hide deprecated (owl:deprecated true)
 filters/fairmat/*.rq    FAIRmat's own filters (NOMAD representation and signal): the only files with FAIRmat terms
-views/*.json            the bases and filters; 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json
+views/*.json            the bases and filters; 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json, 40-rdf.json
 style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) and relation (e.g. rdfs:subClassOf)
 ```
 
@@ -54,7 +57,7 @@ A file may hold either list or both. **Bases:**
 - **`default: true`**: the base shown when none is selected. Exactly one base has it.
 - **`hidden: true`**: the base is listed after the others in the Filters dialog.
 - **`show`**: the node kinds the legend starts with (e.g. `["owl:Class"]`); without it, every kind is shown.
-- **`graph`**: the query files, run in order as one chain. Each query also sees the triples of the queries
+- **`graph`**: the query files, run in order as one chain (`[]`: none, as the RDF base). Each query also sees the triples of the queries
   before it.
 - **`draw`**: the SELECT that turns the chain's output into nodes and links (h r t rows, see below). The default
   base needs one.
@@ -62,29 +65,33 @@ A file may hold either list or both. **Bases:**
 - **`map`** (optional): which of the draw query's columns gives which part of the picture, e.g.
   `{ "label": "name", "legend": "kindName" }`. Keys: `label`, `kind`, `legend`, `order`, `stack`, `flags`, `from`;
   each defaults to the column of the table below. A base that draws with the default base's query uses its map.
-- **`labels`**, **`tree`**, **`chips`**, **`details`**, **`facets`**, **`ontology`**, **`summary`**:
-  one query file each for names and kinds, the side panels, the facets, the ontology itself and the summary
+- **`labels`**, **`tree`**, **`chips`**, **`details`**, **`ontology`**, **`summary`**:
+  one query file each for names and kinds, the side panels, the ontology itself and the summary
   (see below). A base without its own uses the default base's.
 - **`panels`**: the node page's sections under the Overview, in order (see [Node page panels](#node-page-panels)).
   A base without its own uses the default base's; `[]` = none.
-- **`facetsOff`** (optional): the facet chips that are off at first, e.g. `["Deprecated"]`.
-- **`facetColumns`** (optional): row columns whose value varies per row, each a chip group of its own, e.g.
-  `{ "lang": { "title": "Language", "varies": ["label", "value", "line"], "default": "en" } }`. `varies`: the
-  columns that change with it; rows alike in every other column are one thing, and one value is picked per thing
-  (the picked one, else the rows without a value, else the first row's). `default`: the value picked at first.
-  A base without its own `facetsOff` or `facetColumns` uses the default base's.
+**Filters** (the dialog's "Filters" group; the URL keeps the ones on: `?with=no-deprecated,signal`, `?with=` for
+none, absent for the defaults):
 
-**Filters** (in the "Adds to the base" group; the URL keeps the ones on: `?with=representation,signal`, `?with=`
-for none, absent for the defaults):
+```json
+{ "filters": [
+    { "id": "no-deprecated", "title": "Hide deprecated", "hides": "filters/owl/deprecated.rq", "default": true },
+    { "id": "signal", "title": "HasSignal", "graph": ["filters/fairmat/nomad-signal.rq"], "requires": ["owl"] } ] }
+```
 
 - **`id`**, **`title`**, **`description`**: as for a base.
-- **`graph`**: query files run after the base's chain, so they see what it made.
+- One of:
+  - **`graph`** (adds): CONSTRUCT query files run after the base's chain, so they see what it made. Switching it
+    runs the view again.
+  - **`hides`**: one SELECT `?item` query (with optional `?group ?label` marks), run with the view, on or off. The
+    filter on drops its items from every widget; switching it runs nothing again (see
+    [Narrowing](#narrowing-data-flows-one-way)).
 - **`requires`**: the bases it fits (ids). With another base it is shown greyed out and has no effect, and it is
   on again when its base is back.
 - **`default: true`** (optional): on when the URL names none.
 - **`style`** (optional): style files added while the filter is on.
 
-The view drawn is the base plus the filters on, e.g. "OWL + HasRepresentation + HasSignal".
+The view drawn is the base plus the filters that add, e.g. "OWL + HasRepresentation + HasSignal".
 
 Unknown keys, a missing file or a refused query are errors, and they name the views file, the base or filter and
 the query file.
@@ -138,18 +145,23 @@ by exact term in these graphs, never by a name:
 - A triple written twice is in both places' graphs. A test checks that every link of every built-in view resolves to
   file lines that write it (`../rdf/presetBase.test.ts`).
 
-## Facets: data flows one way
+## Narrowing: data flows one way
 
-The Filters dialog (account menu, and the link in every graph legend) shows `(title – chips) × n`: the bases, the filters, then the
-selected view's facets as its data gives them. A chip changes what every widget shows at once, from the rows the
-queries already gave: no query runs again and nothing travels back into a query (the only parameter is `$this`).
-The choice is kept in a cookie (`tp_facets`), the view in the URL (`?view=`, `?with=`).
+The Filters dialog (account menu, and the link in every graph legend) shows `(title – chips) × n`: the bases, the
+filters, then the languages. Nothing travels back into a query (the only parameter is `$this`): the UI picks among
+the rows the queries gave. The base and filters are in the URL (`?view=`, `?with=`), the language in a cookie
+(`tp_lang`).
 
-- **Item facets**: the `facets` query's rows. `base/owl/facets.rq` gives deprecated things the chip "Status:
-  Deprecated", off at first (`facetsOff`); a thing hidden at first is struck through in the tree when shown.
-- **Column facets** (`facetColumns`): e.g. `?lang`. The OWL base's labels, names, draw, details, relations and uml queries
-  give a name or value in every language, one row each; the dialog lists the languages found when there are two or
-  more. Names the queries compose (e.g. "has part some Atom") use English or no language.
+- **A `hides` filter**: its query runs with the view whether it is on or not, so switching it changes what every
+  widget shows at once, without running a query again. `filters/owl/deprecated.rq` gives the deprecated things, on
+  at first; a thing hidden at first is struck through in the tree when the filter is off. Its `?group ?label` mark
+  the things: a node flag in the style (`node[?Deprecated]`) and a row on the thing's node page (`Status: Deprecated`).
+- **The language**: a query that names things in several languages gives one row per language, with a `?lang`
+  column (the OWL base's labels, names, draw, details, relations and uml queries do). Rows alike in `item`, `parent`,
+  `group`, `h`, `r` and `t` are about one thing, and one language is kept per thing: the one picked, else the rows
+  without a language, else the first row's. The dialog lists the languages found when there are two or more; the
+  one at first is the most common in the names. Names the queries compose (e.g. "has part some Atom") use English
+  or no language.
 
 ## The side panels
 
@@ -161,13 +173,13 @@ Each panel is one query, and its result variables are the contract:
 | `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
 | Names (`labels`) | `SELECT ?item ?label ?lang ?kind` | Names and kind names of things for node pages, value links and issues, also of things the graph does not draw. |
 | Overview rows (`details`) | `SELECT ?h ?r ?t ?value ?lang ?label` | One row per `?r`, in row order (`ORDER BY`), named by `?label`; `$this` is the selected IRI. A value is a node (`?t`) or a literal (`?value`, with `?lang`). |
-| Facets (`facets`) | `SELECT ?item ?group ?label` | One chip group per `?group` in the Filters dialog, one chip per `?label`. A chip switched off hides its things from the graphs, the tree, the chips and the node pages' rows; the chip is a node flag in the style (`node[?Deprecated]`) and a row on the thing's node page (`Status: Deprecated`). |
+| A filter's `hides` | `SELECT ?item ?group ?label` | The things the filter on hides from the graphs, the tree, the chips and the node pages' rows; `?group ?label` (optional) mark them: a node flag in the style (`node[?Deprecated]`) and a row on the thing's node page (`Status: Deprecated`). |
 | The ontology itself (`ontology`) | `SELECT ?item ?label` | The summary's title, and what an issue is about when nothing is selected. Over the file alone. |
 | Summary (`summary`) | `SELECT ?label ?count` | The "Contents" rows of the summary, in row order. Over the file alone (so it counts what the file says, not what the view infers). |
 | A `rows` panel (Relations) | `SELECT ?h ?r ?t ?value ?lang ?label ?order ?line` | Rows with `?h = $this`: its own links, by `?r` in row order, each at its `?line`; a literal is `?value`. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `base/owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
-- The draw, labels, tree, chips and facets queries run after the graph queries, in the same chain, so they also
+- The draw, labels, tree, chips and hides queries run after the graph queries, in the same chain, so they also
   see what the view made (e.g. the types from `base/owl/kinds.rq`). The details and panel queries run over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
 - Every tree group is a row of `base/owl/tree.rq` (Metadata with the ontology and its imports, Axioms, Expressions); an
@@ -186,7 +198,7 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
   - `rows`: nested rows (the Relations table above);
   - `graph`: the base's graph around the thing (no `query`: it is the view's own graph);
   - `uml`: a class diagram (below).
-- **`query`**: a SELECT with `$this`, over the file alone; its rows get the facets like every widget.
+- **`query`**: a SELECT with `$this`, over the file alone; its rows are narrowed like every widget's.
 - **`style`** (optional): style files for a drawn panel (`uml`); a file a panel names is that panel's look only.
 
 **`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?lang ?up`):
@@ -212,7 +224,7 @@ edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSigna
 ```
 
 - **Node selectors** can use `kind` (the draw query's `?kind`), `label`, `external`, `blank`, the query's `?flags`
-  and the thing's facet chips (e.g. `node[?Deprecated]`).
+  and the thing's marks from the hides filters (e.g. `node[?Deprecated]`).
 - **Link selectors** can use `relation` (`?kind`, else the predicate IRI), `predicate` (`?r`) and `label`.
 - **Without a rule**, a kind gets a neutral colour by its legend order and a rounded rectangle.
 - **Kept**: only visual properties: colours, shapes, borders, line and arrow styles, labels and sizes.

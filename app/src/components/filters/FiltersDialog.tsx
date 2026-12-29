@@ -2,37 +2,30 @@ import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typog
 import { fileVersion } from '@/api';
 import { ChipGroup } from '@/components/graphView/ChipGroup';
 import { useOntology } from '@/hooks/useOntology';
-import { useFacetChoice, useSelection, useViewRows } from '@/hooks/usePresets';
-import { facetsSet, filtersOpened, useAppDispatch, useAppSelector } from '@/store';
-import { writeFacets, type StoredFacets } from '@/store/preferences';
+import { useSelection, useViewRows } from '@/hooks/usePresets';
+import { filtersOpened, languageSet, useAppDispatch } from '@/store';
+import { writeLanguage } from '@/store/preferences';
 
 /**
- * The Filters dialog, (title – chips) × n like the /graph overview: the bases (one at a time), the filters that add
- * to a base (each on or off; greyed out when the base does not take them), both in the URL; then the selected
- * view's facets as its data gives them (facets.ts: no query runs again).
+ * The Filters dialog, (title – chips) × n like the /graph overview: the bases (one at a time) and the filters (each
+ * on or off: adding to the base or hiding things; greyed out when the base does not take them), both in the URL;
+ * then the languages the view's rows name things in, when there are two or more (narrow.ts: no query runs again).
  */
 export function FiltersDialog() {
   const dispatch = useAppDispatch();
   const { model, text, source } = useOntology();
   const { loaded, selection, selectBase, toggleFilter, resetFilters } = useSelection();
-  const view = selection?.view ?? null;
   const rows = useViewRows(model, text, source ? fileVersion(source) : '');
-  const choice = useFacetChoice(view);
-  const stored = useAppSelector((s) => s.ui.facets);
   const close = () => dispatch(filtersOpened(false));
-  const save = (next: StoredFacets) => {
-    writeFacets(next);
-    dispatch(facetsSet(next));
-  };
-  const toggleFacet = (label: string) => {
-    const off = choice.off.includes(label) ? choice.off.filter((l) => l !== label) : [...choice.off, label];
-    save({ ...stored, off });
+  const pickLanguage = (lang: string | null) => {
+    writeLanguage(lang);
+    dispatch(languageSet(lang));
   };
   const set = loaded.data;
   const on = new Set(selection?.on.map((f) => f.id));
   const fits = new Set(selection?.fitting.map((f) => f.id));
   const titleOf = (id: string) => set?.bases.find((b) => b.id === id)?.title ?? id;
-  const groups = rows.data?.groups ?? [];
+  const languages = rows.data?.languages ?? [];
 
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="filters-title">
@@ -49,7 +42,7 @@ export function FiltersDialog() {
           )}
           {set && selection && set.filters.length > 0 && (
             <ChipGroup
-              title="Adds to the base"
+              title="Filters"
               items={set.filters.map((f) => ({
                 id: f.id,
                 label: f.title,
@@ -60,18 +53,17 @@ export function FiltersDialog() {
               onToggle={toggleFilter}
             />
           )}
-          {groups.map((g) => (
+          {languages.length > 1 && (
             <ChipGroup
-              key={g.title}
-              title={g.title}
-              items={g.chips.map((c) => ({ id: c, label: c, hint: g.column ? `Show names and texts in “${c}” where the file has them` : `Show the things marked “${c}”` }))}
-              selected={g.column ? (choice.columns[g.column] ?? null) : new Set(g.chips.filter((c) => !choice.off.includes(c)))}
-              onToggle={(c) => (g.column ? save({ ...stored, columns: { ...stored.columns, [g.column]: c } }) : toggleFacet(c))}
+              title="Language"
+              items={languages.map((l) => ({ id: l, label: l, hint: `Show names and texts in “${l}” where the file has them` }))}
+              selected={rows.data?.lang ?? null}
+              onToggle={pickLanguage}
             />
-          ))}
+          )}
           {rows.pending && (
             <Typography variant="body2" color="text.secondary" role="status">
-              Reading the view’s facets…
+              Reading the view’s languages…
             </Typography>
           )}
         </Stack>
@@ -79,7 +71,7 @@ export function FiltersDialog() {
       <DialogActions>
         <Button
           onClick={() => {
-            save({ off: null, columns: {} });
+            pickLanguage(null);
             resetFilters();
           }}
         >

@@ -9,12 +9,12 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
   [ a owl:Class ; owl:unionOf ( :B :C ) ] .
 :B rdfs:subClassOf [ a owl:Class ; owl:intersectionOf ( :A [ a owl:Restriction ; owl:onProperty :p ; owl:someValuesFrom :C ] ) ] .`;
 
-describe('withoutItems (the facets\' hidden things)', () => {
-  it('drops the hidden nodes (a facet chip off: Deprecated at first), their links and the anonymous nodes only they used', async () => {
-    const { graph, faceted } = await runView(TTL);
+describe('withoutItems (the things filters hide)', () => {
+  it('drops the hidden nodes (a hides filter on: Hide deprecated at first), their links and the anonymous nodes only they used', async () => {
+    const { graph, narrowed } = await runView(TTL);
     // The chip is a node flag for style sheets (node[?Deprecated]).
     expect(graph.nodes.filter((n) => n.Deprecated).map((n) => n.id)).toEqual([`${NS}Old`]);
-    const shown = faceted.graph;
+    const shown = narrowed.graph;
     expect(shown).toEqual(withoutItems(graph, new Set([`${NS}Old`])));
     const ids = shown.nodes.map((n) => n.id);
     expect(ids).not.toContain(`${NS}Old`);
@@ -26,8 +26,8 @@ describe('withoutItems (the facets\' hidden things)', () => {
   });
 
   it('the chip on shows them; nothing hidden returns the same graph', async () => {
-    const { graph, faceted } = await runView(TTL, undefined, { off: [], columns: {} });
-    expect(faceted.graph).toBe(graph);
+    const { graph, narrowed } = await runView(TTL, undefined, { hiding: [], lang: null });
+    expect(narrowed.graph).toBe(graph);
     const plain = await runView(`@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . :A a owl:Class .`);
     expect(withoutItems(plain.graph, new Set([`${NS}Z`]))).toBe(plain.graph);
   });

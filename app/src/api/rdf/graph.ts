@@ -22,7 +22,7 @@ export interface GraphNode {
   external: boolean;
   /** An anonymous (blank) node (for style sheets: node[?blank]). */
   blank?: boolean;
-  /** The query's own ?flags and its facet chips (e.g. "Deprecated"), each a true value for style sheets (node[?flag]). */
+  /** The query's own ?flags and its marks from the hides filters (e.g. "Deprecated"), each a true value for style sheets (node[?flag]). */
   [flag: string]: unknown;
 }
 
@@ -77,7 +77,7 @@ const number = (value: string | undefined) => (value !== undefined && value !== 
  * The graph of a view's draw rows, raw: a row with ?h alone names and styles a node, a row with ?h ?r ?t draws a link
  * (?t is a node: the query leaves literals out). The file only marks a node `external` (no triples about it).
  */
-export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: ColumnMap = DEFAULT_MAP, facets: ReadonlyMap<string, ReadonlyArray<{ label: string }>> = new Map()): OntologyGraph {
+export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: ColumnMap = DEFAULT_MAP, marks: ReadonlyMap<string, ReadonlyArray<{ label: string }>> = new Map()): OntologyGraph {
   const nodes = new Map<string, GraphNode>();
   // Legend order: the query's order column, else first appearance after the ordered kinds.
   const appearance = new Map<string, number>();
@@ -87,7 +87,7 @@ export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: Colu
     if (!n) {
       const blank = isBlankId(id);
       n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !isWritten(model, id), ...(blank ? { blank: true } : {}) };
-      for (const { label } of facets.get(id) ?? []) if (!Object.hasOwn(n, label)) n[label] = true;
+      for (const { label } of marks.get(id) ?? []) if (!Object.hasOwn(n, label)) n[label] = true;
       nodes.set(id, n);
     }
     return n;
@@ -152,7 +152,7 @@ export function drawnBy(graph: OntologyGraph, triples: Array<{ subject: string; 
 }
 
 /**
- * The graph without some nodes (the facets' hidden items) and their links. Anonymous nodes that only a hidden node
+ * The graph without some nodes (the items hidden by filters) and their links. Anonymous nodes that only a hidden node
  * pointed at go too.
  */
 export function withoutItems(graph: OntologyGraph, items: ReadonlySet<string>): OntologyGraph {

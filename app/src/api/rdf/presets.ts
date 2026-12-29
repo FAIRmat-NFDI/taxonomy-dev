@@ -1,4 +1,3 @@
-import type { FacetConfig } from './facets';
 import type { ColumnMap } from './graph';
 import type { GraphStyle } from './presetStyle';
 import { isGraphQuery } from './sparqlResult';
@@ -32,10 +31,8 @@ export interface GraphPreset {
   tree?: string;
   chips?: string;
   details?: string;
-  /** Facets (SELECT ?item ?group ?label, at the end of the chain): chip groups in the Filters dialog; a chip off hides its items. */
-  facets?: string;
-  /** Which chips are off at first ("facetsOff") and which row columns are facets ("facetColumns"); inherited like a widget. */
-  facetConfig: FacetConfig;
+  /** The hides queries of the filters that fit it (SELECT ?item ?group ?label, at the end of the chain): run with it, whether on or not. */
+  hides: Array<{ id: string; query: string; default: boolean }>;
   /** Over the file alone (SELECT): the ontology itself (?item ?label), and the summary's rows (?label ?count). */
   ontology?: string;
   summary?: string;
@@ -56,12 +53,16 @@ export interface ViewPanel {
   style: GraphStyle;
 }
 
-/** A filter: CONSTRUCT queries that add to the base (after its queries, in the same chain), each on or off. */
+/**
+ * A filter, on or off: CONSTRUCT queries that add to the base (`rules`, after its queries in the same chain), or a
+ * SELECT whose ?item rows it hides from every widget (`hides`; switching it runs no query again).
+ */
 export interface PresetFilter {
   id: string;
   title: string;
   description: string;
   rules: string[];
+  hides?: string;
   /** The base ids it adds to; empty = any base. */
   requires: string[];
   /** On unless the URL says otherwise. */

@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { readFacets, type StoredFacets } from './preferences';
+import { readLanguage } from './preferences';
 
 /**
  * Work in progress that is not a network request (e.g. laying out a graph).
@@ -11,11 +11,11 @@ export interface UiState {
   tourRequested: boolean;
   /** The Filters dialog is open (account menu, graph legends). */
   filtersOpen: boolean;
-  /** The facet choice for every widget (Filters dialog; remembered in a cookie). */
-  facets: StoredFacets;
+  /** The language picked for every widget (Filters dialog; remembered in a cookie); null = the data's most common one. */
+  lang: string | null;
 }
 
-const initialState: UiState = { tasks: {}, tourRequested: false, filtersOpen: false, facets: readFacets() };
+const initialState: UiState = { tasks: {}, tourRequested: false, filtersOpen: false, lang: readLanguage() };
 
 const uiSlice = createSlice({
   name: 'ui',
@@ -36,11 +36,11 @@ const uiSlice = createSlice({
     filtersOpened: (state, action: PayloadAction<boolean>) => {
       state.filtersOpen = action.payload;
     },
-    facetsSet: (state, action: PayloadAction<StoredFacets>) => {
-      state.facets = action.payload;
+    languageSet: (state, action: PayloadAction<string | null>) => {
+      state.lang = action.payload;
     },
   },
 });
 
-export const { busyStarted, busyEnded, tourRequested, tourEnded, filtersOpened, facetsSet } = uiSlice.actions;
+export const { busyStarted, busyEnded, tourRequested, tourEnded, filtersOpened, languageSet } = uiSlice.actions;
 export const uiReducer = uiSlice.reducer;

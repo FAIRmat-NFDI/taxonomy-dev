@@ -117,17 +117,17 @@ describe('filterOverview', () => {
   });
 });
 
-describe('buildOverview with the facets\' hidden things', () => {
+describe('buildOverview with the things filters hide', () => {
   const targets = (items: OverviewItem[]) => flatten(items).map((i) => i.target);
 
   it('leaves hidden things out (deprecated at first), and strikes through those shown that start hidden', async () => {
     const old = [`${NS}OldSampleType`, `${NS}oldOperator`];
     expect(targets(buildOverview(model, view).items)).toEqual(expect.arrayContaining(old));
-    const { faceted } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
-    expect([...faceted.hidden].sort()).toEqual(old.sort());
-    const struck = flatten(buildOverview(model, view, { hidden: new Set(), struck: faceted.struck }).items).filter((i) => i.flags?.includes('struck'));
+    const { narrowed } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8'));
+    expect([...narrowed.hidden].sort()).toEqual(old.sort());
+    const struck = flatten(buildOverview(model, view, { hidden: new Set(), struck: narrowed.struck }).items).filter((i) => i.flags?.includes('struck'));
     expect(struck.map((i) => i.target).sort()).toEqual(old.sort());
-    const hidden = targets(buildOverview(model, view, faceted).items);
+    const hidden = targets(buildOverview(model, view, narrowed).items);
     expect(hidden).not.toContain(`${NS}OldSampleType`);
     expect(hidden).not.toContain(`${NS}oldOperator`);
     expect(hidden).toContain(`${NS}Sample`);
@@ -136,7 +136,7 @@ describe('buildOverview with the facets\' hidden things', () => {
   it('moves the children of a hidden class up to its place', async () => {
     const small = await runView(`@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
         :Top a owl:Class . :Old a owl:Class ; rdfs:subClassOf :Top ; owl:deprecated true . :Kept a owl:Class ; rdfs:subClassOf :Old .`);
-    const top = buildOverview(small.model, { rows: small.tree, graph: small.graph, colorOf }, small.faceted).items.find((i) => i.target === `${NS}Top`)!;
+    const top = buildOverview(small.model, { rows: small.tree, graph: small.graph, colorOf }, small.narrowed).items.find((i) => i.target === `${NS}Top`)!;
     expect(top.children!.map((c) => c.target)).toEqual([`${NS}Kept`]);
   });
 });

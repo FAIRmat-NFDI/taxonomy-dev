@@ -23,7 +23,7 @@ export function describeNode(facts: NodeFacts | null, source: LoadedSource, name
     { label: 'Kind', value: (facts.kind ?? '—') + (facts.external ? ' (not defined in this file)' : '') },
     { label: 'Defined at', value: lines(facts.spans) },
   ];
-  for (const { group, label } of facts.facets) rows.push({ label: group, value: label });
+  for (const { group, label } of facts.marks) rows.push({ label: group, value: label });
   if (facts.blank) rows.push({ label: 'Used by', value: facts.incoming.map(nameOf).join(', ') || '—' });
   return { title: (ontology?.id === facts.id ? ontology.label : null) ?? facts.label, sections: [{ rows }] };
 }

@@ -17,7 +17,7 @@ import { usePresetView } from './usePresetView';
  * A "graph" panel: the neighbourhood in the selected view's graph.
  */
 export default function NeighbourhoodGraph({ panel, model, text, source, nodeId, onSelect }: PanelProps) {
-  // The node opened always stays (also when a facet hides it).
+  // The node opened always stays (also when a filter hides it).
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
   const { graph, loading, chosen, presetRow, presetError, style } = usePresetView({

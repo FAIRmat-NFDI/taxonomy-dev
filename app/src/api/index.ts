@@ -20,6 +20,6 @@ export { toSparqlResult, type SparqlResult, type GraphTriple, type SelectRow } f
 export { isIri, type GraphPreset, type PresetFilter, type PanelRenderer, type ViewPanel } from './rdf/presets';
 export { EMPTY_STYLE, legendOverrides, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
 export { DEFAULT_MAP, drawnBy, graphFromRows, graphRootFor, withoutItems, type ColumnMap, type GraphEdge, type GraphNode, type LinkKind, type NodeKind, type OntologyGraph } from './rdf/graph';
-export { applyFacets, effectiveChoice, facetedView, facetGroups, facetsOf, hiddenItems, type FacetChoice, type FacetConfig, type FacetGroup } from './rdf/facets';
+export { commonLanguage, itemsOf, languagesOf, marksOf, narrowedView, narrowRows, type NarrowChoice } from './rdf/narrow';
 export * from './errors';
 export type * from './types';
