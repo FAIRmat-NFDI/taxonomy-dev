@@ -9,7 +9,8 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 #          (a statement's prov:wasDerivedFrom), so the reverse lookup finds where the file writes it.
 #  nodes   every typed thing and every end of a link, one row per type: the table below names the kind and
 #          orders the legend; the node shows the kind ordered first
-SELECT ?h ?r ?t ?label ?kind ?kindName ?order ?up ?from
+# A name in several languages gives one row per language (?lang); the UI picks one (views' "facetColumns").
+SELECT ?h ?r ?t ?label ?lang ?kind ?kindName ?order ?up ?from
 WHERE {
   {
     {
@@ -34,7 +35,7 @@ WHERE {
       }
       BIND(rdf:type AS ?r)
     }
-    OPTIONAL { { SELECT ?r (MIN(?l) AS ?rName) WHERE { GRAPH ?out { ?r rdfs:label ?l } FILTER(isLiteral(?l)) } GROUP BY ?r } }
+    OPTIONAL { { SELECT ?r ?rLang (MIN(?l) AS ?rName) WHERE { GRAPH ?out { ?r rdfs:label ?l } FILTER(isLiteral(?l)) BIND(LANG(?l) AS ?rLang) } GROUP BY ?r ?rLang } }
     BIND(COALESCE(?said, IF(?r = rdf:type, "type", COALESCE(?rName, REPLACE(STR(?r), "^.*[/#]", "")))) AS ?label)
     BIND(?r AS ?key)
   }
@@ -50,7 +51,7 @@ WHERE {
       }
     }
     OPTIONAL { GRAPH ?out { ?h a ?type } FILTER(?type != rdf:Statement) }
-    OPTIONAL { { SELECT ?h (MIN(?l) AS ?hName) WHERE { GRAPH ?out { ?h rdfs:label ?l } FILTER(isLiteral(?l)) } GROUP BY ?h } }
+    OPTIONAL { { SELECT ?h ?hLang (MIN(?l) AS ?hName) WHERE { GRAPH ?out { ?h rdfs:label ?l } FILTER(isLiteral(?l)) BIND(LANG(?l) AS ?hLang) } GROUP BY ?h ?hLang } }
     BIND(COALESCE(?hName, IF(isIRI(?h), REPLACE(STR(?h), "^.*[/#]", ""), ?none)) AS ?label)
     # rdf:nil = no type (an unbound ?key would match every row of the table).
     BIND(COALESCE(?type, rdf:nil) AS ?key)
@@ -93,7 +94,9 @@ WHERE {
     (owl:oneOf "owl:oneOf" "One of" 32 UNDEF)
     }
   }
-  OPTIONAL { { SELECT ?key (MIN(?l) AS ?keyName) WHERE { GRAPH ?out { ?key rdfs:label ?l } FILTER(isLiteral(?l)) } GROUP BY ?key } }
+  # A legend name from a label: English or no language (one per kind).
+  OPTIONAL { { SELECT ?key (MIN(?l) AS ?keyName) WHERE { GRAPH ?out { ?key rdfs:label ?l } FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } GROUP BY ?key } }
+  BIND(COALESCE(?hLang, ?rLang) AS ?lang)
   BIND(IF(?key = rdf:nil, ?none, COALESCE(?named, STR(?key))) AS ?kind)
   BIND(IF(?key = rdf:nil, ?none, COALESCE(?legendName, ?keyName, REPLACE(STR(?key), "^.*[/#]", ""))) AS ?kindName)
 }

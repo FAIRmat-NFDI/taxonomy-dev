@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { DEFAULT_MAP, drawnBy, EMPTY_STYLE, graphFromRows, isIri, nodeFacts, presetsApi, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
+import { applyFacets, effectiveChoice, EMPTY_STYLE, facetedView, isIri, nodeFacts, presetsApi, type FacetChoice, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
+import { useAppSelector } from '@/store';
 import { useOntology } from './useOntology';
 
 /**
@@ -35,39 +36,38 @@ export function useSelectedView(): [string | null, (id: string | null) => void] 
   return [params.get('view'), select];
 }
 
+/** The facet choice in effect for a view: this browser's (Filters dialog, cookie), else the view's config. */
+export function useFacetChoice(preset: GraphPreset | null): FacetChoice {
+  const choice = useAppSelector((s) => s.ui.facets);
+  return useMemo(() => effectiveChoice(choice, preset?.facetConfig ?? { off: [], columns: {} }), [choice, preset]);
+}
+
 /**
  * The graph a view draws for one file version: its base's queries (if it adds to the base) and its own CONSTRUCT
  * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (raw rows, read through its map: the graph),
- * its labels, tree, chips and deprecated queries (SELECT rows; null = none). `ownKinds`: node kinds of what its own
- * queries made. Disabled for no view or no text.
+ * its labels, tree, chips and facets queries (SELECT rows; null = none). The facets apply to the rows the run gave
+ * (no query runs again): `graph` without the hidden items, `full` with them (facet chips as node flags). `ownKinds`:
+ * node kinds of what its own queries made. Disabled for no view or no text.
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
-  return useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.deprecated, version],
+  const query = useQuery({
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.facets, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
       // One chain: the base's queries first, so the view's own queries also see what the base produced.
       const baseRules = preset!.base?.rules ?? [];
-      const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips, preset!.deprecated];
+      const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips, preset!.facets];
       const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, lists.filter((q) => q !== undefined));
-      const [draw, names, tree, chips, deprecated] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
-      const graph = graphFromRows(model, draw ?? [], preset!.map ?? DEFAULT_MAP, new Set((deprecated ?? []).map((row) => row.item!).filter(Boolean)));
-      // Kinds of what its own queries made (they may only add links between things the base typed).
-      const own = drawnBy(graph, run.perRule.slice(baseRules.length).flat());
-      const ownKinds = [...new Set(graph.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];
-      // What the labels query calls things (also those the graph does not draw), for node pages and links.
-      const labels: Record<string, string> = {};
-      const kinds: Record<string, string> = {};
-      for (const row of names ?? []) {
-        if (!row.item) continue;
-        if (row.label) labels[row.item] ??= row.label;
-        if (row.kind) kinds[row.item] ??= row.kind;
-      }
-      return { graph, labels, kinds, ownKinds, tree, chips };
+      const [draw, names, tree, chips, facets] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
+      return { draw: draw ?? [], names: names ?? [], tree: tree ?? null, chips: chips ?? null, facets: facets ?? [], own: run.perRule.slice(baseRules.length).flat() };
     },
   });
+  const choice = useFacetChoice(preset);
+  const raw = query.data;
+  const data = useMemo(() => (raw && preset ? facetedView(model, preset, raw, choice) : undefined), [raw, preset, model, choice]);
+  return { data, error: query.error, isPending: query.isPending, isFetching: query.isFetching };
 }
 
 /** The selected view (`?view=`, else the default view) of the view files. */
@@ -92,13 +92,16 @@ export function useViewRows(model: OntologyModel | null, text: string | null, ve
 export function useViewDetails(text: string | null, version: string, iri: string | null) {
   const { view } = useView();
   const query = view?.details;
-  return useQuery({
+  const run = useQuery({
     queryKey: ['view-details', query, version, iri],
     enabled: !!query && !!text && !!iri && isIri(iri),
     staleTime: Infinity,
     retry: false,
     queryFn: () => presetsApi.runForThing(query!, iri!, text!, version),
   });
+  const { columns } = useFacetChoice(view);
+  const data = useMemo(() => run.data && applyFacets(run.data, new Set(), columns, view?.facetConfig.columns), [run.data, columns, view]);
+  return { ...run, data };
 }
 
 /** The ontology itself (the view's "ontology" query: ?item ?label), or null when the file has none. */
@@ -135,7 +138,7 @@ export function useNodeFacts() {
   const rows = useViewRows(model, text, version);
   const file = useViewOntology(model, text, version);
   const data = rows.data;
-  const view = useMemo<ViewFacts | null>(() => (data ? { graph: data.graph, labels: data.labels, kinds: data.kinds } : null), [data]);
+  const view = useMemo<ViewFacts | null>(() => (data ? { graph: data.full, labels: data.labels, kinds: data.kinds, facets: data.marks } : null), [data]);
   const facts = useCallback((id: string): NodeFacts | null => (model ? nodeFacts(model, id, view) : null), [model, view]);
   return { facts, ontology: file.data?.ontology ?? null, summary: file.data?.summary ?? null, tree: data?.tree ?? null };
 }
@@ -151,5 +154,14 @@ export function useViewRelations(text: string | null, version: string, iri: stri
     retry: false,
     queryFn: () => presetsApi.runForThing(query!, iri!, text!, version),
   });
-  return { ...run, none: !!loaded.data && !query };
+  // The facets: no row about a hidden thing (but the thing itself), one language per value.
+  const { model } = useOntology();
+  const rows = useViewRows(model, text, version).data;
+  const { columns } = useFacetChoice(view);
+  const data = useMemo(() => {
+    if (!run.data) return run.data;
+    const hidden = new Set([...(rows?.hidden ?? [])].filter((id) => id !== iri));
+    return applyFacets(run.data, hidden, columns, view?.facetConfig.columns);
+  }, [run.data, rows?.hidden, iri, columns, view]);
+  return { ...run, data, none: !!loaded.data && !query };
 }

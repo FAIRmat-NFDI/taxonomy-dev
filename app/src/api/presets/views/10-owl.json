@@ -22,7 +22,9 @@
       "chips": "owl/chips.rq",
       "details": "owl/annotations.rq",
       "relations": "owl/relations.rq",
-      "deprecated": "owl/deprecated.rq",
+      "facets": "owl/facets.rq",
+      "facetsOff": ["Deprecated"],
+      "facetColumns": { "lang": { "title": "Language", "varies": ["label", "value", "line"], "default": "en" } },
       "ontology": "owl/ontology.rq",
       "summary": "owl/summary.rq"
     }

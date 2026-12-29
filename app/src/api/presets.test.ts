@@ -64,7 +64,7 @@ describe('parseViews: views/*.json, the UI map', () => {
         { id: 'flat', title: 'Flat', hidden: true, graph: ['b.rq', 'a.rq'] },
       ]),
     );
-    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D });
+    expect(base).toEqual({ id: 'skos', title: 'Concepts', description: '', shown: true, show: [], rules: [Q], draw: D, facetConfig: { off: [], columns: {} } });
     expect(presets.map((p) => [p.id, p.base?.id, p.rules.length, p.shown, p.description])).toEqual([
       ['hu', 'skos', 1, true, 'D'],
       ['flat', undefined, 2, false, ''],
@@ -102,6 +102,33 @@ describe('parseViews: views/*.json, the UI map', () => {
     expect(one({ details: 'a.rq' })).toThrow(/view a: queries\/a\.rq: only SELECT/);
     expect(one({ chips: ['c.rq'] })).toThrow(/"chips" must name one query file/);
     expect(one({ tree: 'none.rq' })).toThrow(/no query file queries\/none\.rq/);
+  });
+
+  it('"facets", "facetsOff", "facetColumns": inherited from the default view unless a view has its own; data only, checked', () => {
+    const S = 'SELECT ?item ?group ?label WHERE { ?item a ?group BIND("x" AS ?label) }';
+    const queries = { 'a.rq': Q, 'f.rq': S };
+    const columns = { lang: { title: 'Language', varies: ['label'], default: 'en' } };
+    const { base, presets } = parseViews(
+      views(
+        [
+          { id: 'a', title: 'A', default: true, graph: ['a.rq'], facets: 'f.rq', facetsOff: ['Deprecated'], facetColumns: columns },
+          { id: 'b', title: 'B', graph: ['a.rq'] },
+          { id: 'c', title: 'C', graph: ['a.rq'], facetsOff: [] },
+        ],
+        queries,
+      ),
+    );
+    expect(base).toMatchObject({ facets: S, facetConfig: { off: ['Deprecated'], columns } });
+    expect(presets[0]).toMatchObject({ facets: S, facetConfig: { off: ['Deprecated'], columns } });
+    expect(presets[1]!.facetConfig).toEqual({ off: [], columns });
+    const one = (view: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], ...view }], queries));
+    expect(one({ facets: 'a.rq' })).toThrow(/view a: queries\/a\.rq: only SELECT/);
+    expect(one({ facetsOff: 'Deprecated' })).toThrow(/view a: "facetsOff" must list chip labels/);
+    expect(one({ facetColumns: { lang: 'Language' } })).toThrow(/view a: "facetColumns" maps a row column/);
+    expect(one({ facetColumns: { 'la ng': { title: 'L' } } })).toThrow(/"facetColumns"/);
+    expect(one({ facetColumns: { lang: { title: 'L', varies: [], pick: 'de' } } })).toThrow(/"facetColumns"/);
+    expect(one({ facetColumns: { lang: { title: 'L' } } })).toThrow(/"facetColumns"/);
+    expect(one({ deprecated: 'f.rq' })).toThrow(/unknown key "deprecated"/);
   });
 
   it('"show" (kinds the legend starts with); no "names" or "hierarchy": the draw query says those', () => {

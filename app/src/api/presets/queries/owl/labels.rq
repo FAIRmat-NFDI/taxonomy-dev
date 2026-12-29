@@ -4,21 +4,22 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-# Names. A thing: its rdfs:label, else its skos:prefLabel (English or no language first); the graph shows an
-# rdfs:label as the name. An anonymous OWL expression: its text, one level deep ("has part some atom", "A or B",
+# Names. A thing: its rdfs:labels in every language, and its skos:prefLabel in a language it has no rdfs:label in
+# (the UI picks a language: views' "facetColumns"); the graph shows an rdfs:label as the name. An anonymous OWL expression: its text, one level deep ("has part some atom", "A or B",
 # "{a, b}", "not A", "decimal[>= 0]", "[instrument: spare]"); an axiom about several things too ("DisjointClasses(A, B)",
 # "not (a p b)"). Inside it, a thing is named by its label (else the end
 # of its IRI), a string is quoted, and a nested expression shows as "…".
 CONSTRUCT { ?item rdfs:label ?label }
 WHERE {
   {
-    ?item (rdfs:label|skos:prefLabel) ?any .
-    FILTER(isIRI(?item) && isLiteral(?any))
-    OPTIONAL { ?item rdfs:label ?l1 FILTER(isLiteral(?l1) && (lang(?l1) = "" || langMatches(lang(?l1), "en"))) }
-    OPTIONAL { ?item rdfs:label ?l2 FILTER(isLiteral(?l2)) }
-    OPTIONAL { ?item skos:prefLabel ?l3 FILTER(isLiteral(?l3) && (lang(?l3) = "" || langMatches(lang(?l3), "en"))) }
-    OPTIONAL { ?item skos:prefLabel ?l4 FILTER(isLiteral(?l4)) }
-    BIND(COALESCE(?l1, ?l2, ?l3, ?l4) AS ?label)
+    ?item rdfs:label ?label .
+    FILTER(isIRI(?item) && isLiteral(?label))
+  }
+  UNION
+  {
+    ?item skos:prefLabel ?label .
+    FILTER(isIRI(?item) && isLiteral(?label))
+    FILTER NOT EXISTS { ?item rdfs:label ?same FILTER(isLiteral(?same) && lang(?same) = lang(?label)) }
   }
   UNION
   {

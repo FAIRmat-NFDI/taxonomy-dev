@@ -1,6 +1,6 @@
 import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigraph';
 import { loadPresets } from '../presets';
-import { DEFAULT_MAP, graphFromRows } from './graph';
+import { effectiveChoice, facetedView } from './facets';
 import { LINE_QUERY, modelFromRows, nodeFacts } from './lines';
 import { parseTurtle } from './parser';
 import { bindThis, type GraphPreset } from './presets';
@@ -15,7 +15,7 @@ export async function loadFile(text: string) {
 }
 
 /** For tests: a view (default: the default view) over a Turtle text as the worker runs it, with Oxigraph for node. */
-export async function runView(text: string, view?: GraphPreset) {
+export async function runView(text: string, view?: GraphPreset, choice: { off: string[] | null; columns: Record<string, string> } = { off: null, columns: {} }) {
   const presets = await loadPresets();
   const preset = view ?? presets.base;
   const { store, model } = await loadFile(text);
@@ -32,7 +32,7 @@ export async function runView(text: string, view?: GraphPreset) {
   const names = select(preset.labels).table;
   const tree = select(preset.tree).table;
   const chips = select(preset.chips).table;
-  const deprecated = new Set(select(preset.deprecated).table.map((r) => r.item!));
+  const facets = select(preset.facets).table;
   endChain(store, 'test', { namedNode });
   const fileRows = (query: string | undefined): SelectRow[] => {
     const r = query ? toSparqlResult(store.query(query) as ReturnType<Store['query']>, query) : null;
@@ -43,15 +43,10 @@ export async function runView(text: string, view?: GraphPreset) {
     return r?.kind === 'select' ? r.table : [];
   };
   const rows = draw.table;
-  const graph = graphFromRows(model, rows, preset.map ?? DEFAULT_MAP, deprecated);
-  // As usePresetGraph / useNodeFacts: what the labels query calls things, and the facts about a node.
-  const labels: Record<string, string> = {};
-  const kinds: Record<string, string> = {};
-  for (const r of names) {
-    if (r.item && r.label) labels[r.item] ??= r.label;
-    if (r.item && r.kind) kinds[r.item] ??= r.kind;
-  }
-  const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds });
+  // As usePresetGraph / useNodeFacts: the facets applied (`faceted`); `graph` with every thing drawn.
+  const faceted = facetedView(model, preset, { draw: rows, names, tree, chips, facets, own: [] }, effectiveChoice(choice, preset.facetConfig));
+  const { full: graph, labels, kinds } = faceted;
+  const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds, facets: faceted.marks });
   const ontologyRow = fileRows(preset.ontology)[0];
   const ontology = ontologyRow?.item ? { id: ontologyRow.item, label: ontologyRow.label ?? null } : null;
   return {
@@ -65,6 +60,8 @@ export async function runView(text: string, view?: GraphPreset) {
     summary: fileRows(preset.summary),
     tree,
     chips,
+    facets,
+    faceted,
     details: (iri: string) => forThing(preset.details, iri),
     relations: (iri: string) => forThing(preset.relations, iri),
   };

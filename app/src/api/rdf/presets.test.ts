@@ -2,7 +2,7 @@ import { defaultGraph, namedNode, quad, type Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
 import { loadPresets } from '../presets';
-import { DEFAULT_MAP, drawnBy, graphFromRows, withoutDeprecated } from './graph';
+import { DEFAULT_MAP, drawnBy, graphFromRows } from './graph';
 import { isWritten } from './lines';
 import { loadFile, runView } from './runView.testing';
 import type { GraphPreset } from './presets';
@@ -101,11 +101,11 @@ describe('default presets', () => {
     expect(withBase.nodes.some((n) => n.kind === 'owl:Restriction' && n.blank)).toBe(true); // the base's expression nodes
   });
 
-  it('hide deprecated things: the view\'s deprecated query (owl/deprecated.rq) marks them', async () => {
-    const rows = toSparqlResult(store.query(presets[0]!.deprecated!) as ReturnType<Store['query']>);
-    const deprecated = new Set(rows.kind === 'select' ? rows.table.map((r) => r.item!) : []);
-    expect([...deprecated].map((iri) => iri.replace(/^.*[#/]/, ''))).toEqual(['Old']);
-    const graph = withoutDeprecated(await graphOf(presets[0]!));
+  it('hides deprecated things at first: the facets query (owl/facets.rq, inherited) marks them, "facetsOff" hides them', async () => {
+    const rows = toSparqlResult(store.query(presets[0]!.facets!) as ReturnType<Store['query']>);
+    expect(rows.kind === 'select' && rows.table.map((r) => [r.item!.replace(/^.*[#/]/, ''), r.group, r.label])).toEqual([['Old', 'Status', 'Deprecated']]);
+    expect(presets[0]!.facetConfig.off).toEqual(['Deprecated']);
+    const graph = (await runView(FIXTURE, presets[0]!)).faceted.graph;
     expect(graph.nodes.map((n) => n.label).sort()).toEqual(['Current', 'Property']);
     expect(graph.edges).toHaveLength(1);
   });

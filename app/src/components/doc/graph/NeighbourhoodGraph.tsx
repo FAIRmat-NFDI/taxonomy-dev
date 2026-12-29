@@ -8,7 +8,6 @@ import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, type Direction } from './neighbourhood';
 import { usePresetView } from './usePresetView';
-import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 interface NeighbourhoodGraphProps {
   model: OntologyModel;
@@ -27,17 +26,14 @@ interface NeighbourhoodGraphProps {
  * A view chip draws the neighbourhood in that view's graph instead of the default view's.
  */
 export default function NeighbourhoodGraph({ model, text, source, nodeId, onSelect }: NeighbourhoodGraphProps) {
-  const [showDeprecated] = useShowDeprecated();
-  // The node opened always stays (also when it is deprecated).
-  const keep = nodeId;
+  // The node opened always stays (also when a facet hides it).
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
   const { graph, loading, preset, presetRow, presetError, style } = usePresetView({
     model,
     text,
     version: `${source.branch}@${source.commit ?? ''}`,
-    showDeprecated,
-    keep,
+    keep: nodeId,
     legendFilter,
   });
   const index = useMemo(() => createGraphIndex(graph), [graph]);

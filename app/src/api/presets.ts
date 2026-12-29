@@ -4,6 +4,7 @@ import type { LoadedSource } from './ontology';
 import type { ReadMode } from './types';
 import { endRuleChain, runSparql } from './rdf/sparql';
 import { DEFAULT_MAP, type ColumnMap } from './rdf/graph';
+import type { FacetConfig } from './rdf/facets';
 import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
 import { bindThis, checkRule, MAX_PRESET_TRIPLES, RULE_TIMEOUT_MS, type GraphPreset } from './rdf/presets';
@@ -43,9 +44,9 @@ export const APP_PRESET_FILES: PresetFiles = {
 /** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
 const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'draw', 'labels', 'tree', 'chips', 'details', 'relations', 'deprecated', 'ontology', 'summary']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'draw', 'labels', 'tree', 'chips', 'details', 'relations', 'facets', 'facetsOff', 'facetColumns', 'ontology', 'summary']);
 /** Widget query files and the query form each must have. */
-const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', relations: 'SELECT', deprecated: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
+const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', relations: 'SELECT', facets: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['views']);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
@@ -106,6 +107,14 @@ export function parseViews(
     const map = (view.map ?? {}) as Record<string, unknown>;
     if (typeof map !== 'object' || Array.isArray(map) || Object.entries(map).some(([k, v]) => !Object.hasOwn(DEFAULT_MAP, k) || typeof v !== 'string' || !/^\w+$/.test(v)))
       fail(`view ${name}: "map" names draw-query columns: ${Object.keys(DEFAULT_MAP).map((k) => `"${k}"`).join(', ')} → a column name.`);
+    if (view.facetsOff !== undefined && !isTextList(view.facetsOff)) fail(`view ${name}: "facetsOff" must list chip labels.`);
+    const facetColumns = (view.facetColumns ?? {}) as Record<string, unknown>;
+    const isColumn = (v: unknown) => {
+      const c = v as { title?: unknown; varies?: unknown; default?: unknown };
+      return !!v && typeof v === 'object' && typeof c.title === 'string' && isTextList(c.varies) && (c.default === undefined || typeof c.default === 'string') && Object.keys(v).every((k) => ['title', 'varies', 'default'].includes(k));
+    };
+    if (typeof facetColumns !== 'object' || Array.isArray(facetColumns) || Object.entries(facetColumns).some(([k, v]) => !/^\w+$/.test(k) || !isColumn(v)))
+      fail(`view ${name}: "facetColumns" maps a row column to { "title": …, "varies": [the columns that change with it], "default": … }.`);
     const graph = view.graph;
     if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
     const read = (path: string, form: 'CONSTRUCT' | 'SELECT' = 'CONSTRUCT') => {
@@ -123,8 +132,8 @@ export function parseViews(
       widgets[key] = read(view[key] as string, form);
     }
     const columns: ColumnMap = { ...DEFAULT_MAP, ...(map as Partial<ColumnMap>) };
-    const preset = { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules, ...(view.map ? { map: columns } : {}), ...widgets };
-    return { preset, graph: graph as string[], isDefault: view.default === true, file };
+    const preset = { id: name, title: view.title as string, description: (view.description as string | undefined) ?? '', shown: view.hidden !== true, show: (view.show as string[] | undefined) ?? [], rules, ...(view.map ? { map: columns } : {}), ...widgets, facetConfig: { off: (view.facetsOff as string[] | undefined) ?? [], columns: facetColumns as FacetConfig['columns'] } };
+    return { preset, graph: graph as string[], ownFacets: { off: view.facetsOff !== undefined, columns: view.facetColumns !== undefined }, isDefault: view.default === true, file };
   });
   const defaults = parsed.filter((p) => p.isDefault);
   if (defaults.length !== 1) failIn('views')(`exactly one view needs "default": true (found ${defaults.length}).`);
@@ -135,6 +144,7 @@ export function parseViews(
     // The map goes with the draw query: a view that draws with the default view's query reads its columns the same way.
     if (!p.preset.draw && !p.preset.map && base.preset.map) p.preset.map = base.preset.map;
     for (const key of Object.keys(WIDGETS) as Array<keyof typeof WIDGETS>) p.preset[key] ??= base.preset[key];
+    p.preset.facetConfig = { off: p.ownFacets.off ? p.preset.facetConfig.off : base.preset.facetConfig.off, columns: p.ownFacets.columns ? p.preset.facetConfig.columns : base.preset.facetConfig.columns };
   }
   const addsToBase = (graph: string[]) => graph.length > base.graph.length && base.graph.every((f, i) => graph[i] === f);
   return {

@@ -9,7 +9,6 @@ import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
 import { chipCount, chipGroups, filterChipGroups } from './entityGroups';
 import { useNodeFacts, useViewRows } from '@/hooks/usePresets';
-import { useShowDeprecated } from '@/hooks/useShowDeprecated';
 
 /* /graph panes. Each pane = PanelHeader (stays) + PanelBody (scrolls), exactly like /doc. */
 
@@ -36,9 +35,8 @@ export function GraphSidebarPanel() {
   // One selected entity at a time, in the URL like /doc (?node=…); shared with the issues block.
   const [selected, select] = useSelectedNode();
   const toggle = (id: string) => select(id === selected ? null : id);
-  const [showDeprecated] = useShowDeprecated();
   const view = useViewRows(model, text, `${source?.branch}@${source?.commit ?? ''}`);
-  const groups = useMemo(() => (model && view.data ? chipGroups(view.data.chips ?? [], view.data.graph, !showDeprecated) : null), [model, view.data, showDeprecated]);
+  const groups = useMemo(() => (model && view.data ? chipGroups(view.data.chips ?? [], view.data.graph) : null), [model, view.data]);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => (groups ? filterChipGroups(groups, deferredQuery) : null), [groups, deferredQuery]);

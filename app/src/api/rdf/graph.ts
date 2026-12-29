@@ -20,11 +20,9 @@ export interface GraphNode {
   kindOrder?: number;
   /** Referenced, but not defined in this file (no triples about it). */
   external: boolean;
-  /** One of the view's deprecated things (its "deprecated" query). */
-  deprecated?: true;
   /** An anonymous (blank) node (for style sheets: node[?blank]). */
   blank?: boolean;
-  /** The query's own ?flags, each a true value for style sheets (node[?flag]). */
+  /** The query's own ?flags and its facet chips (e.g. "Deprecated"), each a true value for style sheets (node[?flag]). */
   [flag: string]: unknown;
 }
 
@@ -79,7 +77,7 @@ const number = (value: string | undefined) => (value !== undefined && value !== 
  * The graph of a view's draw rows, raw: a row with ?h alone names and styles a node, a row with ?h ?r ?t draws a link
  * (?t is a node: the query leaves literals out). The file only marks a node `external` (no triples about it).
  */
-export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: ColumnMap = DEFAULT_MAP, deprecated: ReadonlySet<string> = new Set()): OntologyGraph {
+export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: ColumnMap = DEFAULT_MAP, facets: ReadonlyMap<string, ReadonlyArray<{ label: string }>> = new Map()): OntologyGraph {
   const nodes = new Map<string, GraphNode>();
   // Legend order: the query's order column, else first appearance after the ordered kinds.
   const appearance = new Map<string, number>();
@@ -88,7 +86,8 @@ export function graphFromRows(model: OntologyModel, rows: SelectRow[], map: Colu
     let n = nodes.get(id);
     if (!n) {
       const blank = isBlankId(id);
-      n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !isWritten(model, id), ...(blank ? { blank: true } : {}), ...(deprecated.has(id) ? { deprecated: true as const } : {}) };
+      n = { id, label: blank ? '[ ]' : id, kind: 'resource', external: !blank && !isWritten(model, id), ...(blank ? { blank: true } : {}) };
+      for (const { label } of facets.get(id) ?? []) if (!Object.hasOwn(n, label)) n[label] = true;
       nodes.set(id, n);
     }
     return n;
@@ -153,12 +152,12 @@ export function drawnBy(graph: OntologyGraph, triples: Array<{ subject: string; 
 }
 
 /**
- * The graph without its deprecated nodes and their links (except `keep`, e.g. the node being viewed).
- * Anonymous nodes that only a hidden node pointed at go too.
+ * The graph without some nodes (the facets' hidden items) and their links. Anonymous nodes that only a hidden node
+ * pointed at go too.
  */
-export function withoutDeprecated(graph: OntologyGraph, keep: string | null = null): OntologyGraph {
-  const hidden = new Set(graph.nodes.filter((n) => n.id !== keep && n.deprecated).map((n) => n.id));
-  if (!hidden.size) return graph;
+export function withoutItems(graph: OntologyGraph, items: ReadonlySet<string>): OntologyGraph {
+  if (!graph.nodes.some((n) => items.has(n.id))) return graph;
+  const hidden = new Set(items);
   const visible = graph.edges.filter((e) => !hidden.has(e.source) && !hidden.has(e.target));
   const targets = new Set(visible.map((e) => e.target));
   for (const n of graph.nodes) if (n.blank && !targets.has(n.id)) hidden.add(n.id);

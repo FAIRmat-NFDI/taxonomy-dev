@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readShowDeprecated, writeShowDeprecated } from './preferences';
+import { readFacets, writeFacets } from './preferences';
 
 /** Minimal cookie jar: assigning adds a cookie, reading returns only name=value pairs (like a browser). */
 function stubBrowser(protocol = 'http:') {
@@ -21,25 +21,29 @@ function stubBrowser(protocol = 'http:') {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('show deprecated preference', () => {
-  it('hides deprecated entries until this browser switches them on', () => {
+describe('facet preference', () => {
+  it('none: the view\'s defaults; a choice is remembered, Reset clears it', () => {
     stubBrowser();
-    expect(readShowDeprecated()).toBe(false);
-    writeShowDeprecated(true);
-    expect(readShowDeprecated()).toBe(true);
-    writeShowDeprecated(false);
-    expect(readShowDeprecated()).toBe(false);
+    expect(readFacets()).toEqual({ off: null, columns: {} });
+    writeFacets({ off: [], columns: { lang: 'de' } });
+    expect(readFacets()).toEqual({ off: [], columns: { lang: 'de' } });
+    writeFacets({ off: null, columns: {} });
+    expect(readFacets()).toEqual({ off: null, columns: {} });
   });
 
   it('keeps the cookie a year, Secure on https only', () => {
     expect(stubBrowser()[0]).toBeUndefined();
-    writeShowDeprecated(false);
     const https = stubBrowser('https:');
-    writeShowDeprecated(false);
-    expect(https[0]).toBe(`tp_show_deprecated=0; Path=/; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax; Secure`);
+    writeFacets({ off: ['Deprecated'], columns: {} });
+    expect(https[0]).toBe(`tp_facets=${encodeURIComponent('{"off":["Deprecated"],"columns":{}}')}; Path=/; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax; Secure`);
   });
 
-  it('hides them when there is no browser (tests, server)', () => {
-    expect(readShowDeprecated()).toBe(false);
+  it('a cookie it cannot read (or no browser) gives the defaults', () => {
+    expect(readFacets()).toEqual({ off: null, columns: {} });
+    stubBrowser();
+    document.cookie = 'tp_facets=%7Bnot json';
+    expect(readFacets()).toEqual({ off: null, columns: {} });
+    document.cookie = `tp_facets=${encodeURIComponent('{"off":[1],"columns":{"lang":2,"x":"y"}}')}`;
+    expect(readFacets()).toEqual({ off: null, columns: { x: 'y' } });
   });
 });

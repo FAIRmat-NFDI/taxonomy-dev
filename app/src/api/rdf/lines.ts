@@ -141,7 +141,8 @@ export interface NodeFacts {
   blank: boolean;
   /** No triples about it in the file. */
   external: boolean;
-  deprecated: boolean;
+  /** Its facet chips in the view (e.g. Status: Deprecated). */
+  facets: Array<{ group: string; label: string }>;
   /** Where it is written (spansOf). */
   spans: LineSpan[];
   /** The subjects of the triples that point at it. */
@@ -153,6 +154,8 @@ export interface ViewFacts {
   graph: OntologyGraph | null;
   labels: Record<string, string>;
   kinds: Record<string, string>;
+  /** Each thing's facet chips (the view's facets query). */
+  facets?: ReadonlyMap<string, Array<{ group: string; label: string }>>;
 }
 
 /** The facts about one node, or null when neither the file nor the view has it. */
@@ -167,7 +170,7 @@ export function nodeFacts(model: OntologyModel, id: string, view: ViewFacts | nu
     kind: drawn?.kindName ?? view?.kinds[id] ?? null,
     blank,
     external: !written,
-    deprecated: !!drawn?.deprecated,
+    facets: view?.facets?.get(id) ?? [],
     spans: spansOf(model, id),
     incoming: incomingOf(model, id),
   };

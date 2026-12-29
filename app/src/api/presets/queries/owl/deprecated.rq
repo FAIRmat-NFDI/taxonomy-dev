@@ -1,8 +1,0 @@
-PREFIX owl: <http://www.w3.org/2002/07/owl#>
-
-# Deprecated things (owl:deprecated true): hidden from the graph, the tree and the chips unless "Show deprecated" is on.
-SELECT DISTINCT ?item
-WHERE {
-  ?item owl:deprecated ?flag .
-  FILTER(isIRI(?item) && STR(?flag) IN ("true", "1"))
-}

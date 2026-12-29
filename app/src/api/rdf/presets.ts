@@ -1,3 +1,4 @@
+import type { FacetConfig } from './facets';
 import type { ColumnMap } from './graph';
 import { isGraphQuery } from './sparqlResult';
 
@@ -28,8 +29,10 @@ export interface GraphPreset {
   tree?: string;
   chips?: string;
   details?: string;
-  /** Deprecated things (SELECT ?item, run after the graph queries in the same chain): hidden unless "Show deprecated". */
-  deprecated?: string;
+  /** Facets (SELECT ?item ?group ?label, at the end of the chain): chip groups in the Filters dialog; a chip off hides its items. */
+  facets?: string;
+  /** Which chips are off at first ("facetsOff") and which row columns are facets ("facetColumns"); inherited like a widget. */
+  facetConfig: FacetConfig;
   /** Over the file alone (SELECT): the ontology itself (?item ?label), and the summary's rows (?label ?count). */
   ontology?: string;
   summary?: string;

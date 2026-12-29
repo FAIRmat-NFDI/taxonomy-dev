@@ -1,0 +1,11 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+
+# Facets: chip groups in the Filters dialog (?group a group, ?label a chip); a chip switched off hides its things
+# from the tree, the chips, the graphs and the node pages. Deprecated things (owl:deprecated true) start off ("facetsOff").
+SELECT DISTINCT ?item ?group ?label
+WHERE {
+  ?item owl:deprecated ?flag .
+  FILTER(isIRI(?item) && STR(?flag) IN ("true", "1"))
+  BIND("Status" AS ?group)
+  BIND("Deprecated" AS ?label)
+}

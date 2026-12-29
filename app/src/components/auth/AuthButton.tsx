@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Switch, Typography } from '@mui/material';
-import { LogoutIcon, RunIcon, ViewOptionsIcon } from '@/assets';
+import { Avatar, Button, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Typography } from '@mui/material';
+import { FilterIcon, LogoutIcon, RunIcon, ViewOptionsIcon } from '@/assets';
 import { useAuth, useLoginOptions } from '@/hooks/useAuth';
 import { SignInDialog } from './SignInDialog';
 import type { SignInMode } from './signInConfig';
@@ -8,18 +8,18 @@ import type { SignInMode } from './signInConfig';
 /**
  * "Login / Register" when anonymous (both open the sign-in dialog in the matching mode; "Register" only when the
  * backend offers sign-up);
- * avatar + username with a menu (guided tour, show deprecated, sign out) when signed in.
- * Signed out, the guided tour and "show deprecated" are in a view options menu next to Login.
+ * avatar + username with a menu (filters, guided tour, sign out) when signed in.
+ * Signed out, the filters and the guided tour are in a view options menu next to Login.
  * `compact` (phones): smaller text, avatar only.
  */
 interface AuthButtonProps {
   compact?: boolean;
   onTour?: () => void;
-  /** "Show deprecated" switch; the menu stays open when it is toggled. */
-  deprecated?: { shown: boolean; onToggle: () => void };
+  /** Opens the Filters dialog (views and facets). */
+  onFilters?: () => void;
 }
 
-export function AuthButton({ compact = false, onTour, deprecated }: AuthButtonProps) {
+export function AuthButton({ compact = false, onTour, onFilters }: AuthButtonProps) {
   const { user, providerLabel, resolving, signOut } = useAuth();
   const { data: options } = useLoginOptions();
   const [dialogMode, setDialogMode] = useState<SignInMode | null>(null);
@@ -29,6 +29,21 @@ export function AuthButton({ compact = false, onTour, deprecated }: AuthButtonPr
   const closeMenu = () => setAnchor(null);
   // Shared by both menus. A list, not a fragment: MUI menus need their items as direct children.
   const viewItems = [
+    onFilters && (
+      <MenuItem
+        key="filters"
+        data-tour="filters"
+        onClick={() => {
+          closeMenu();
+          onFilters();
+        }}
+      >
+        <ListItemIcon>
+          <FilterIcon fontSize="small" />
+        </ListItemIcon>
+        Filters…
+      </MenuItem>
+    ),
     onTour && (
       <MenuItem
         key="tour"
@@ -41,14 +56,6 @@ export function AuthButton({ compact = false, onTour, deprecated }: AuthButtonPr
           <RunIcon fontSize="small" />
         </ListItemIcon>
         Guided tour
-      </MenuItem>
-    ),
-    deprecated && (
-      <MenuItem key="deprecated" role="menuitemcheckbox" aria-checked={deprecated.shown} onClick={deprecated.onToggle}>
-        <ListItemIcon>
-          <Switch size="small" checked={deprecated.shown} tabIndex={-1} slotProps={{ input: { 'aria-hidden': true } }} sx={{ ml: -1 }} />
-        </ListItemIcon>
-        Show deprecated
       </MenuItem>
     ),
   ].filter(Boolean);

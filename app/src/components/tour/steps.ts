@@ -14,6 +14,13 @@ const LEGEND: Step = {
   content: 'Click a chip to show or hide that kind of node or link.',
 };
 
+const FILTERS: Step = {
+  target: mark('view-line'),
+  placement: 'top',
+  title: 'Views and filters',
+  content: 'The view draws the ontology one way (e.g. OWL, Taxonomy). Filters (also in the menu at the top right) chooses the view, and hides or shows things for the tree, the chips and the graphs at once, e.g. deprecated ones.',
+};
+
 const BRANCH: Step = {
   target: mark('branch-switch'),
   title: 'Switch the branch',
@@ -68,6 +75,7 @@ const docSteps = (canWrite: boolean): Step[] => [
     content: 'Click a node to see its full name. Double-click it to open that node and its own graph.',
   },
   LEGEND,
+  FILTERS,
   issues(canWrite),
   BRANCH,
 ];
@@ -97,6 +105,7 @@ const graphSteps = (canWrite: boolean): Step[] => [
       'Click a node to see its full name. Double-click it to show only its neighbourhood; degree and direction controls then appear above the graph.',
   },
   LEGEND,
+  FILTERS,
   {
     target: mark('sparql'),
     placement: 'top',
