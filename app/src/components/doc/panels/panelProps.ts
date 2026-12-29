@@ -23,6 +23,9 @@ export function useCentre(nodeId: string) {
   return [centre, (id: string) => setMoved(id === nodeId ? null : { from: nodeId, to: id })] as const;
 }
 
+/** Double-click in a graph panel: the view's graph (no own draw query) opens the node's page; a diagram centres itself. */
+export const opensPage = (panel: ViewPanel) => panel.as === 'graph' && !panel.query;
+
 /** The sections in config order: a lone panel, or the panels of one group at the place of its first. */
 export function sectionsOf(panels: ViewPanel[]): ViewPanel[][] {
   const sections: ViewPanel[][] = [];

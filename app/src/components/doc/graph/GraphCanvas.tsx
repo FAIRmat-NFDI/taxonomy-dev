@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Box, Divider, IconButton, Paper, Tooltip, useTheme, type Theme } from '@mui/material';
 import cytoscape, { type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { legendOverrides, withExtraStyle, type GraphStyleRule, type PanelLayout } from '@/api';
+import { legendOverrides, withExtraStyle, type GraphStyleRule, type PanelLabels, type PanelLayout } from '@/api';
 import { FitViewIcon, ZoomInIcon, ZoomOutIcon } from '@/assets';
 import { useBusyTask } from '@/hooks/useBusy';
 import { fontFamily } from '@/theme';
@@ -221,6 +221,8 @@ interface GraphCanvasProps {
   extraStyle?: GraphStyleRule[];
   /** "tree": fixed left-to-right from the root (see treePositions), no live forces. */
   layout?: PanelLayout;
+  /** "whole": each named node is a box sized to its whole name (see wholeBox); default: names shortened to fit. */
+  labels?: PanelLabels;
   height: number | string;
 }
 
@@ -242,6 +244,7 @@ export function GraphCanvas({
   label = 'Neighbourhood graph',
   extraStyle = NO_RULES,
   layout: placement = 'force',
+  labels = 'short',
 }: GraphCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   /** Current Cytoscape instance, for the zoom buttons. */
@@ -271,7 +274,7 @@ export function GraphCanvas({
     // Mouse wheel and trackpad (two-finger scroll / pinch) zoom, drag pans: Cytoscape's built-in user zooming / panning.
     const cy = cytoscape({
       container: element,
-      elements: withFittedLabels(elements, currentGlyphs()),
+      elements: withFittedLabels(elements, currentGlyphs(), labels === 'whole'),
       style: currentSheet(),
       layout: { name: 'preset' },
       minZoom: 0.15,
@@ -342,7 +345,7 @@ export function GraphCanvas({
       instance.current = null;
       cy.destroy();
     };
-  }, [elements, rootId, theme, placement]);
+  }, [elements, rootId, theme, placement, labels]);
 
   useEffect(() => {
     instance.current?.style(sheetFor(theme, extraStyle));

@@ -46,6 +46,9 @@ export type PanelRenderer = (typeof PANEL_RENDERERS)[number];
 /** How a drawn panel places its nodes: live forces, or a fixed left-to-right tree from the thing. */
 export const PANEL_LAYOUTS = ['force', 'tree'] as const;
 export type PanelLayout = (typeof PANEL_LAYOUTS)[number];
+/** How a drawn panel names its nodes: shortened to fit the node, or each named node sized to its whole name. */
+export const PANEL_LABELS = ['short', 'whole'] as const;
+export type PanelLabels = (typeof PANEL_LABELS)[number];
 
 /**
  * A node page section: its title, its renderer and its query: for rows and uml a SELECT h r t with $this over the
@@ -64,6 +67,7 @@ export interface ViewPanel {
   /** A small mark after the title (e.g. "experimental"). */
   badge?: string;
   layout: PanelLayout;
+  labels: PanelLabels;
   /** A graph panel's things to draw: a SELECT ?item with $this over the file (e.g. its own axioms); none = the
    * neighbourhood. */
   scope?: string;

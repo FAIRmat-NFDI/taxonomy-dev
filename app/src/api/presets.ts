@@ -7,7 +7,7 @@ import { endRuleChain, runSparql } from './rdf/sparql';
 import { DEFAULT_MAP, type ColumnMap } from './rdf/graph';
 import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { parseGraphStyle, type GraphStyle } from './rdf/presetStyle';
-import { bindThis, checkRule, MAX_PRESET_TRIPLES, PANEL_LAYOUTS, PANEL_RENDERERS, RULE_TIMEOUT_MS, type GraphPreset, type PresetFilter, type ViewPanel } from './rdf/presets';
+import { bindThis, checkRule, MAX_PRESET_TRIPLES, PANEL_LABELS, PANEL_LAYOUTS, PANEL_RENDERERS, RULE_TIMEOUT_MS, type GraphPreset, type PresetFilter, type ViewPanel } from './rdf/presets';
 
 export interface PresetSet {
   /** The default base: shown when none is selected. */
@@ -49,7 +49,7 @@ const FILTER_KEYS = new Set(['id', 'title', 'description', 'default', 'graph', '
 /** Widget query files and the query form each must have. */
 const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['bases', 'filters']);
-const PANEL_KEYS = new Set(['title', 'as', 'query', 'style', 'group', 'hint', 'badge', 'layout', 'scope', 'notes']);
+const PANEL_KEYS = new Set(['title', 'as', 'query', 'style', 'group', 'hint', 'badge', 'layout', 'labels', 'scope', 'notes']);
 /** A base's panels as written (only the lists of objects: parseViews checks the rest). */
 const panelsOf = (view: Record<string, unknown>) => (Array.isArray(view.panels) ? (view.panels as unknown[]).filter((p): p is Record<string, unknown> => !!p && typeof p === 'object') : []);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -183,6 +183,8 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
       for (const k of texts) if (typeof p[k] !== 'string' || !p[k]) fail(`${at}: "${k}" must be a text.`);
       const layout = (p.layout ?? 'force') as ViewPanel['layout'];
       if (!PANEL_LAYOUTS.includes(layout)) fail(`${at}: "layout" must be ${PANEL_LAYOUTS.map((l) => `"${l}"`).join(', ')}.`);
+      const labels = (p.labels ?? 'short') as ViewPanel['labels'];
+      if (!PANEL_LABELS.includes(labels)) fail(`${at}: "labels" must be ${PANEL_LABELS.map((l) => `"${l}"`).join(', ')}.`);
       if (p.scope !== undefined && (as !== 'graph' || typeof p.scope !== 'string')) fail(`${at}: "scope" (graph panels) must name one query file.`);
       if (p.notes !== undefined && (as === 'rows' || typeof p.notes !== 'string')) fail(`${at}: "notes" (graph and uml panels) must name one query file.`);
       const query = {
@@ -190,7 +192,7 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
         ...(typeof p.scope === 'string' ? { scope: read(p.scope, 'SELECT') } : {}),
         ...(typeof p.notes === 'string' ? { notes: read(p.notes, 'SELECT') } : {}),
       };
-      return { title: p.title as string, as, ...query, style: lookOf((p.style as string[] | undefined) ?? []), ...Object.fromEntries(texts.map((k) => [k, p[k]])), layout };
+      return { title: p.title as string, as, ...query, style: lookOf((p.style as string[] | undefined) ?? []), ...Object.fromEntries(texts.map((k) => [k, p[k]])), layout, labels };
     });
     const columns: ColumnMap = { ...DEFAULT_MAP, ...(map as Partial<ColumnMap>) };
     const preset: GraphPreset = {

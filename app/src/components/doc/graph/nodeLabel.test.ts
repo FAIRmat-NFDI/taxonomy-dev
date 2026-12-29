@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { expandedSize, fittedLabel, nodeSize, textBox, withFittedLabels } from './nodeLabel';
+import { expandedSize, fittedLabel, nodeSize, textBox, wholeBox, withFittedLabels } from './nodeLabel';
 
 const ellipse = { shape: 'ellipse' };
 const diamond = { shape: 'diamond' };
 const triangle = { shape: 'round-triangle' };
+
+describe('whole names (labels "whole", Graphol)', () => {
+  it('a named node is a one-line box as wide as its whole name; a diamond wider; an unnamed construct keeps its shape', () => {
+    const short = wholeBox('rectangle', 'Scalar');
+    const long = wholeBox('rectangle', 'HasRepresentation');
+    expect(long).toMatchObject({ boxText: 'HasRepresentation', boxHeight: 20 });
+    expect(long.boxWidth).toBeGreaterThan(short.boxWidth);
+    expect(wholeBox('diamond', 'HasRepresentation').boxWidth).toBeGreaterThan(long.boxWidth);
+    const nodes = withFittedLabels(
+      [
+        { group: 'nodes', data: { id: 'urn:x:HasRepresentation', label: 'HasRepresentation', kind: 'k' } },
+        { group: 'nodes', data: { id: 'b1', label: 'exists', kind: 'k', blank: true } },
+      ],
+      {},
+      true,
+    );
+    expect(nodes[0]?.data).toMatchObject({ boxText: 'HasRepresentation' });
+    expect(nodes[1]?.data.boxWidth).toBeUndefined();
+    expect(withFittedLabels([{ group: 'nodes', data: { id: 'a', label: 'HasRepresentation', kind: 'k' } }])[0]?.data.boxWidth).toBeUndefined();
+  });
+});
 
 describe('labels inside nodes', () => {
   it('shortens long labels more in narrow shapes', () => {

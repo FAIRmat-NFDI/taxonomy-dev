@@ -210,6 +210,8 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 - **`layout`** (optional, drawn panels): `force` (default: live forces, nodes can be dragged) or `tree` (fixed, left to
   right from the thing: each node one column further than the one that reached it; `curve-style: taxi` in the style
   gives right-angled lines).
+- **`labels`** (optional, drawn panels): `short` (default: names shortened to fit the node) or `whole` (each named
+  node a box sized to its whole name, like Graphol's; unnamed constructs keep their size from the style).
 - **`hint`** (optional): how to read it, shown above it; **`badge`** (optional): a mark after the title (`experimental`).
 - **`scope`** (optional, `graph` panels): a SELECT `?item` with `$this` over the file: the panel draws only those things
   and the links between them, as given by its draw query (no degree control). The Graphol panel's scope,
@@ -221,7 +223,8 @@ all of them, beside the `/graph` graph all but `graph`; the ontology's own page 
 - A base without its own `panels` has the default base's. Taxonomy has only its Graph; RDF its Triples (rows) and
   Graph, so neither shows the OWL axioms.
 
-Double-clicking a node of a drawn panel centres that panel on it ("Back to …" returns); the page's thing stays.
+Double-clicking a node in the view's graph (a `graph` panel without its own query) opens that node's page, blank
+nodes too. In a diagram (UML, Graphol) it centres that panel on the node ("Back to …" returns); the page's thing stays.
 
 **`uml`** rows (`base/owl/uml.rq`: `SELECT ?h ?r ?t ?value ?label ?lang ?up`):
 

@@ -31,7 +31,7 @@
         {
           "title": "Graphol style", "as": "graph", "query": "base/owl/graphol.rq", "scope": "base/owl/own-axioms.rq",
           "notes": "base/owl/axiom-notes.rq",
-          "style": ["graphol.css"], "layout": "tree",
+          "style": ["graphol.css"], "layout": "tree", "labels": "whole",
           "group": "Axioms & relations", "badge": "experimental",
           "hint": "Rectangle = class, diamond = object property, ellipse = data property, octagon = individual, rounded box = datatype. Small boxes are restrictions, hexagons operators (and, or, not). Dashed lines are the inputs of a restriction or an operator. Only this entry's own axioms are drawn; those of other entries are on their pages."
         },

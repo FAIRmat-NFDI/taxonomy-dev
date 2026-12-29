@@ -7,10 +7,11 @@ import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { filterElements, useGraphFilter } from './graphFilter';
 import { useViewPanel } from '@/hooks/usePresets';
+import { useSelectedNode } from '@/hooks/useOntology';
 import { createGraphIndex, DEFAULT_DEPTH, MAX_NODES, neighbourhood, subgraphOf, type Direction } from './neighbourhood';
 import { BackTo, PanelBadge, PanelHint } from '../panels/PanelHead';
 import { PanelRows } from '../panels/RowsPanel';
-import { useCentre, type PanelProps } from '../panels/panelProps';
+import { opensPage, useCentre, type PanelProps } from '../panels/panelProps';
 import { usePresetView } from './usePresetView';
 
 /**
@@ -20,8 +21,11 @@ import { usePresetView } from './usePresetView';
  * A "graph" panel: the neighbourhood in the selected view's graph.
  */
 export default function NeighbourhoodGraph({ panel, model, text, source, nodeId, nameOf, heading }: PanelProps) {
-  // Double-click centres this panel on a node; the page's own node stays.
+  // Double-click: the view's graph opens that node's page; a panel with its own drawing (e.g. Graphol) centres itself
+  // on it, and the page's own node stays.
   const [centre, setCentre] = useCentre(nodeId);
+  const [, select] = useSelectedNode();
+  const open = opensPage(panel) ? select : setCentre;
   // The node opened always stays (also when a filter hides it).
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
@@ -122,7 +126,7 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </>
       ) : (
         <>
-          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={setCentre} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} height={360} />}
+          {!fullScreen && <GraphCanvas elements={elements} rootId={rootId} onExpand={open} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} labels={panel.labels} height={360} />}
           <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />
         </>
       )}
@@ -159,7 +163,7 @@ export default function NeighbourhoodGraph({ panel, model, text, source, nodeId,
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <Box sx={{ flexGrow: 1, minHeight: 0 }}>
-            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={setCentre} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} height="100%" />}
+            {dialogReady && !empty && <GraphCanvas elements={elements} rootId={rootId} onExpand={open} onEdge={setEdge} extraStyle={look.rules} layout={panel.layout} labels={panel.labels} height="100%" />}
           </Box>
           {!empty && <GraphLegend elements={view.elements} controls={legendFilter} presets={presetRow} glyphs={look.legend} />}
         </DialogContent>
