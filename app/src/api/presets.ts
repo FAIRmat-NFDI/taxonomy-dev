@@ -1,4 +1,7 @@
-import { AppError } from './errors';
+import { AppError, isAppError } from './errors';
+import { getFile, getPublicFile, listTree } from './github/repository';
+import type { LoadedSource } from './ontology';
+import type { ReadMode } from './types';
 import { endRuleChain, runSparql } from './rdf/sparql';
 import type { GraphTriple, SelectRow } from './rdf/sparqlResult';
 import { withPrefixes } from './rdf/sparqlResult';
@@ -20,7 +23,7 @@ export interface PresetSet {
   warning: string | null;
 }
 
-/** The view files' texts by path, from the app (src/api/presets/) and later also from the ontology repository. */
+/** The view files' texts by path: the app's (src/api/presets/) or the ontology repository's (presets/ next to main.ttl). */
 export interface PresetFiles {
   /** views/*.json by file name: the UI map (which queries draw which view), combined in file-name order. */
   views: Record<string, string>;
@@ -28,6 +31,8 @@ export interface PresetFiles {
   queries: Record<string, string>;
   /** style/*.css by file name: the look, joined in file-name order (later rules win). */
   style: Record<string, string>;
+  /** Where the files are, for messages: none = the app, e.g. "presets/" = the ontology repository. */
+  from?: string;
 }
 
 /** Files of one preset folder by their path inside it. */
@@ -55,15 +60,23 @@ const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x
  * queries adds to it (`base`); its own rules are the rest. A view without its own widget query (tree, chips,
  * details, relations) uses the default view's. Errors name the file and the view.
  */
-export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string>; hierarchy: string[] } {
+export function parseViews(
+  app: PresetFiles,
+  repo: PresetFiles | null = null,
+): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string>; hierarchy: string[]; warnings: string[] } {
   const failIn = (file: string) => (message: string): never => {
     throw new AppError('PARSE_ERROR', `${file}: ${message}`);
   };
+  const layers = repo ? [app, repo] : [app];
+  // A query path resolves in the repository first, then in the app.
+  const queries: Record<string, string> = Object.assign({}, ...layers.map((l) => l.queries));
+  const where = (path: string) => `${(repo && Object.hasOwn(repo.queries, path) ? repo.from : app.from) ?? ''}queries/${path}`;
   const names: Record<string, string> = {};
   const hierarchy: string[] = [];
+  const warnings: string[] = [];
   const list: Array<{ view: Record<string, unknown>; file: string }> = [];
-  for (const [name, text] of inOrder(files.views)) {
-    const file = `views/${name}`;
+  for (const layer of layers) for (const [name, text] of inOrder(layer.views)) {
+    const file = `${layer.from ?? ''}views/${name}`;
     const fail = failIn(file);
     let doc: unknown;
     try {
@@ -92,6 +105,7 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
       else list.push({ view, file });
     });
   }
+  if (repo) warnings.push(...addLoneQueries(repo, list));
   const parsed = list.map(({ view, file }) => {
     const name = view.id as string;
     const fail = failIn(file);
@@ -104,10 +118,10 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
     const graph = view.graph;
     if (!Array.isArray(graph) || !graph.length || graph.some((f) => typeof f !== 'string')) fail(`view ${name}: "graph" must list its query files.`);
     const read = (path: string, form: 'CONSTRUCT' | 'SELECT' = 'CONSTRUCT') => {
-      const query = Object.hasOwn(files.queries, path) ? files.queries[path] : undefined;
-      if (query === undefined) return fail(`view ${name}: no query file queries/${path}.`);
+      const query = Object.hasOwn(queries, path) ? queries[path] : undefined;
+      if (query === undefined) return fail(`view ${name}: no query file ${where(path)}.`);
       const problem = checkRule(query, form);
-      if (problem) fail(`view ${name}: queries/${path}: ${problem}`);
+      if (problem) fail(`view ${name}: ${where(path)}: ${problem}`);
       return query;
     };
     const rules = (graph as string[]).map((file) => read(file));
@@ -128,6 +142,7 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
   return {
     names,
     hierarchy,
+    warnings,
     base: base.preset,
     presets: parsed
       .filter((p) => p !== base)
@@ -136,21 +151,115 @@ export function parseViews(files: PresetFiles): { base: GraphPreset; presets: Gr
 }
 
 /**
- * The graph views: views/*.json (the UI map), their queries (queries/**\/*.rq, plain SPARQL) and the look
- * (style/*.css), all in src/api/presets/ and reviewed like the rest of the app.
+ * A repository query that no view names (e.g. a lone presets/nomad-signal.rq) becomes a view that adds to the
+ * default view: the id and title from the file name, the description from a first `# comment` line. A query
+ * that is not allowed is skipped, with a warning.
  */
-export async function loadPresets(files: PresetFiles = APP_PRESET_FILES): Promise<PresetSet> {
-  const { base, presets, names, hierarchy } = parseViews(files);
+function addLoneQueries(repo: PresetFiles, list: Array<{ view: Record<string, unknown>; file: string }>): string[] {
+  const warnings: string[] = [];
+  const named = new Set(list.flatMap(({ view }) => [view.graph, ...Object.keys(WIDGETS).map((k) => view[k])].flat()));
+  const base = list.find(({ view }) => view.default === true)?.view;
+  for (const [path, text] of inOrder(repo.queries)) {
+    if (named.has(path)) continue;
+    const file = `${repo.from ?? ''}${path}`;
+    const stem = path.replace(/^.*\//, '').replace(/\.rq$/, '');
+    const id = /^[A-Za-z]/.test(stem) ? stem.replace(/[^\w-]/g, '-') : `q-${stem.replace(/[^\w-]/g, '-')}`;
+    const problem = checkRule(text);
+    if (problem) warnings.push(`${file}: ${problem}`);
+    else if (!base || !Array.isArray(base.graph)) warnings.push(`${file}: no default view to add to.`);
+    else if (list.some(({ view }) => view.id === id)) warnings.push(`${file}: not used, a view "${id}" exists already.`);
+    else {
+      const description = /^\s*#\s*(.+)/.exec(text)?.[1]?.trim() ?? '';
+      list.push({ view: { id, title: stem.replace(/[-_]+/g, ' '), description, graph: [...(base.graph as string[]), path] }, file });
+    }
+  }
+  return warnings;
+}
+
+/**
+ * The graph views: views/*.json (the UI map), their queries (queries/**\/*.rq, plain SPARQL) and the look
+ * (style/*.css): the app's own (src/api/presets/), then the ontology repository's `repo` on top. When the
+ * repository's files do not fit together (e.g. a view names a missing or refused query), they are not used and
+ * the warning says why. `notes`: warnings from reading them.
+ */
+export async function loadPresets(files: PresetFiles = APP_PRESET_FILES, repo: PresetFiles | null = null, notes: string[] = []): Promise<PresetSet> {
+  const warnings = [...notes];
+  let used = repo;
+  let views: ReturnType<typeof parseViews>;
+  try {
+    views = parseViews(files, repo);
+  } catch (e) {
+    if (!repo) throw e;
+    warnings.push(`The ontology repository's presets are not used: ${e instanceof Error ? e.message : String(e)}`);
+    used = null;
+    views = parseViews(files);
+  }
+  const { base, presets, names, hierarchy } = views;
+  warnings.push(...views.warnings);
   // Each style file is checked on its own (warnings name it); their rules are joined in order, so later ones win.
   const style: GraphStyle = { rules: [], legend: { nodes: {}, edges: {} } };
-  const warnings: string[] = [];
-  for (const [name, text] of inOrder(files.style)) {
+  for (const layer of used ? [files, used] : [files]) for (const [name, text] of inOrder(layer.style)) {
     const own = parseGraphStyle(text);
     style.rules.push(...own.style.rules);
     for (const part of ['nodes', 'edges'] as const) for (const [kind, look] of Object.entries(own.style.legend[part])) style.legend[part][kind] = { ...style.legend[part][kind], ...look };
-    if (own.warnings.length) warnings.push(`style/${name}: ${own.warnings.join('; ')}`);
+    if (own.warnings.length) warnings.push(`${layer.from ?? ''}style/${name}: ${own.warnings.join('; ')}`);
   }
   return { base, presets, names, hierarchy, style, warning: warnings.length ? warnings.join(' · ') : null };
+}
+
+/** Largest repository preset file, and most files, the app reads. */
+export const MAX_PRESET_FILE = 256 * 1024;
+export const MAX_PRESET_FILES = 100;
+
+/** Where a file of the repository's presets/ folder goes: views/*.json, style/*.css, any other .rq (queries/ dropped from its path). */
+function placeOf(rel: string): ['views' | 'style' | 'queries', string] | null {
+  if (/^views\/[^/]+\.json$/.test(rel)) return ['views', rel.slice('views/'.length)];
+  if (/^style\/[^/]+\.css$/.test(rel)) return ['style', rel.slice('style/'.length)];
+  if (rel.endsWith('.rq') && !/^(views|style)\//.test(rel)) return ['queries', rel.replace(/^queries\//, '')];
+  return null;
+}
+
+/**
+ * The ontology repository's own presets: the `presets/` folder next to the ontology file, on the same commit (one
+ * listing request, then each file; pinned to the commit when anonymous). All three folders are optional, and a
+ * lone `.rq` is enough. null = the repository has none. A file that cannot be read is skipped, with a warning.
+ */
+export async function readRepositoryPresets(source: LoadedSource, read: ReadMode): Promise<{ files: PresetFiles | null; warnings: string[] }> {
+  if (read === 'anonymous' && !source.commit) return { files: null, warnings: [] }; // anonymous reads are pinned to a commit
+  const folder = `${source.path.includes('/') ? source.path.replace(/[^/]*$/, '') : ''}presets/`;
+  const ref = source.commit ?? source.branch;
+  let tree: Awaited<ReturnType<typeof listTree>>;
+  try {
+    tree = await listTree(ref);
+  } catch (e) {
+    if (isAppError(e) && e.code === 'NOT_FOUND') return { files: null, warnings: [] };
+    return { files: null, warnings: [`The ontology repository's ${folder} could not be listed: ${e instanceof Error ? e.message : String(e)}`] };
+  }
+  const wanted = tree.filter((e) => e.path.startsWith(folder) && placeOf(e.path.slice(folder.length)));
+  if (!wanted.length) return { files: null, warnings: [] };
+  const warnings: string[] = [];
+  if (wanted.length > MAX_PRESET_FILES) warnings.push(`${folder}: more than ${MAX_PRESET_FILES} files, only the first ${MAX_PRESET_FILES} are used.`);
+  const files: PresetFiles = { views: {}, queries: {}, style: {}, from: folder };
+  await Promise.all(
+    wanted.slice(0, MAX_PRESET_FILES).map(async ({ path, size }) => {
+      if (size > MAX_PRESET_FILE) return warnings.push(`${path}: larger than ${MAX_PRESET_FILE / 1024} KB, not used.`);
+      try {
+        const file = read === 'anonymous' ? await getPublicFile(path, source.commit!, source.branch) : await getFile(path, ref);
+        const [kind, key] = placeOf(path.slice(folder.length))!;
+        files[kind][key] = file.content;
+      } catch (e) {
+        warnings.push(`${path}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }),
+  );
+  return { files, warnings: warnings.sort() };
+}
+
+/** The views for a loaded ontology: the app's, with its repository's presets/ on top. No source = the app's only. */
+export async function loadPresetsFor(source: LoadedSource | null, read: ReadMode | null): Promise<PresetSet> {
+  if (!source || !read) return loadPresets();
+  const { files, warnings } = await readRepositoryPresets(source, read);
+  return loadPresets(APP_PRESET_FILES, files, warnings);
 }
 
 let chains = 0;

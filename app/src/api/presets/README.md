@@ -1,7 +1,8 @@
 # Graph views: queries, UI map, style
 
 How the playground draws every ontology's graphs (`/graph` and the graph on `/doc`). These files belong
-to the app and are reviewed like its code; the ontology repository holds only the ontology (`main.ttl`).
+to the app and are reviewed like its code. An ontology repository can add its own in a `presets/` folder
+(see [From the ontology repository](#from-the-ontology-repository)).
 The queries are plain SPARQL 1.1 and the look uses CSS syntax. The views files are the UI map: they add no
 RDF vocabulary, they only say which queries draw which view.
 
@@ -118,6 +119,33 @@ edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSigna
 - **Refused, with a warning**: at-rules (`@import`, `@media`) and anything that loads a URL.
 - **Legend**: a rule for one whole kind or relation also updates its legend glyph.
 
+## From the ontology repository
+
+An ontology repository can bring its own views: a `presets/` folder next to the ontology file (`main.ttl`), on
+the same branch. The app reads it at the same commit as the ontology, with one listing request (GitHub's trees
+API), and puts it on top of its own files. It has the same three folders, and each one is optional:
+
+```
+presets/
+  nomad-signal.rq          a lone query: enough on its own
+  queries/**/*.rq          queries for the views below (or replacing the app's query of the same path)
+  views/*.json             views: a view with an app view's id replaces it, others are added
+  style/*.css              the look: joined after the app's, so its rules win
+```
+
+- **A query that no view names** becomes a view that adds to the default view. Its id and title come from the
+  file name (`nomad-signal.rq` → `?view=nomad-signal`, "nomad signal"), and a first `# comment` line becomes its
+  description.
+- **A view's query** is looked up in the repository first, then in the app, so a repository view can reuse the
+  app's queries (`owl/entities.rq`).
+- **Same checks** as the app's files (see [Limits](#limits)). Files over 256 KB, and more than 100 files, are not read.
+- **A bad file** gives a warning on the graph:
+  - a lone query that is not allowed is skipped;
+  - when the repository's views do not fit together (a missing or refused query, a second default view), none of
+    the repository's files are used and the app's views stand.
+- Signed out, the listing counts against GitHub's hourly limit for visitors (like the branch check); the files
+  themselves come from raw.githubusercontent.com. Signed in, both go through the backend with the user's login.
+
 ## Limits
 
 - Graph, details and relations queries must be CONSTRUCT queries; tree and chips queries must be SELECT queries.
@@ -125,4 +153,4 @@ edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSigna
 - Each query may run for at most 20 s.
 - A view may return at most 100,000 triples.
 
-Later, views may also come from the backend (database); the same checks apply to them.
+The same checks apply to the repository's files.

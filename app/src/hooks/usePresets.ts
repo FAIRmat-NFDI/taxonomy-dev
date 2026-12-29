@@ -3,10 +3,21 @@ import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { EMPTY_STYLE, graphFromTriples, isIri, presetsApi, type GraphLook, type GraphPreset, type OntologyModel } from '@/api';
 import type { PresetSet } from '@/api/presets';
+import { useOntology } from './useOntology';
 
-/** The graph presets: the app's own files (src/api/presets/), the same for every ontology. Parsed once. */
+/**
+ * The graph presets: the app's own files (src/api/presets/), with the ontology repository's presets/ folder on
+ * top (same commit). Read once per loaded commit; waits until an ontology is loaded.
+ */
 export function usePresets() {
-  return useQuery({ queryKey: ['graph-presets'], queryFn: () => presetsApi.loadPresets(), staleTime: Infinity });
+  const { source, access } = useOntology();
+  const read = access && access.read !== 'login-required' ? access.read : null;
+  return useQuery({
+    queryKey: ['graph-presets', source?.owner, source?.repo, source?.path, source?.branch, source?.commit, read],
+    enabled: !!source,
+    queryFn: () => presetsApi.loadPresetsFor(source, read),
+    staleTime: Infinity,
+  });
 }
 
 /** The selected view in the URL (`?view=nomad`), like `?node=`: every graph on the page shows the same view. */

@@ -152,6 +152,7 @@ ROUTES = [
     Route("GET", re.compile(rf"^{_REPO}/branches$")),
     Route("GET", re.compile(rf"^{_REPO}/contents(?:/.*)?$")),
     Route("GET", re.compile(rf"^{_REPO}/git/blobs/[0-9a-f]{{40}}$")),
+    Route("GET", re.compile(rf"^{_REPO}/git/trees/[^/]+$")),  # a commit's file list (the repository's presets/)
     Route("GET", re.compile(rf"^{_REPO}/issues$")),
     Route("GET", re.compile(rf"^{_REPO}/issues/\d+$")),
     Route("GET", re.compile(rf"^{_REPO}/issues/\d+/comments$")),
@@ -160,7 +161,7 @@ ROUTES = [
     # Close an issue: state fields only, no attribution (the state change itself is the action)
     Route("PATCH", re.compile(rf"^{_REPO}/issues/\d+$"), ("state", "state_reason")),
 ]
-QUERY_PARAMS = ("ref", "per_page", "page", "state", "sort", "direction", "since")
+QUERY_PARAMS = ("ref", "per_page", "page", "state", "sort", "direction", "since", "recursive")
 
 
 def attribution(user: dict[str, Any]) -> str:
