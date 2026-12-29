@@ -18,7 +18,7 @@ const FILTERS: Step = {
   target: mark('view-line'),
   placement: 'top',
   title: 'Views and filters',
-  content: 'The view draws the ontology one way (e.g. OWL, Taxonomy). Filters (also in the menu at the top right) chooses the view, and hides or shows things for the tree, the chips and the graphs at once, e.g. deprecated ones.',
+  content: 'The base draws the ontology one way (e.g. OWL, Taxonomy), and filters add to it (e.g. HasSignal). Filters (also in the menu at the top right) chooses them, and hides or shows things for the tree, the chips and the graphs at once, e.g. deprecated ones.',
 };
 
 const BRANCH: Step = {

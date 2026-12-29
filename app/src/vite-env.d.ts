@@ -14,6 +14,7 @@ interface ImportMetaEnv {
   readonly VITE_GITHUB_RAW_URL?: string;
   readonly VITE_GITHUB_WEB_URL?: string;
   readonly VITE_PROTECTED_BRANCHES_PUBLIC?: string;
+  readonly VITE_USE_DEFAULT_PRESET?: string;
 }
 
 interface ImportMeta {

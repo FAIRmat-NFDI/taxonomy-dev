@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Link, Stack, Typography } from '@mui/material';
-import { EMPTY_STYLE, withoutItems, type GraphPreset, type GraphStyle, type OntologyGraph, type OntologyModel } from '@/api';
-import { usePresetGraph, usePresets, useSelectedView } from '@/hooks/usePresets';
+import { EMPTY_STYLE, withoutItems, type GraphStyle, type OntologyGraph, type OntologyModel } from '@/api';
+import { usePresetGraph, useSelection } from '@/hooks/usePresets';
 import { filtersOpened, useAppDispatch } from '@/store';
 import type { GraphFilterControls } from './graphFilter';
 import { legendStartKinds } from './presetRow';
@@ -24,8 +24,8 @@ export interface PresetView {
   graph: OntologyGraph;
   /** The base view is still being drawn from its rules (graph is empty until then). */
   loading: boolean;
-  /** Selected preset (null = the OWL graph). */
-  preset: GraphPreset | null;
+  /** The view's title when it is not the default (another base, or filters on); null = the default base alone. */
+  chosen: string | null;
   /** The legend's view line: the view's title and a link to the Filters dialog (false when there are no views). */
   presetRow: ReactNode;
   /** Error alert when a preset's rules fail, or a warning when the preset files can't be (fully) used. */
@@ -42,45 +42,39 @@ const EMPTY: OntologyGraph = { nodes: [], edges: [] };
 
 export function usePresetView({ model, text, version, keep = null, legendFilter, onChange }: PresetViewOptions): PresetView {
   const dispatch = useAppDispatch();
-  const loaded = usePresets();
-  const presets = loaded.data?.presets ?? [];
-  // The default view: drawn from its queries (views/*.json); nothing drawn when they fail (the error says why).
-  const ownBase = loaded.data?.base ?? null;
+  // The selection is in the URL (?view= the base, ?with= its filters): every graph on the page shows it.
+  const { loaded, selection, selectFilters } = useSelection();
+  // The base: drawn from its queries (views/*.json); nothing drawn when they fail (the error says why).
+  const ownBase = selection?.base ?? null;
   const baseQuery = usePresetGraph(ownBase, model, text, version);
   const ownBaseGraph = useMemo(() => (baseQuery.data ? shown(baseQuery.data, keep) : null), [baseQuery.data, keep]);
   const waiting = !!text && (loaded.isPending || (!!ownBase && !ownBaseGraph && !baseQuery.error));
   const base = ownBaseGraph ?? EMPTY;
   const [warningClosed, setWarningClosed] = useState<string | null>(null);
   const warning = loaded.data?.warning ?? (loaded.error ? `Graph presets could not be loaded: ${loaded.error.message}` : null);
-  // The selected view is in the URL (?view=): every graph on the page shows it; an unknown id = the default view.
-  const [presetId, setPresetId] = useSelectedView();
-  const preset = presets.find((p) => p.id === presetId) ?? null;
+  // Filters on: the base's queries and theirs, as one view.
+  const preset = selection && selection.view !== selection.base ? selection.view : null;
   const query = usePresetGraph(preset, model, text, version);
   const drawn = useMemo(() => (preset && query.data ? shown(query.data, keep) : null), [preset, query.data, keep]);
   const graph = drawn ?? base;
 
-  // Back to the base: its kinds. A preset that adds to the base: the base's kinds plus what it adds. One that
-  // replaces it: every kind it draws. (The base keeps one key, so a branch switch keeps the legend.)
-  // Nothing drawn yet: no key, so the first graph sets the legend.
-  const legendKey: OntologyGraph | 'base' | null = graph === EMPTY ? null : graph === base ? 'base' : graph;
-  const [legendFor, setLegendFor] = useState<OntologyGraph | 'base' | null>(null);
+  // Back to the base: its kinds. Filters on: the base's kinds plus what they add. (A base keeps one key, so a
+  // branch switch keeps the legend.) Nothing drawn yet: no key, so the first graph sets the legend.
+  const legendKey: OntologyGraph | string | null = graph === EMPTY ? null : graph === base ? `base:${ownBase?.id}` : graph;
+  const [legendFor, setLegendFor] = useState<OntologyGraph | string | null>(null);
   if (legendKey && legendKey !== legendFor) {
     setLegendFor(legendKey);
-    const ownStart = { baseShow: ownBase?.show ?? [], show: preset?.show ?? [], addsToBase: !!preset?.base, ownKinds: query.data?.ownKinds ?? [] };
+    const ownStart = { baseShow: ownBase?.show ?? [], show: preset?.show ?? [], addsToBase: !!preset, ownKinds: query.data?.ownKinds ?? [] };
     legendFilter.showKinds(legendStartKinds({ graph, base, ...ownStart }));
   }
 
-  const choose = (id: string | null) => {
-    setPresetId(id);
-    onChange?.();
-  };
-  const presetRow = presets.length > 0 && (
+  const presetRow = !!selection && (loaded.data!.bases.length > 1 || loaded.data!.filters.length > 0) && (
     <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', flexWrap: 'wrap' }} data-tour="view-line">
-      <Typography variant="subtitle2">View: {(preset ?? ownBase)?.title}</Typography>
+      <Typography variant="subtitle2">View: {selection.view.title}</Typography>
       <Link component="button" variant="body2" onClick={() => dispatch(filtersOpened(true))}>
         Filters
       </Link>
-      {!!preset && query.isFetching && (
+      {(preset ? query.isFetching : baseQuery.isFetching) && (
         <Typography variant="caption" color="text.secondary" role="status">
           Applying view…
         </Typography>
@@ -89,15 +83,26 @@ export function usePresetView({ model, text, version, keep = null, legendFilter,
   );
   const failed = query.error ?? baseQuery.error;
   const presetError = failed ? (
-    <Alert severity="error" onClose={query.error ? () => choose(null) : undefined}>
-      {query.error ? `Preset “${preset?.title}” failed: ${failed.message}` : `The default view “${ownBase?.title}” failed: ${failed.message}`}
+    <Alert
+      severity="error"
+      onClose={
+        query.error
+          ? () => {
+              selectFilters([]);
+              onChange?.();
+            }
+          : undefined
+      }
+    >
+      {query.error ? `The view “${preset?.title}” failed: ${failed.message}` : `The base “${ownBase?.title}” failed: ${failed.message}`}
     </Alert>
   ) : warning && warning !== warningClosed ? (
     <Alert severity="warning" onClose={() => setWarningClosed(warning)}>
       {warning}
     </Alert>
   ) : null;
-  return { graph, loading: waiting && graph === base, preset, presetRow, presetError, style: loaded.data?.style ?? EMPTY_STYLE };
+  const chosen = selection && selection.view !== loaded.data?.base ? selection.view.title : null;
+  return { graph, loading: waiting && graph === base, chosen, presetRow, presetError, style: selection?.view.style ?? EMPTY_STYLE };
 }
 
 /** The graph to draw: without the facets' hidden things, but `keep` (e.g. the node being viewed) stays. */

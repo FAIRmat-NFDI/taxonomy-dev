@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { applyFacets, effectiveChoice, EMPTY_STYLE, facetedView, isIri, nodeFacts, presetsApi, type FacetChoice, type GraphPreset, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
@@ -20,20 +20,49 @@ export function usePresets() {
   });
 }
 
-/** The selected view in the URL (`?view=nomad`), like `?node=`: every graph on the page shows the same view. */
-export function useSelectedView(): [string | null, (id: string | null) => void] {
+/**
+ * The selection in the URL, like `?node=`: the base (`?view=taxonomy`, none = the default base) and the filters
+ * switched on (`?with=representation,signal`, none = the filters marked "default"; empty = none). Every widget on
+ * the page shows the same selection. null until the presets are read.
+ */
+export function useSelection() {
+  const loaded = usePresets();
   const [params, setParams] = useSearchParams();
-  const select = useCallback(
-    (id: string | null) =>
+  const baseId = params.get('view');
+  const withParam = params.get('with');
+  const selection = useMemo(
+    () => (loaded.data ? presetsApi.selectView(loaded.data, baseId, withParam === null ? null : withParam.split(',').filter(Boolean)) : null),
+    [loaded.data, baseId, withParam],
+  );
+  const set = useCallback(
+    (key: 'view' | 'with', value: string | null) =>
       setParams((prev) => {
         const next = new URLSearchParams(prev);
-        if (id) next.set('view', id);
-        else next.delete('view');
+        if (value === null) next.delete(key);
+        else next.set(key, value);
         return next;
       }),
     [setParams],
   );
-  return [params.get('view'), select];
+  const defaults = loaded.data?.base.id;
+  const selectBase = useCallback((id: string) => set('view', id === defaults ? null : id), [set, defaults]);
+  const selectFilters = useCallback((ids: string[]) => set('with', ids.join(',')), [set]);
+  const resetFilters = useCallback(() => set('with', null), [set]);
+  // The router updates the URL after a navigation: until then, a second click starts from what the first one asked
+  // for (both count). None in the URL = the default filters.
+  const filters = loaded.data?.filters;
+  const asked = useRef<{ from: string | null; on: string[] } | null>(null);
+  const toggleFilter = useCallback(
+    (id: string) => {
+      const now = withParam === null ? (filters ?? []).filter((f) => f.default).map((f) => f.id) : withParam.split(',').filter(Boolean);
+      const from = asked.current?.from === withParam ? asked.current.on : now;
+      const on = from.includes(id) ? from.filter((x) => x !== id) : [...from, id];
+      asked.current = { from: withParam, on };
+      set('with', on.join(','));
+    },
+    [set, filters, withParam],
+  );
+  return { loaded, selection, selectBase, selectFilters, resetFilters, toggleFilter };
 }
 
 /** The facet choice in effect for a view: this browser's (Filters dialog, cookie), else the view's config. */
@@ -72,10 +101,8 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
 
 /** The selected view (`?view=`, else the default view) of the view files. */
 function useView() {
-  const loaded = usePresets();
-  const [viewId] = useSelectedView();
-  const view = loaded.data ? (loaded.data.presets.find((p) => p.id === viewId) ?? loaded.data.base) : null;
-  return { loaded, view };
+  const { loaded, selection } = useSelection();
+  return { loaded, view: selection?.view ?? null };
 }
 
 /**
@@ -85,7 +112,7 @@ function useView() {
 export function useViewRows(model: OntologyModel | null, text: string | null, version: string) {
   const { loaded, view } = useView();
   const run = usePresetGraph(model ? view : null, model!, text, version);
-  return { data: run.data ?? null, pending: loaded.isPending || (!!view && !!text && run.isPending), error: loaded.error ?? run.error, style: loaded.data?.style ?? EMPTY_STYLE };
+  return { data: run.data ?? null, pending: loaded.isPending || (!!view && !!text && run.isPending), error: loaded.error ?? run.error, style: view?.style ?? EMPTY_STYLE };
 }
 
 /** The selected view's details query (SELECT h r t with $this) for one thing: its rows. */

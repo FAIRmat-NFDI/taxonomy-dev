@@ -64,9 +64,9 @@ branch or the signed-in user changes:
    view's SPARQL (see `src/api/presets/README.md`).
 
 The selected node is in the URL (`/doc?node=<IRI or blank-node id>`), so links and the back button work, and the
-Overview tree in the mobile drawer and the desktop column stay in sync without shared state. So is the view
-(`?view=nomad`). The Filters dialog (account menu, graph legends) chooses the view and the facets (e.g. deprecated
-things, the language): they narrow the rows the view's queries already gave, for every widget at once, and are kept
+Overview tree in the mobile drawer and the desktop column stay in sync without shared state. So is the view: its
+base (`?view=taxonomy`) and the filters that add to it (`?with=representation,signal`). The Filters dialog (account
+menu, graph legends) chooses them and the facets (e.g. deprecated things, the language): they narrow the rows the view's queries already gave, for every widget at once, and are kept
 in a cookie (`src/api/rdf/facets.ts`).
 
 ## Scripts

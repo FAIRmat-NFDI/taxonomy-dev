@@ -1,10 +1,18 @@
 {
-  "views": [
+  "filters": [
     {
-      "id": "nomad",
-      "title": "NOMAD",
-      "description": "The OWL graph plus each property's representation (HasRepresentation) and signal quantity kind (HasSignal).",
-      "graph": ["owl/labels.rq", "owl/entities.rq", "owl/lists.rq", "owl/restrictions.rq", "owl/expressions.rq", "owl/kinds.rq", "fairmat/nomad-representation.rq", "fairmat/nomad-signal.rq"]
+      "id": "representation",
+      "title": "HasRepresentation",
+      "description": "Each property's representation, as a link (HasRepresentation).",
+      "graph": ["filters/fairmat/nomad-representation.rq"],
+      "requires": ["owl"]
+    },
+    {
+      "id": "signal",
+      "title": "HasSignal",
+      "description": "Each property's signal quantity kind, as a link (HasSignal).",
+      "graph": ["filters/fairmat/nomad-signal.rq"],
+      "requires": ["owl"]
     }
   ]
 }

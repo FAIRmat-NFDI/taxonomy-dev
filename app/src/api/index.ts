@@ -17,7 +17,7 @@ export { incomingOf, isBlankId, isWritten, linesOf, linkSpans, nodeAtLine, nodeF
 export { modelFromTurtle } from './rdf/engine';
 export { runSparql } from './rdf/sparql';
 export { toSparqlResult, type SparqlResult, type GraphTriple, type SelectRow } from './rdf/sparqlResult';
-export { isIri, type GraphPreset } from './rdf/presets';
+export { isIri, type GraphPreset, type PresetFilter } from './rdf/presets';
 export { EMPTY_STYLE, legendOverrides, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
 export { DEFAULT_MAP, drawnBy, graphFromRows, graphRootFor, withoutItems, type ColumnMap, type GraphEdge, type GraphNode, type LinkKind, type NodeKind, type OntologyGraph } from './rdf/graph';
 export { applyFacets, effectiveChoice, facetedView, facetGroups, facetsOf, hiddenItems, type FacetChoice, type FacetConfig, type FacetGroup } from './rdf/facets';

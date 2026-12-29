@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadPresets } from '../presets';
+import { loadPresets, type PresetSet, selectView } from '../presets';
 import { linkSpans, spansOf } from './lines';
 import { runView } from './runView.testing';
+
+/** Every base, and each with every filter it takes switched on. */
+const everyView = (set: PresetSet) => [...set.bases, ...set.bases.map((b) => selectView(set, b.id, set.filters.map((f) => f.id)).view).filter((v) => v.base)];
 
 const count = (list: string[]) => Object.fromEntries([...new Set(list)].sort().map((k) => [k, list.filter((x) => x === k).length]));
 
@@ -33,8 +36,7 @@ describe('the default view (OWL queries, read by the generic graph)', () => {
     const VOCAB = /^http:\/\/www\.w3\.org\/(1999\/02\/22-rdf-syntax-ns|2000\/01\/rdf-schema|2002\/07\/owl|2001\/XMLSchema)#/;
     const text = `${readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')}
       <https://example.org/fairmat/playground#Top> rdfs:subClassOf owl:Thing .`;
-    const { base, presets } = await loadPresets();
-    for (const view of [base, ...presets]) {
+    for (const view of everyView(await loadPresets())) {
       const { graph } = await runView(text, view);
       expect(graph.nodes.filter((n) => VOCAB.test(n.id)).map((n) => `${view.id}: ${n.id}`)).toEqual([]);
     }
@@ -62,8 +64,7 @@ describe('the reverse lookup: every drawn link back to where the file writes it'
   it('in every built-in view, each link resolves to file lines that write it (never a guess, never nowhere)', async () => {
     const text = readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8');
     const lines = text.split('\n');
-    const set = await loadPresets();
-    for (const view of [set.base, ...set.presets]) {
+    for (const view of everyView(await loadPresets())) {
       const { graph, model } = await runView(text, view);
       const missing = graph.edges.filter((e) =>
         !linkSpans(model, e).some((span) =>

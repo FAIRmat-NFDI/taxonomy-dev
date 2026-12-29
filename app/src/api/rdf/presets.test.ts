@@ -1,7 +1,7 @@
 import { defaultGraph, namedNode, quad, type Store } from 'oxigraph';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { OntologyModel } from '../types';
-import { loadPresets } from '../presets';
+import { loadPresets, selectView } from '../presets';
 import { DEFAULT_MAP, drawnBy, graphFromRows } from './graph';
 import { isWritten } from './lines';
 import { loadFile, runView } from './runView.testing';
@@ -42,7 +42,9 @@ let presets: GraphPreset[];
 
 beforeAll(async () => {
   ({ model, store } = await loadFile(FIXTURE)); // as the SPARQL worker does
-  presets = (await loadPresets()).presets;
+  // As the Filters dialog picks them: the Taxonomy base, and the OWL base with both FAIRmat filters on (formerly "NOMAD").
+  const set = await loadPresets();
+  presets = [set.bases[1]!, selectView(set, 'owl', ['representation', 'signal']).view];
 });
 
 /** Rules as the app runs them: one chain (each rule also sees the triples of the rules before it). */
@@ -61,10 +63,10 @@ const graphOf = async (preset: GraphPreset) => (await runView(FIXTURE, preset)).
 const linksOf = async (preset: GraphPreset) => (await graphOf(preset)).edges.map((e) => `${e.source.replace(/^.*[#/]/, '')} ${e.label} ${e.target.replace(/^.*[#/]/, '')}`).sort();
 
 describe('default presets', () => {
-  it('ship Taxonomy and NOMAD, both in the default view', () => {
+  it('ship the Taxonomy base, and OWL with HasRepresentation and HasSignal as filters', () => {
     expect(presets.map((p) => [p.id, p.title, p.shown])).toEqual([
       ['taxonomy', 'Taxonomy', true],
-      ['nomad', 'NOMAD', true],
+      ['owl+representation+signal', 'OWL + HasRepresentation + HasSignal', true],
     ]);
   });
 
@@ -91,7 +93,7 @@ describe('default presets', () => {
     expect([...own].map((id) => id.replace(/^.*[#/]/, '')).sort()).toEqual(['Current', 'ElectricCurrent', 'Scalar']);
   });
 
-  it('NOMAD adds to the OWL base; Taxonomy replaces it', async () => {
+  it('the filters add to the OWL base; Taxonomy is a base of its own', async () => {
     expect(presets[1]!.base?.id).toBe('owl');
     expect(presets[0]!.base).toBeUndefined();
     const withBase = await graphOf(presets[1]!);

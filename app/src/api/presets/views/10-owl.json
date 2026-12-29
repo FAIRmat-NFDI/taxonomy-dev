@@ -1,32 +1,47 @@
 {
-  "views": [
+  "bases": [
     {
       "id": "owl",
       "title": "OWL",
       "description": "Every OWL 2 construct of the ontology.",
       "default": true,
       "graph": [
-        "owl/labels.rq",
-        "owl/entities.rq",
-        "owl/lists.rq",
-        "owl/restrictions.rq",
-        "owl/expressions.rq",
-        "owl/kinds.rq"
+        "base/owl/labels.rq",
+        "base/owl/entities.rq",
+        "base/owl/lists.rq",
+        "base/owl/restrictions.rq",
+        "base/owl/expressions.rq",
+        "base/owl/kinds.rq"
       ],
       "show": [
         "owl:Class"
       ],
-      "draw": "owl/draw.rq",
-      "labels": "owl/names.rq",
-      "tree": "owl/tree.rq",
-      "chips": "owl/chips.rq",
-      "details": "owl/annotations.rq",
-      "relations": "owl/relations.rq",
-      "facets": "owl/facets.rq",
-      "facetsOff": ["Deprecated"],
-      "facetColumns": { "lang": { "title": "Language", "varies": ["label", "value", "line"], "default": "en" } },
-      "ontology": "owl/ontology.rq",
-      "summary": "owl/summary.rq"
+      "draw": "base/owl/draw.rq",
+      "labels": "base/owl/names.rq",
+      "tree": "base/owl/tree.rq",
+      "chips": "base/owl/chips.rq",
+      "details": "base/owl/annotations.rq",
+      "relations": "base/owl/relations.rq",
+      "facets": "base/owl/facets.rq",
+      "facetsOff": [
+        "Deprecated"
+      ],
+      "facetColumns": {
+        "lang": {
+          "title": "Language",
+          "varies": [
+            "label",
+            "value",
+            "line"
+          ],
+          "default": "en"
+        }
+      },
+      "ontology": "base/owl/ontology.rq",
+      "summary": "base/owl/summary.rq",
+      "style": [
+        "owl.css"
+      ]
     }
   ]
 }

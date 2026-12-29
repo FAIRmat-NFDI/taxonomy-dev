@@ -1,9 +1,10 @@
 import type { FacetConfig } from './facets';
 import type { ColumnMap } from './graph';
+import type { GraphStyle } from './presetStyle';
 import { isGraphQuery } from './sparqlResult';
 
 /**
- * A graph view (preset): SPARQL 1.1 only. Its CONSTRUCT queries build what it shows (one chain), and its draw query
+ * A base (or a base with filters on: see selectView): SPARQL 1.1 only. Its CONSTRUCT queries build what it shows (one chain), and its draw query
  * (SELECT) turns that into h r t rows: the nodes and links to draw. Declared in `presets/views/*.json`, with its
  * queries as plain `.rq` files in `presets/queries/` (see presets/README.md).
  */
@@ -11,14 +12,16 @@ export interface GraphPreset {
   id: string;
   title: string;
   description: string;
-  /** In the chip row; otherwise listed behind the "+N" chip ("hidden": true). */
+  /** Listed first in the Filters dialog; "hidden": true lists it after the others. */
   shown: boolean;
   /** Node kinds (the draw query's ?kind) the legend starts with ("show"); empty = every kind it draws. */
   show: string[];
-  /** Its own CONSTRUCT queries, in order (after the base's, if it adds to the base). */
+  /** Its own CONSTRUCT queries, in order (after the base's, if it adds to one). */
   rules: string[];
-  /** The default view it adds to: its query list starts with all of the default view's queries. */
+  /** Set when filters are on: the base whose queries run first; `rules` are the filters' queries. */
   base?: GraphPreset;
+  /** Its look: the style files no entry names, then its own (else the default base's), then the filters'. */
+  style: GraphStyle;
   /** The draw query (SELECT ?h ?r ?t …, run at the end of the chain): its rows are the graph. */
   draw?: string;
   /** Which of the draw query's other columns gives which part of the picture ("map"; inherited like a widget). */
@@ -38,6 +41,20 @@ export interface GraphPreset {
   summary?: string;
   /** The Relations section of the selected thing (SELECT h r t with $this; rows of its anonymous values too). */
   relations?: string;
+}
+
+/** A filter: CONSTRUCT queries that add to the base (after its queries, in the same chain), each on or off. */
+export interface PresetFilter {
+  id: string;
+  title: string;
+  description: string;
+  rules: string[];
+  /** The base ids it adds to; empty = any base. */
+  requires: string[];
+  /** On unless the URL says otherwise. */
+  default: boolean;
+  /** Its own style files (style/*.css it names). */
+  style: GraphStyle;
 }
 
 /** Limits for preset rules: a safety net for any rule (and for presets from the backend later). */

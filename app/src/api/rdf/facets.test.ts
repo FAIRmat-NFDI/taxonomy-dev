@@ -1,9 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadPresets } from '../presets';
+import { loadPresets, type PresetSet, selectView } from '../presets';
 import { applyFacets, effectiveChoice, facetGroups, hiddenItems } from './facets';
 import { runView } from './runView.testing';
 import type { SelectRow } from './sparqlResult';
+
+/** Every base, and each with every filter it takes switched on. */
+const everyView = (set: PresetSet) => [...set.bases, ...set.bases.map((b) => selectView(set, b.id, set.filters.map((f) => f.id)).view).filter((v) => v.base)];
 
 const NS = 'https://example.org/f#';
 const LANG = { lang: { title: 'Language', varies: ['label', 'value'] } };
@@ -77,8 +80,7 @@ describe('facets: the UI picks among the rows SPARQL gave (no query runs again)'
   });
 
   it('data flows one way: no query takes a parameter from the UI but $this; the core code names no facet', async () => {
-    const { base, presets } = await loadPresets();
-    for (const view of [base, ...presets]) for (const query of [view.draw, view.labels, view.tree, view.chips, view.facets, view.details, view.relations, ...view.rules]) {
+    for (const view of everyView(await loadPresets())) for (const query of [view.draw, view.labels, view.tree, view.chips, view.facets, view.details, view.relations, ...view.rules]) {
       const params = [...(query ?? '').replace(/#[^\n]*/g, '').matchAll(/\$(\w+)/g)].map((m) => m[1]);
       expect(params.filter((p) => p !== 'this')).toEqual([]);
     }

@@ -18,6 +18,7 @@ env:
   VITE_GH_REPO: fairmat-taxonomy-v2
   VITE_GH_BRANCH: main                           # default branch (users switch with ?branch=)
   VITE_ONTOLOGY_PATH: main.ttl
+  VITE_USE_DEFAULT_PRESET: "false"               # true: only the app's presets; false: the repo's presets/ (else the app's)
   VOCAB_REF: develop                             # branch published at /vocab
   VOCAB_BASE_IRI: ""                             # namespace of the terms (empty = detected from the file)
   # Not available yet (NOMAD Keycloak, Helmholtz ID): see backend/iam/README.md

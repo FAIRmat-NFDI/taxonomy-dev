@@ -29,7 +29,7 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
   // The node opened always stays (also when a facet hides it).
   // Legend chips filter by node / link kind (classes only at first); the centre node always stays.
   const legendFilter = useGraphFilter();
-  const { graph, loading, preset, presetRow, presetError, style } = usePresetView({
+  const { graph, loading, chosen, presetRow, presetError, style } = usePresetView({
     model,
     text,
     version: `${source.branch}@${source.commit ?? ''}`,
@@ -51,7 +51,7 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
 
   const view = useMemo(() => (rootId ? neighbourhood(index, rootId, direction, depth) : null), [index, rootId, direction, depth]);
   const elements = useMemo(() => (view ? filterElements(view.elements, legendFilter.filter, [rootId]) : []), [view, legendFilter.filter, rootId]);
-  // Not in the base graph: no block. Not in the preset's graph: say so, keep the chips to switch back.
+  // Not in the default graph: no block. Not in a chosen view's graph: say so, keep the Filters link to switch back.
   if (loading)
     return (
       <Paper sx={{ borderRadius: 2, p: 3 }}>
@@ -60,14 +60,14 @@ export default function NeighbourhoodGraph({ model, text, source, nodeId, onSele
         </Typography>
       </Paper>
     );
-  if (!rootId && !preset && !presetError) return null;
+  if (!rootId && !chosen && !presetError) return null;
   const chipsOnly = presetRow && <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>{presetRow}</Box>;
   if (!rootId || !view)
     return (
       <Paper sx={{ borderRadius: 2, overflow: 'hidden' }}>
         {presetError}
         <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: 'center' }}>
-          This node is not part of the {preset?.title} graph.
+          This node is not part of the {chosen} graph.
         </Typography>
         {chipsOnly}
       </Paper>

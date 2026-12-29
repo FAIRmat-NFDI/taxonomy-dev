@@ -32,6 +32,10 @@ export const config = Object.freeze({
   access: {
     protectedBranchesRequireLogin: env.VITE_PROTECTED_BRANCHES_PUBLIC !== 'true',
   },
+  /** Presets: the app's own only (VITE_USE_DEFAULT_PRESET=true), else the ontology repository's presets/ when it has them. */
+  presets: {
+    useDefault: env.VITE_USE_DEFAULT_PRESET === 'true',
+  },
   /** Repository where comment issues are created (defaults to the source repo). */
   issues: {
     owner: env.VITE_GH_ISSUES_OWNER || owner,

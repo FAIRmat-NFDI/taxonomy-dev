@@ -6,6 +6,8 @@ export interface EntityChip {
   label: string;
   /** Tooltip (default: the id). */
   hint?: string;
+  /** Shown, but cannot be clicked (e.g. a filter the base does not take). */
+  disabled?: boolean;
 }
 
 /** A titled group of chips (one per ?group of the chips query). */

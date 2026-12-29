@@ -10,7 +10,7 @@ import { CloseIcon, FullscreenIcon } from '@/assets';
 import { useSelectedNode } from '@/hooks/useOntology';
 import { monoFontFamily } from '@/theme';
 import { usePresetView } from '@/components/doc/graph/usePresetView';
-import { useSelectedView } from '@/hooks/usePresets';
+import { useSelection } from '@/hooks/usePresets';
 import { SparqlBar } from './SparqlBar';
 
 /** Neighbourhood depth when a node is double-clicked. */
@@ -57,8 +57,8 @@ export function GraphExplorer({ model, source, text }: GraphExplorerProps) {
   const [running, setRunning] = useState(false);
   const [query, setQuery] = useState('');
   const [queryError, setQueryError] = useState<string | null>(null);
-  // Another view chosen (Filters dialog): back to its whole graph.
-  const [viewId] = useSelectedView();
+  // Another base or filter chosen (Filters dialog): back to the whole graph.
+  const viewId = useSelection().selection?.view.id ?? null;
   const [shownView, setShownView] = useState(viewId);
   if (viewId !== shownView) {
     setShownView(viewId);

@@ -49,14 +49,18 @@ export function ChipGroup({ title, level = 'header', items, selected, onToggle }
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75 }}>
           {shown.map((item) => (
             <Tooltip key={item.id} title={item.hint ?? item.id} placement="top" describeChild>
-              <Chip
-                label={item.label}
-                size="small"
-                color={isSelected(item.id) ? 'primary' : 'default'}
-                variant={isSelected(item.id) ? 'filled' : 'outlined'}
-                onClick={() => onToggle(item.id)}
-                aria-pressed={isSelected(item.id)}
-              />
+              {/* A disabled chip gets no mouse events: the span keeps the tooltip. */}
+              <span>
+                <Chip
+                  label={item.label}
+                  size="small"
+                  color={isSelected(item.id) ? 'primary' : 'default'}
+                  variant={isSelected(item.id) ? 'filled' : 'outlined'}
+                  disabled={item.disabled}
+                  onClick={() => onToggle(item.id)}
+                  aria-pressed={isSelected(item.id)}
+                />
+              </span>
             </Tooltip>
           ))}
           {more > 0 && (

@@ -32,75 +32,84 @@ beforeEach(() => {
   calls.length = 0;
 });
 
-describe('loadPresetsFor: the ontology repository\'s presets/ on top of the app\'s', () => {
-  it('no presets/ folder: the app\'s views only, no warning', async () => {
+const ids = (set: { bases: Array<{ id: string }>; filters: Array<{ id: string }> }) => [...set.bases.map((b) => b.id), '|', ...set.filters.map((f) => f.id)];
+
+describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before the app\'s files), else the app\'s', () => {
+  it('no presets/ folder: the app\'s bases and filters, no warning', async () => {
     repoFiles['main.ttl'] = '';
     const set = await loadPresetsFor(source(), 'anonymous');
-    expect([set.base.id, ...set.presets.map((p) => p.id)]).toEqual(['owl', 'taxonomy', 'nomad']);
+    expect(ids(set)).toEqual(['owl', 'taxonomy', '|', 'representation', 'signal']);
     expect(set.warning).toBeNull();
     expect(calls).toEqual(['tree c0ffee']); // nothing else read
   });
 
-  it('a lone .rq (no views file) adds to the default view: title from the file name, description from its first comment', async () => {
+  it('VITE_USE_DEFAULT_PRESET=true: the app\'s own only, the repository is not read', async () => {
+    repoFiles['presets/nomad-signal.rq'] = SIGNAL;
+    const set = await loadPresetsFor(source(), 'anonymous', true);
+    expect(ids(set)).toEqual(['owl', 'taxonomy', '|', 'representation', 'signal']);
+    expect(calls).toEqual([]);
+  });
+
+  it('a lone .rq (no views file) is a filter of the default base: title from the file name, description from its first comment', async () => {
     repoFiles['main.ttl'] = '';
     repoFiles['presets/nomad-signal.rq'] = SIGNAL;
     repoFiles['presets/notes.md'] = 'not a preset file';
     const set = await loadPresetsFor(source(), 'anonymous');
-    const view = set.presets.find((p) => p.id === 'nomad-signal')!;
-    expect([view.title, view.description, view.base?.id, view.rules]).toEqual(['nomad signal', 'Each property\'s signal', 'owl', [SIGNAL]]);
+    const filter = set.filters.find((p) => p.id === 'nomad-signal')!;
+    expect([filter.title, filter.description, filter.requires, filter.rules]).toEqual(['nomad signal', 'Each property\'s signal', ['owl'], [SIGNAL]]);
     expect(set.warning).toBeNull();
     expect(calls).toEqual(['tree c0ffee', 'raw c0ffee presets/nomad-signal.rq']); // anonymous: pinned to the commit
   });
 
   it('presets/ next to the ontology file; signed in: through the API (backend) at the same commit', async () => {
     repoFiles['onto/main.ttl'] = '';
-    repoFiles['onto/presets/queries/x.rq'] = SIGNAL;
+    repoFiles['onto/presets/filters/x.rq'] = SIGNAL;
     repoFiles['presets/elsewhere.rq'] = SIGNAL;
     const set = await loadPresetsFor(source('c0ffee', 'onto/main.ttl'), 'authenticated');
-    expect(set.presets.map((p) => p.id)).toContain('x');
-    expect(set.presets.map((p) => p.id)).not.toContain('elsewhere');
-    expect(calls).toEqual(['tree c0ffee', 'api c0ffee onto/presets/queries/x.rq']);
+    expect(set.filters.map((p) => p.id)).toContain('x');
+    expect(set.filters.map((p) => p.id)).not.toContain('elsewhere');
+    expect(calls).toEqual(['tree c0ffee', 'api c0ffee onto/presets/filters/x.rq']);
   });
 
-  it('views/*.json override a view by id and add new ones, also with the app\'s queries; style/*.css rules win', async () => {
+  it('views/*.json replace an entry by id and add new ones, also with the app\'s queries; its style/*.css apply', async () => {
     repoFiles['presets/views/mine.json'] = JSON.stringify({
-      views: [
-        { id: 'taxonomy', title: 'Our tree', graph: ['taxonomy/taxonomy.rq', 'signal.rq'] },
-        { id: 'signals', title: 'Signals', graph: ['owl/entities.rq', 'signal.rq'] },
-      ],
+      bases: [{ id: 'taxonomy', title: 'Our tree', graph: ['base/taxonomy/taxonomy.rq', 'filters/signal.rq'] }],
+      filters: [{ id: 'signals', title: 'Signals', graph: ['filters/signal.rq'], requires: ['owl'] }],
     });
-    repoFiles['presets/queries/signal.rq'] = SIGNAL;
+    repoFiles['presets/filters/signal.rq'] = SIGNAL;
     repoFiles['presets/style/ours.css'] = 'node[kind = "owl:Class"] { background-color: #123456 }';
     const set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.presets.map((p) => `${p.id}:${p.title}`)).toEqual(['taxonomy:Our tree', 'nomad:NOMAD', 'signals:Signals']);
-    expect(set.presets[0]!.rules[1]).toBe(SIGNAL);
-    expect(set.style.legend.nodes['owl:Class']).toEqual({ color: '#123456', shape: 'ellipse' });
+    expect(set.bases.map((p) => `${p.id}:${p.title}`)).toEqual(['owl:OWL', 'taxonomy:Our tree']);
+    expect(set.filters.map((p) => p.id)).toEqual(['representation', 'signal', 'signals']);
+    expect(set.bases[1]!.rules[1]).toBe(SIGNAL);
+    expect(set.base.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' }); // owl.css comes after ours.css
+    expect(set.base.style.rules[0]!.style['background-color']).toBe('#123456');
     expect(set.warning).toBeNull();
   });
 
   it('a repository query replaces the app\'s query of the same path', async () => {
-    repoFiles['presets/queries/owl/labels.rq'] = SIGNAL;
+    repoFiles['presets/base/owl/labels.rq'] = SIGNAL;
     const set = await loadPresetsFor(source(), 'anonymous');
     expect(set.base.rules).toContain(SIGNAL);
-    expect(set.presets.map((p) => p.id)).not.toContain('labels'); // named by a view: not a lone query
+    expect(set.filters.map((p) => p.id)).not.toContain('labels'); // named by a base: not a lone query
   });
 
-  it('SERVICE is refused: a lone query is skipped, a view\'s query drops the repository\'s files (the app\'s stand)', async () => {
+  it('SERVICE is refused: a lone query is skipped, an entry\'s query drops the repository\'s files (the app\'s stand)', async () => {
     const service = 'CONSTRUCT { ?s ?p ?o } WHERE { SERVICE <https://evil.example/> { ?s ?p ?o } }';
     repoFiles['presets/remote.rq'] = service;
     repoFiles['presets/fine.rq'] = SIGNAL;
     let set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.presets.map((p) => p.id)).toEqual(['taxonomy', 'nomad', 'fine']);
+    expect(set.filters.map((p) => p.id)).toEqual(['representation', 'signal', 'fine']);
     expect(set.warning).toMatch(/^presets\/remote\.rq: .*SERVICE/);
 
     delete repoFiles['presets/remote.rq'];
-    repoFiles['presets/views/v.json'] = JSON.stringify({ views: [{ id: 'v', title: 'V', graph: ['remote.rq'] }] });
-    repoFiles['presets/queries/remote.rq'] = service;
+    repoFiles['presets/views/v.json'] = JSON.stringify({ filters: [{ id: 'v', title: 'V', graph: ['filters/remote.rq'] }] });
+    repoFiles['presets/filters/remote.rq'] = service;
     repoFiles['presets/style/s.css'] = 'node { background-color: #000000 }';
     set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.presets.map((p) => p.id)).toEqual(['taxonomy', 'nomad']);
-    expect(set.style.rules.some((r) => r.style['background-color'] === '#000000')).toBe(false);
-    expect(set.warning).toMatch(/presets are not used: presets\/views\/v\.json: view v: presets\/queries\/remote\.rq: .*SERVICE/);
+    expect(set.filters.map((p) => p.id)).toEqual(['representation', 'signal']);
+    expect(set.base.style.rules.some((r) => r.style['background-color'] === '#000000')).toBe(false);
+    expect(set.warning).toMatch(/presets are not used: presets\/views\/v\.json: v: presets\/filters\/remote\.rq: .*SERVICE/);
   });
 
   it('too large files are skipped; a listing that fails is a warning; anonymous without a commit reads nothing', async () => {
@@ -115,6 +124,6 @@ describe('loadPresetsFor: the ontology repository\'s presets/ on top of the app\
 
     calls.length = 0;
     set = await loadPresetsFor(source(null), 'anonymous');
-    expect([set.presets.length, set.warning, calls]).toEqual([2, null, []]);
+    expect([set.filters.length, set.warning, calls]).toEqual([2, null, []]);
   });
 });
