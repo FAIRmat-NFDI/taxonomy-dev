@@ -9,7 +9,8 @@
       "show": ["owl:Class"],
       "tree": "owl-tree.rq",
       "chips": "owl-chips.rq",
-      "details": "annotations.rq"
+      "details": "annotations.rq",
+      "relations": "owl-relations.rq"
     },
     {
       "id": "taxonomy",

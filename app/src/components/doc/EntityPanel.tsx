@@ -1,9 +1,8 @@
 import { lazy, Suspense, useState } from 'react';
 import { Alert, LinearProgress, Skeleton, Stack } from '@mui/material';
-import type { Notation } from '@/api';
 import { LoadingBackdrop } from '@/components/common';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
-import { AxiomSection } from './AxiomSection';
+import { RelationsSection } from './RelationsSection';
 import { describeNode, describeOntology } from './nodeView';
 import { OverviewSection } from './OverviewSection';
 import { PanelBody } from './PanelBody';
@@ -22,7 +21,7 @@ const SKELETON_SECTIONS: Array<{ title?: string; rows: PropertyRow[] }> = [
 /**
  * Column 2 for the selected node (`?node=`):
  *   1 Overview             identity + annotations      (`<>` → Turtle source)
- *   2 Axioms & relations   logical axioms, both ways   (Σ → Description Logic, experimental)
+ *   2 Relations            the view's relations query, both ways (anonymous values inline)
  *   3 Graph                neighbourhood
  * With nothing selected: an ontology summary. View toggles persist while browsing.
  */
@@ -30,7 +29,6 @@ export function EntityPanel() {
   const { status, model, text, source, access, error } = useOntology();
   const [selected, select] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
-  const [notation, setNotation] = useState<Notation>('manchester');
 
   const ready = status === 'ready' && model && source;
   const view = ready ? (selected ? describeNode(model, source, selected) : describeOntology(model, source, !access?.canComment, access?.reason === 'published-vocabulary' ? 'Published vocabulary (read-only)' : undefined)) : null;
@@ -65,13 +63,7 @@ export function EntityPanel() {
             />
           )}
           {ready && view && selected && !isHeader && (
-            <AxiomSection
-              model={model}
-              source={source}
-              nodeId={selected}
-              notation={notation}
-              onToggleNotation={() => setNotation((n) => (n === 'dl' ? 'manchester' : 'dl'))}
-            />
+            <RelationsSection model={model} text={text} source={source} nodeId={selected} />
           )}
           {ready && view && selected && (
             <Suspense fallback={<LoadingBackdrop label="Loading graph view…" />}>

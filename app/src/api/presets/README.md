@@ -19,7 +19,7 @@ RDF vocabulary, it only says which queries draw which view.
 { "views": [
   { "id": "owl", "title": "OWL", "description": "…", "default": true,
     "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq"],
-    "tree": "owl-tree.rq", "chips": "owl-chips.rq", "details": "annotations.rq" },
+    "tree": "owl-tree.rq", "chips": "owl-chips.rq", "details": "annotations.rq", "relations": "owl-relations.rq" },
   { "id": "nomad", "title": "NOMAD",
     "graph": ["owl-entities.rq", "owl-kinds.rq", "labels.rq", "nomad-signal.rq"] },
   { "id": "flat", "title": "Flat", "hidden": true, "graph": ["taxonomy.rq", "labels.rq"] } ],
@@ -40,7 +40,7 @@ RDF vocabulary, it only says which queries draw which view.
   - A view whose list starts with all of the default view's queries adds to the default view; the legend
     then starts with the default kinds plus what it adds.
   - Any other view replaces the default view.
-- **`tree`**, **`chips`**, **`details`**: one query file each for the side panels (see below). A view without
+- **`tree`**, **`chips`**, **`details`**, **`relations`**: one query file each for the side panels (see below). A view without
   its own uses the default view's.
 
 Unknown keys, a missing file or a refused query are errors, and they name the view and the file.
@@ -83,12 +83,13 @@ Each panel is one query, and its result variables are the contract:
 | `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). |
 | `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
 | Overview rows (`details`) | `CONSTRUCT { $this ?p ?o }` | One row per predicate, in output order (`ORDER BY`); `$this` is the selected IRI. A predicate's `rdfs:label` in the output names its row. |
+| Relations (`relations`) | `CONSTRUCT { $this ?p ?o . ?s ?q $this }` | The thing's own links by predicate, then the links pointing to it ("← name"), in `"names"` order. An anonymous value opens inline with what it says (its triples in the thing's `DESCRIBE`, blank nodes followed to the end); an RDF list shows as its items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
 - The tree and chips queries run after the graph queries, in the same chain, so they also see what the view
   drew (e.g. the types from `owl-kinds.rq`). The details query runs over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
-- The tree's Metadata group and the Axioms and Expressions groups come from the OWL axiom widget, not from a query.
+- The tree's Metadata group and the Axioms and Expressions groups come from the model, not from a query.
 
 ## Look: `style.css`
 
@@ -109,7 +110,7 @@ edge[predicate = "https://taxonomy.fairmat-nfdi.eu/vocab/representation#HasSigna
 
 ## Limits
 
-- Graph and details queries must be CONSTRUCT queries; tree and chips queries must be SELECT queries.
+- Graph, details and relations queries must be CONSTRUCT queries; tree and chips queries must be SELECT queries.
 - They may not use `SERVICE`, also not in comments or strings.
 - Each query may run for at most 20 s.
 - A view may return at most 100,000 triples.

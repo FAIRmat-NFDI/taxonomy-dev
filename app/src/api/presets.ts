@@ -39,16 +39,16 @@ export const APP_PRESET_FILES: PresetFiles = {
   style: styleFile,
 };
 
-const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details']);
+const VIEW_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'tree', 'chips', 'details', 'relations']);
 /** Widget query files and the query form each must have. */
-const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT' } as const;
+const WIDGETS = { tree: 'SELECT', chips: 'SELECT', details: 'CONSTRUCT', relations: 'CONSTRUCT' } as const;
 const TOP_KEYS = new Set(['views', 'names', 'hierarchy']);
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /**
  * The views in views.json, checked: known keys only, unique ids, exactly one default view, every query file
  * present and allowed (checkRule). A view whose query list starts with all of the default view's queries adds
- * to it (`base`); its own rules are the rest. A view without its own widget query (tree, chips, details) uses the
+ * to it (`base`); its own rules are the rest. A view without its own widget query (tree, chips, details, relations) uses the
  * default view's. Errors name the view and the file.
  */
 export function parseViews(files: PresetFiles): { base: GraphPreset; presets: GraphPreset[]; names: Record<string, string>; hierarchy: string[] } {
@@ -168,11 +168,22 @@ export async function runPresetRules(
   return { perRule, tables };
 }
 
-/** A view's details query for one thing ($this = its IRI), over the file: the triples about it, and the names of their predicates. */
+/** A view's details or relations query for one thing ($this = its IRI), over the file: the triples it returns. */
 export async function runDetails(query: string, iri: string, text: string, version: string, prefixes: Record<string, string>): Promise<GraphTriple[]> {
   const problem = checkRule(query);
-  if (problem) throw new AppError('PARSE_ERROR', `Details query: ${problem}`);
+  if (problem) throw new AppError('PARSE_ERROR', `Query for the selected thing: ${problem}`);
   const result = await runSparql(text, version, withPrefixes(bindThis(query, iri), prefixes), RULE_TIMEOUT_MS);
-  if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', 'Details query: only CONSTRUCT queries are allowed.');
+  if (result.kind !== 'construct') throw new AppError('PARSE_ERROR', 'Query for the selected thing: only CONSTRUCT queries are allowed.');
   return result.triples;
+}
+
+/**
+ * A view's relations query for one thing, and what its anonymous values say: `closure` holds the blank-node
+ * triples of the thing's DESCRIBE (Oxigraph: its concise bounded description, blank nodes followed to the end).
+ */
+export async function runRelations(query: string, iri: string, text: string, version: string, prefixes: Record<string, string>): Promise<{ triples: GraphTriple[]; closure: GraphTriple[] }> {
+  const triples = await runDetails(query, iri, text, version, prefixes);
+  const described = await runSparql(text, version, bindThis('DESCRIBE $this', iri), RULE_TIMEOUT_MS);
+  const closure = described.kind === 'construct' ? described.triples.filter((t) => t.subject !== iri) : [];
+  return { triples, closure };
 }

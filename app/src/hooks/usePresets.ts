@@ -88,3 +88,17 @@ export function useViewDetails(model: OntologyModel, text: string | null, versio
     queryFn: () => presetsApi.runDetails(query!, iri!, text!, version, model.prefixes),
   });
 }
+
+/** The selected view's relations query for one thing (with the closure of its anonymous values), and the legend names. */
+export function useViewRelations(model: OntologyModel, text: string | null, version: string, iri: string | null) {
+  const { loaded, view } = useView();
+  const query = view?.relations;
+  const run = useQuery({
+    queryKey: ['view-relations', query, version, iri],
+    enabled: !!query && !!text && !!iri && isIri(iri),
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => presetsApi.runRelations(query!, iri!, text!, version, model.prefixes),
+  });
+  return { ...run, names: loaded.data?.names ?? {}, none: !!loaded.data && !query };
+}

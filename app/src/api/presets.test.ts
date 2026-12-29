@@ -24,6 +24,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     // The OWL look: one style.css rule per kind / relation, every one of them kept.
     expect(set.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
     expect(set.style.legend.edges['owl:allValuesFrom']).toEqual({ color: '#FF0066', line: 'dashed' });
+    expect([set.base.tree, set.base.chips, set.base.details, set.base.relations].every((q) => typeof q === 'string')).toBe(true);
     expect(set.warning).toBeNull();
   });
 

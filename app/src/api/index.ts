@@ -20,7 +20,6 @@ export { queryErrorMessage, toSparqlResult, withPrefixes, type SparqlResult, typ
 export { isIri, type GraphPreset } from './rdf/presets';
 export { EMPTY_STYLE, legendOverrides, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
 export { buildOntologyGraph, graphFromTriples, graphRootFor, withoutDeprecated, type GraphLook, type EdgeRelation, type GraphEdge, type GraphNode, type GraphNodeKind, type LinkKind, type NodeKind, type OntologyGraph } from './rdf/graph';
-export { axiomsFor, renderAxiom, INCOMING_LIMIT, type Axiom, type NodeAxiom, type Notation, type Token } from './rdf/axioms';
 export { formatNodeTurtle, sourceSpans, highlightTurtle, type TurtleSegment, type TurtleTokenClass } from './rdf/turtle';
 export * from './rdf/vocab';
 export * from './errors';

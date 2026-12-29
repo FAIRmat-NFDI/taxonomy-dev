@@ -2,9 +2,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Alert, Box, IconButton, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation } from 'react-router';
 import { OpenInViewIcon, PaneCollapseIcon } from '@/assets';
-import { AxiomSection, CommentsPanel, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
+import { CommentsPanel, RelationsSection, OverviewSection, PanelBody, PanelHeader, SearchPanelHeader, describeNode, describeOntology } from '@/components/doc';
 import { paths } from '@/routes/paths';
-import type { Notation } from '@/api';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
 import { ChipGroup } from './ChipGroup';
 import { GraphExplorer } from './GraphExplorer';
@@ -122,7 +121,6 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const { status, model, source, text, access } = useOntology();
   const [selected] = useSelectedNode();
   const [showCode, setShowCode] = useState(false);
-  const [notation, setNotation] = useState<Notation>('manchester');
   const location = useLocation();
 
   const ready = status === 'ready' && model && source;
@@ -173,16 +171,8 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
               showCode={showCode}
               onToggleCode={() => setShowCode((v) => !v)}
             />
-            {/* Same section as /doc: logical axioms both ways, Σ toggles Description Logic */}
-            {selected && model.header?.iri !== selected && (
-              <AxiomSection
-                model={model}
-                source={source}
-                nodeId={selected}
-                notation={notation}
-                onToggleNotation={() => setNotation((n) => (n === 'dl' ? 'manchester' : 'dl'))}
-              />
-            )}
+            {/* Same section as /doc: the view's relations query, both ways */}
+            {selected && model.header?.iri !== selected && <RelationsSection model={model} text={text} source={source} nodeId={selected} />}
           </Stack>
         )}
       </PanelBody>

@@ -21,6 +21,8 @@ export interface GraphPreset {
   tree?: string;
   chips?: string;
   details?: string;
+  /** The Relations section of the selected thing (CONSTRUCT with $this); anonymous values open with their DESCRIBE closure. */
+  relations?: string;
 }
 
 /** Limits for preset rules: a safety net for any rule (and for presets from the backend later). */

@@ -1,0 +1,18 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The Relations section of the selected thing ($this): its logical OWL / RDFS statements and property values
+# (anonymous values, e.g. restrictions and lists, open inline), and the named things that point to it.
+CONSTRUCT { $this ?p ?o . ?s ?q $this }
+WHERE {
+  {
+    $this ?p ?o .
+    FILTER(?p IN (rdf:type, rdfs:subClassOf, rdfs:subPropertyOf, rdfs:domain, rdfs:range, owl:equivalentClass, owl:equivalentProperty,
+      owl:disjointWith, owl:disjointUnionOf, owl:propertyDisjointWith, owl:inverseOf, owl:propertyChainAxiom, owl:hasKey, owl:sameAs, owl:differentFrom)
+      || EXISTS { ?p a owl:ObjectProperty } || EXISTS { ?p a owl:DatatypeProperty })
+    # A declaration is the Overview's "Kind", not a relation.
+    FILTER(?p != rdf:type || ?o NOT IN (owl:Class, rdfs:Class, owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty, owl:NamedIndividual, rdfs:Datatype, owl:Ontology))
+  }
+  UNION { ?s ?q $this FILTER(isIRI(?s) && ?s != $this) }
+}

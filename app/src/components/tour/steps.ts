@@ -52,9 +52,9 @@ const docSteps = (canWrite: boolean): Step[] => [
     content: 'Switch between the readable overview and the Turtle source of this entry.',
   },
   {
-    target: mark('notation-toggle'),
-    title: 'Axioms & relations',
-    content: 'The logical statements about this entry. The button switches between text and Description Logic.',
+    target: mark('relations'),
+    title: 'Relations',
+    content: 'The links of this entry, both ways. Anonymous parts (restrictions, lists) open inline.',
   },
   {
     target: mark('graph-controls'),
