@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAppTheme } from './createAppTheme';
-import { fairmatBrand, fairmatColors, fontWeights, nomadBrand, nomadColors } from './tokens';
+import { fairmatBrand, fairmatColors, fontWeights, nomadBrand, nomadColors, withBranding } from './tokens';
 
 const VARIANTS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'subtitle1', 'subtitle2', 'body1', 'body2', 'button', 'caption', 'overline', 'nav'] as const;
 
@@ -20,6 +20,19 @@ describe('createAppTheme', () => {
     const theme = createAppTheme({ brand: fairmatBrand });
     expect(theme.palette.primary.main).toBe(fairmatColors.areaG);
     expect(theme.palette.nomad.primary).toBe(nomadBrand.primary.main);
+  });
+
+  it("an institute's colours and font (config.branding) reach the MUI palette and typography", () => {
+    const theme = createAppTheme({ brand: withBranding(nomadBrand, { primaryColor: '#aa0000', secondaryColor: '#00aa00', fontFamily: 'Arial' }) });
+    expect(theme.palette.primary.main).toBe('#aa0000');
+    expect(theme.palette.primary.dark).not.toBe(nomadColors.complementary); // derived from the new colour
+    expect(theme.palette.secondary.main).toBe('#00aa00');
+    expect(theme.typography.fontFamily).toBe('Arial, sans-serif');
+    expect(theme.typography.h1.fontFamily ?? theme.typography.fontFamily).toBe('Arial, sans-serif');
+  });
+
+  it('no overrides: the brand unchanged', () => {
+    expect(withBranding(nomadBrand, { primaryColor: null, secondaryColor: null, fontFamily: null })).toEqual(nomadBrand);
   });
 
   it('only uses Regular and SemiBold weights (guideline §4.1)', () => {

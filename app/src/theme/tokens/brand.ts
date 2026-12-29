@@ -50,3 +50,23 @@ export const fairmatBrand: BrandTokens = {
   background: { default: neutralColors.pageBackground, paper: neutralColors.surface },
   fontFamily,
 };
+
+/** An institute's overrides (config.branding): colours and font; null keeps the brand's own. */
+export interface BrandOverrides {
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  fontFamily: string | null;
+}
+
+/**
+ * A brand with an institute's colours and font. An overridden colour drops the brand's fixed light/dark tints,
+ * so MUI derives them from the new main colour.
+ */
+export function withBranding(brand: BrandTokens, { primaryColor, secondaryColor, fontFamily: font }: BrandOverrides): BrandTokens {
+  return {
+    ...brand,
+    primary: primaryColor ? { main: primaryColor } : brand.primary,
+    secondary: secondaryColor ? { main: secondaryColor } : brand.secondary,
+    fontFamily: font ? `${font}, sans-serif` : brand.fontFamily,
+  };
+}

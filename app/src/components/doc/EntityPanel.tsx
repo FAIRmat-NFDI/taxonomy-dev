@@ -3,6 +3,7 @@ import { Alert, LinearProgress, Skeleton, Stack } from '@mui/material';
 import type { Notation } from '@/api';
 import { LoadingBackdrop } from '@/components/common';
 import { useOntology, useSelectedNode } from '@/hooks/useOntology';
+import { config } from '@/config';
 import { AxiomSection } from './AxiomSection';
 import { describeNode, describeOntology } from './nodeView';
 import { OverviewSection } from './OverviewSection';
@@ -38,7 +39,7 @@ export function EntityPanel() {
 
   return (
     <>
-      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : 'FAIRTaxonomy')} />
+      <PanelHeader title={view?.title ?? (status === 'loading' || status === 'idle' ? <Skeleton width="40%" /> : config.branding.title)} />
       {status === 'loading' && <LinearProgress />}
       <PanelBody>
         <Stack spacing={2}>

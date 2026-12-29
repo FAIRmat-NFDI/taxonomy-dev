@@ -1,14 +1,16 @@
-import { Fragment, useState, type ReactNode } from 'react';
-import { Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemText, ListSubheader } from '@mui/material';
+import { useState, type ReactNode } from 'react';
+import { Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemText } from '@mui/material';
 import { Link as RouterLink, useLocation } from 'react-router';
 import { ExternalLinkIcon, MenuIcon } from '@/assets';
+import { config } from '@/config';
 import { useBranchQuery } from '@/hooks/useBranch';
-import { navMenus } from './navMenus';
-import type { RouteHandle } from '@/routes/paths';
+import { paths, type RouteHandle } from '@/routes/paths';
 import { layout } from '@/theme';
 
 interface MobileNavDrawerProps {
   switchTo?: RouteHandle['switchTo'];
+  /** Public page (the vocabulary itself): no link to it. */
+  isPublic?: boolean;
   /** Page panel shown first (e.g. the /doc hierarchy). */
   sidebar?: ReactNode;
 }
@@ -17,7 +19,7 @@ interface MobileNavDrawerProps {
  * Below `md`: the nav-button row collapses into a temporary Drawer (MUI responsive-AppBar pattern).
  * Pages can put a panel at the top (route handle `sidebar`).
  */
-export function MobileNavDrawer({ switchTo, sidebar }: MobileNavDrawerProps) {
+export function MobileNavDrawer({ switchTo, isPublic, sidebar }: MobileNavDrawerProps) {
   const [open, setOpen] = useState(false);
   const branchQuery = useBranchQuery();
   const close = () => setOpen(false);
@@ -43,33 +45,24 @@ export function MobileNavDrawer({ switchTo, sidebar }: MobileNavDrawerProps) {
               <Divider />
             </>
           )}
-          {switchTo && (
-            <List>
+          <List>
+            {switchTo && (
               <ListItemButton component={RouterLink} to={`${switchTo.to}${branchQuery}`} onClick={close}>
                 <ListItemText primary={`${switchTo.label} view`} />
               </ListItemButton>
-            </List>
-          )}
-          {navMenus.map((menu) => (
-            <Fragment key={menu.label}>
-              <Divider />
-              <List subheader={<ListSubheader>{menu.label}</ListSubheader>}>
-                {menu.items.map((item) => (
-                  <ListItemButton
-                    key={item.href}
-                    component="a"
-                    href={item.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={close}
-                  >
-                    <ListItemText primary={item.label} />
-                    <ExternalLinkIcon fontSize="small" color="action" />
-                  </ListItemButton>
-                ))}
-              </List>
-            </Fragment>
-          ))}
+            )}
+            {!isPublic && (
+              <ListItemButton component={RouterLink} to={paths.vocab} onClick={close}>
+                <ListItemText primary="Vocab" />
+              </ListItemButton>
+            )}
+            {config.branding.aboutUrl && (
+              <ListItemButton component="a" href={config.branding.aboutUrl} target="_blank" rel="noreferrer" onClick={close}>
+                <ListItemText primary="About" />
+                <ExternalLinkIcon fontSize="small" color="action" />
+              </ListItemButton>
+            )}
+          </List>
         </Box>
       </Drawer>
     </>

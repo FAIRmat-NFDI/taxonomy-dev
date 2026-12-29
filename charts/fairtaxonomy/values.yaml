@@ -18,6 +18,12 @@ env:
   VITE_GH_REPO: fairmat-taxonomy-v2
   VITE_GH_BRANCH: main                           # default branch (users switch with ?branch=)
   VITE_ONTOLOGY_PATH: main.ttl
+  VITE_APP_TITLE: FAIRTaxonomy                   # app name (default "Ontology")
+  VITE_ABOUT_URL: https://www.fairmat-nfdi.eu/fairmat   # "About" button (empty = none)
+  # VITE_LOGO_URL: /branding/logo.svg            # a file from brandingConfigMap, or an https URL (default: placeholder)
+  # VITE_PRIMARY_COLOR: "#2A4CDF"                # MUI palette (#rgb / #rrggbb)
+  # VITE_SECONDARY_COLOR: "#008A68"
+  # VITE_FONT_FAMILY: Titillium Web              # bundled or system font
   VOCAB_REF: develop                             # branch published at /vocab
   VOCAB_BASE_IRI: ""                             # namespace of the terms (empty = detected from the file)
   # Not available yet (NOMAD Keycloak, Helmholtz ID): see backend/iam/README.md
@@ -27,6 +33,9 @@ env:
 existingSecret: ""
 # … or let the chart create it from these values (local testing).
 secrets: {}
+
+# Logo files served at /branding/<file>: an existing ConfigMap, e.g. kubectl create configmap branding --from-file=logo.svg
+brandingConfigMap: ""
 
 service:
   port: 80
