@@ -124,7 +124,7 @@ export function GraphDetailsPanel({ onCollapse }: { onCollapse?: () => void }) {
   const { facts, ontology, summary } = useNodeFacts();
   const ready = status === 'ready' && model && source;
   const nameOf = useCallback((id: string) => facts(id)?.label ?? id, [facts]);
-  const view = ready ? (selected ? describeNode(facts(selected), source, nameOf, ontology) : describeOntology(model, source, !access?.canComment, undefined, ontology, summary)) : null;
+  const view = ready ? (selected ? describeNode(facts(selected), nameOf, ontology) : describeOntology(model, source, !access?.canComment, undefined, ontology, summary)) : null;
   const selectedFacts = selected ? facts(selected) : null;
   const iri = selected ? (selectedFacts && !selectedFacts.blank ? selected : undefined) : ontology?.id;
   // Keep the branch when jumping to /doc.

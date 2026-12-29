@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { Box, Skeleton, Stack, Typography } from '@mui/material';
 import type { LoadedSource, OntologyModel } from '@/api';
 import { useViewPanel } from '@/hooks/usePresets';
-import { LineLink } from '../LineLink';
 import { PropertySection, type PropertyRow } from '../PropertySection';
 import { relationRows, type RelationRow, type RelationValue } from '../relations';
 import { SectionCard } from '../SectionCard';
@@ -13,31 +12,25 @@ import type { PanelProps } from './panelProps';
 /** Values shown per row at first (a class can have many instances). */
 const MAX_VALUES = 50;
 
-function Value({ model, source, value }: { model: OntologyModel; source: LoadedSource; value: RelationValue }) {
-  const line = value.line !== undefined && (
-    <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-      <LineLink source={source} span={{ start: value.line, end: value.line }} />
-    </Typography>
-  );
+/** A value, without file line numbers (those are in the Turtle view). */
+function Value({ model, value }: { model: OntologyModel; value: RelationValue }) {
   if (value.kind === 'value')
     return (
       <Box>
         <ValueView value={value.value} />
-        {line}
       </Box>
     );
   return (
     <Box>
-      {line}
       <Box sx={{ borderLeft: 2, borderColor: 'divider', pl: 1.5, py: 0.25 }}>
-        <Rows model={model} source={source} rows={value.rows} />
+        <Rows model={model} rows={value.rows} />
       </Box>
     </Box>
   );
 }
 
 /** Nested rows of an anonymous value: "name: values", one per line. */
-function Rows({ model, source, rows }: { model: OntologyModel; source: LoadedSource; rows: RelationRow[] }) {
+function Rows({ model, rows }: { model: OntologyModel; rows: RelationRow[] }) {
   return (
     <Stack spacing={0.5}>
       {rows.map((row) => (
@@ -47,7 +40,7 @@ function Rows({ model, source, rows }: { model: OntologyModel; source: LoadedSou
           </Typography>
           <Stack spacing={0.5} sx={{ minWidth: 0 }}>
             {row.values.map((v, i) => (
-              <Value key={i} model={model} source={source} value={v} />
+              <Value key={i} model={model} value={v} />
             ))}
           </Stack>
         </Box>
@@ -70,7 +63,7 @@ export function PanelRows({ query, title, model, text, source, nodeId }: { query
             value: (
               <Stack spacing={0.75}>
                 {row.values.slice(0, MAX_VALUES).map((v, i) => (
-                  <Value key={i} model={model} source={source} value={v} />
+                  <Value key={i} model={model} value={v} />
                 ))}
                 {row.values.length > MAX_VALUES && (
                   <Typography variant="caption" color="text.secondary">
@@ -81,7 +74,7 @@ export function PanelRows({ query, title, model, text, source, nodeId }: { query
             ),
           }))
         : [],
-    [run.data, model, nodeId, source],
+    [run.data, model, nodeId],
   );
   if (run.error)
     return (
