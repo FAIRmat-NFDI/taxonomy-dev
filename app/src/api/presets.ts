@@ -370,7 +370,7 @@ export async function readRepositoryPresets(source: LoadedSource, read: ReadMode
 /**
  * The bases and filters for a loaded ontology: its repository's presets/ (same commit, resolved before the app's
  * files), else the app's own: when the repository has none or they fail (with a warning), and always with
- * VITE_USE_DEFAULT_PRESET=true. No source = the app's only.
+ * unless VITE_USE_DEFAULT_PRESET=false. No source = the app's only.
  */
 export async function loadPresetsFor(source: LoadedSource | null, read: ReadMode | null, useDefault = config.presets.useDefault): Promise<PresetSet> {
   if (!source || !read || useDefault) return loadPresets();

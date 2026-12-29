@@ -13,6 +13,13 @@
       "description": "Each property's signal quantity kind, as a link (HasSignal).",
       "graph": ["filters/fairmat/nomad-signal.rq"],
       "requires": ["owl"]
+    },
+    {
+      "id": "only-signal",
+      "title": "Only with signal",
+      "description": "Leaves out the property classes with no signal quantity kind (HasSignal), and none below them.",
+      "hides": "filters/fairmat/nomad-only-signal.rq",
+      "requires": ["owl"]
     }
   ]
 }

@@ -13,7 +13,11 @@ const TTL = `@prefix : <${NS}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
   :part a owl:ObjectProperty .
   :name a owl:DatatypeProperty ; rdfs:domain :A ; rdfs:range xsd:string .
   :mass a owl:DatatypeProperty ; rdfs:label "mass"@en .
-  :A rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :mass ; owl:someValuesFrom xsd:double ] .`;
+  :A rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :mass ; owl:someValuesFrom xsd:double ] .
+  :rep a owl:ObjectProperty . :sig a owl:ObjectProperty . :kind a owl:ObjectProperty . :Current a owl:NamedIndividual .
+  :N a owl:Class ; rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :rep ; owl:someValuesFrom [ a owl:Class ; owl:intersectionOf ( :C
+      [ a owl:Restriction ; owl:onProperty :sig ; owl:someValuesFrom [ a owl:Restriction ; owl:onProperty :kind ; owl:hasValue :Current ] ] ) ] ] ,
+    [ a owl:Restriction ; owl:onProperty :part ; owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass :B ] .`;
 
 const diagram = async (iri: string, lang = 'en') => {
   const run = await runView(TTL);
@@ -32,12 +36,25 @@ describe('the UML panel (owl/uml.rq rows → boxes and links)', () => {
     const links = elements.filter((e) => e.group === 'edges').map((e) => [e.data.source.replace(NS, ''), e.data.label, e.data.target.replace(NS, ''), !!e.data.up]);
     expect(links.sort()).toEqual([
       ['A', 'has', 'B', false],
-      ['A', 'part', 'C', false],
+      ['A', 'part {some}', 'C', false],
       ['A', 'http://www.w3.org/2000/01/rdf-schema#subClassOf', 'Thing', true],
       ['Sub', 'http://www.w3.org/2000/01/rdf-schema#subClassOf', 'A', true],
     ].sort());
     // A box's room in the layout is its size.
     expect(boxes[0]!.data.radius).toBeGreaterThan(24);
+  });
+
+  it('restrictions on unnamed classes, step by step: an "and" drawn as its named part, another as "Thing" with a fixed value', async () => {
+    const { elements } = await diagram(`${NS}N`);
+    const boxes = elements.filter((e) => e.group === 'nodes');
+    const name = new Map(boxes.map((b) => [b.data.id, b.data.label]));
+    expect(boxes.map((b) => b.data.boxText).sort()).toEqual(['B', 'C', 'N', ['Thing', '+ kind = Current'].join('\n')]);
+    const links = elements.filter((e) => e.group === 'edges').map((e) => [name.get(e.data.source), e.data.label, name.get(e.data.target)]);
+    expect(links.sort()).toEqual([
+      ['C', 'sig {some}', 'Thing'],
+      ['N', 'part 1..*', 'B'],
+      ['N', 'rep {some}', 'C'],
+    ]);
   });
 
   it('the language picks one name per link', async () => {

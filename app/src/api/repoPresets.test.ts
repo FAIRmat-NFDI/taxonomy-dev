@@ -37,8 +37,8 @@ const ids = (set: { bases: Array<{ id: string }>; filters: Array<{ id: string }>
 describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before the app\'s files), else the app\'s', () => {
   it('no presets/ folder: the app\'s bases and filters, no warning', async () => {
     repoFiles['main.ttl'] = '';
-    const set = await loadPresetsFor(source(), 'anonymous');
-    expect(ids(set)).toEqual(['owl', 'taxonomy', 'rdf', '|', 'no-deprecated', 'representation', 'signal']);
+    const set = await loadPresetsFor(source(), 'anonymous', false);
+    expect(ids(set)).toEqual(['owl', 'taxonomy', 'rdf', '|', 'no-deprecated', 'representation', 'signal', 'only-signal']);
     expect(set.warning).toBeNull();
     expect(calls).toEqual(['tree c0ffee']); // nothing else read
   });
@@ -46,7 +46,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
   it('VITE_USE_DEFAULT_PRESET=true: the app\'s own only, the repository is not read', async () => {
     repoFiles['presets/nomad-signal.rq'] = SIGNAL;
     const set = await loadPresetsFor(source(), 'anonymous', true);
-    expect(ids(set)).toEqual(['owl', 'taxonomy', 'rdf', '|', 'no-deprecated', 'representation', 'signal']);
+    expect(ids(set)).toEqual(['owl', 'taxonomy', 'rdf', '|', 'no-deprecated', 'representation', 'signal', 'only-signal']);
     expect(calls).toEqual([]);
   });
 
@@ -54,7 +54,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     repoFiles['main.ttl'] = '';
     repoFiles['presets/nomad-signal.rq'] = SIGNAL;
     repoFiles['presets/notes.md'] = 'not a preset file';
-    const set = await loadPresetsFor(source(), 'anonymous');
+    const set = await loadPresetsFor(source(), 'anonymous', false);
     const filter = set.filters.find((p) => p.id === 'nomad-signal')!;
     expect([filter.title, filter.description, filter.requires, filter.rules]).toEqual(['nomad signal', 'Each property\'s signal', ['owl'], [SIGNAL]]);
     expect(set.warning).toBeNull();
@@ -65,7 +65,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     repoFiles['onto/main.ttl'] = '';
     repoFiles['onto/presets/filters/x.rq'] = SIGNAL;
     repoFiles['presets/elsewhere.rq'] = SIGNAL;
-    const set = await loadPresetsFor(source('c0ffee', 'onto/main.ttl'), 'authenticated');
+    const set = await loadPresetsFor(source('c0ffee', 'onto/main.ttl'), 'authenticated', false);
     expect(set.filters.map((p) => p.id)).toContain('x');
     expect(set.filters.map((p) => p.id)).not.toContain('elsewhere');
     expect(calls).toEqual(['tree c0ffee', 'api c0ffee onto/presets/filters/x.rq']);
@@ -78,9 +78,9 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     });
     repoFiles['presets/filters/signal.rq'] = SIGNAL;
     repoFiles['presets/style/ours.css'] = 'node[kind = "owl:Class"] { background-color: #123456 }';
-    const set = await loadPresetsFor(source(), 'anonymous');
+    const set = await loadPresetsFor(source(), 'anonymous', false);
     expect(set.bases.map((p) => `${p.id}:${p.title}`)).toEqual(['owl:OWL', 'taxonomy:Our tree', 'rdf:RDF']);
-    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'signals']);
+    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'only-signal', 'signals']);
     expect(set.bases[1]!.rules[1]).toBe(SIGNAL);
     expect(set.base.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' }); // owl.css comes after ours.css
     expect(set.base.style.rules[0]!.style['background-color']).toBe('#123456');
@@ -89,7 +89,7 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
 
   it('a repository query replaces the app\'s query of the same path', async () => {
     repoFiles['presets/base/owl/labels.rq'] = SIGNAL;
-    const set = await loadPresetsFor(source(), 'anonymous');
+    const set = await loadPresetsFor(source(), 'anonymous', false);
     expect(set.base.rules).toContain(SIGNAL);
     expect(set.filters.map((p) => p.id)).not.toContain('labels'); // named by a base: not a lone query
   });
@@ -98,32 +98,32 @@ describe('loadPresetsFor: the ontology repository\'s presets/ (resolved before t
     const service = 'CONSTRUCT { ?s ?p ?o } WHERE { SERVICE <https://evil.example/> { ?s ?p ?o } }';
     repoFiles['presets/remote.rq'] = service;
     repoFiles['presets/fine.rq'] = SIGNAL;
-    let set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'fine']);
+    let set = await loadPresetsFor(source(), 'anonymous', false);
+    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'only-signal', 'fine']);
     expect(set.warning).toMatch(/^presets\/remote\.rq: .*SERVICE/);
 
     delete repoFiles['presets/remote.rq'];
     repoFiles['presets/views/v.json'] = JSON.stringify({ filters: [{ id: 'v', title: 'V', graph: ['filters/remote.rq'] }] });
     repoFiles['presets/filters/remote.rq'] = service;
     repoFiles['presets/style/s.css'] = 'node { background-color: #000000 }';
-    set = await loadPresetsFor(source(), 'anonymous');
-    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal']);
+    set = await loadPresetsFor(source(), 'anonymous', false);
+    expect(set.filters.map((p) => p.id)).toEqual(['no-deprecated', 'representation', 'signal', 'only-signal']);
     expect(set.base.style.rules.some((r) => r.style['background-color'] === '#000000')).toBe(false);
     expect(set.warning).toMatch(/presets are not used: presets\/views\/v\.json: v: presets\/filters\/remote\.rq: .*SERVICE/);
   });
 
   it('too large files are skipped; a listing that fails is a warning; anonymous without a commit reads nothing', async () => {
     repoFiles['presets/big.rq'] = `# big\n${'x'.repeat(MAX_PRESET_FILE)}`;
-    let set = await loadPresetsFor(source(), 'anonymous');
+    let set = await loadPresetsFor(source(), 'anonymous', false);
     expect(set.warning).toMatch(/presets\/big\.rq: larger than 256 KB/);
     expect(calls).toEqual(['tree c0ffee']);
 
-    set = await loadPresetsFor(source('limited'), 'anonymous');
+    set = await loadPresetsFor(source('limited'), 'anonymous', false);
     expect(set.warning).toMatch(/presets\/ could not be listed: Rate limit/);
-    expect((await loadPresetsFor(source('gone'), 'anonymous')).warning).toBeNull();
+    expect((await loadPresetsFor(source('gone'), 'anonymous', false)).warning).toBeNull();
 
     calls.length = 0;
-    set = await loadPresetsFor(source(null), 'anonymous');
-    expect([set.filters.length, set.warning, calls]).toEqual([3, null, []]);
+    set = await loadPresetsFor(source(null), 'anonymous', false);
+    expect([set.filters.length, set.warning, calls]).toEqual([4, null, []]);
   });
 });

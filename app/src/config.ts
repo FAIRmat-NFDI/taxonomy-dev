@@ -16,6 +16,9 @@ const stripSlash = (url: string) => url.replace(/\/+$/, '');
 /** In-app route the backend redirects to after a provider login. */
 export const AUTH_CALLBACK_PATH = '/auth/callback';
 
+/** VITE_USE_DEFAULT_PRESET: the app's own presets unless it is "false" (then the ontology repository's presets/ first). */
+export const appPresetsOnly = (value: string | undefined) => value !== 'false';
+
 export const config = Object.freeze({
   /** Repository that holds the ontology. */
   source: {
@@ -32,9 +35,9 @@ export const config = Object.freeze({
   access: {
     protectedBranchesRequireLogin: env.VITE_PROTECTED_BRANCHES_PUBLIC !== 'true',
   },
-  /** Presets: the app's own only (VITE_USE_DEFAULT_PRESET=true), else the ontology repository's presets/ when it has them. */
+  /** Presets: the app's own only, unless VITE_USE_DEFAULT_PRESET=false asks for the ontology repository's presets/ too. */
   presets: {
-    useDefault: env.VITE_USE_DEFAULT_PRESET === 'true',
+    useDefault: appPresetsOnly(env.VITE_USE_DEFAULT_PRESET),
   },
   /** Repository where comment issues are created (defaults to the source repo). */
   issues: {

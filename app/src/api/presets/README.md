@@ -29,7 +29,7 @@ style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) an
 - **`style/*.css`** are joined in file-name order, so a later rule wins, as in CSS. A base or filter names its own
   (`"style": ["owl.css"]`); a file no entry names applies to every view.
 - The OWL and Taxonomy bases use no FAIRmat terms, so they work on any ontology; a test keeps it so.
-- **`VITE_USE_DEFAULT_PRESET=true`** uses these files only; otherwise the ontology repository's `presets/` come first
+- These files are used alone unless **`VITE_USE_DEFAULT_PRESET=false`**: then the ontology repository's `presets/` come first
   (see [From the ontology repository](#from-the-ontology-repository)), and these are the fallback.
 
 ## `views/*.json`
@@ -278,7 +278,8 @@ presets/
   description.
 - **A query path** is looked up in the repository first, then in the app, so a repository view can reuse the
   app's queries (`base/owl/entities.rq`).
-- **`VITE_USE_DEFAULT_PRESET=true`** skips the repository's files.
+- **Only with `VITE_USE_DEFAULT_PRESET=false`**: unset or `true` skips the repository's files (it is not listed, so it
+  gives no warning either).
 - **Same checks** as the app's files (see [Limits](#limits)). Files over 256 KB, and more than 100 files, are not read.
 - **A bad file** gives a warning on the graph:
   - a lone query that is not allowed is skipped;

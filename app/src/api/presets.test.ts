@@ -28,6 +28,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
       ['no-deprecated', [], true, []],
       ['representation', ['owl'], false, ['HasRepresentation']],
       ['signal', ['owl'], false, ['HasSignal']],
+      ['only-signal', ['owl'], false, []],
     ]);
     // The OWL look: style/owl.css, named by the OWL base; Taxonomy, without its own, uses it too.
     expect(set.base.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
@@ -44,7 +45,7 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
   it('FAIRmat\'s own terms only in filters/fairmat/ and views/30-fairmat.json: the OWL and Taxonomy bases work on any ontology', () => {
     const all = { ...APP_PRESET_FILES.queries, ...Object.fromEntries(Object.entries(APP_PRESET_FILES.views).map(([k, v]) => [`views/${k}`, v])), ...Object.fromEntries(Object.entries(APP_PRESET_FILES.style).map(([k, v]) => [`style/${k}`, v])) };
     const coupled = Object.keys(all).filter((path) => /fairmat-nfdi\.eu|nomad/i.test(all[path]!));
-    expect(coupled.sort()).toEqual(['filters/fairmat/nomad-representation.rq', 'filters/fairmat/nomad-signal.rq', 'views/30-fairmat.json']);
+    expect(coupled.sort()).toEqual(['filters/fairmat/nomad-only-signal.rq', 'filters/fairmat/nomad-representation.rq', 'filters/fairmat/nomad-signal.rq', 'views/30-fairmat.json']);
     expect(Object.keys(APP_PRESET_FILES.queries).every((path) => /^(base|filters)\/[\w-]+\/[\w-]+\.rq$/.test(path))).toBe(true);
   });
 

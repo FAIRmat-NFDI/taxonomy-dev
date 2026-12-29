@@ -12,12 +12,18 @@ const MAX_CHARS = 48;
 
 /**
  * A UML class diagram from a uml panel's h r t rows: a box per thing, named by `nameOf`, with one line per attribute
- * row (?h and ?value, no ?t: "+ label: value"); a link per row with ?t (?up = generalization). The box text and size
+ * row (?h and ?value, no ?t: "+ label: value", or "+ label" when ?value is empty); a link per row with ?t (?up =
+ * generalization). A box the query names (?hname, ?tname: e.g. an unnamed class) takes that name. The box text and size
  * are node data (boxText, boxWidth, …: the canvas draws them); the panel's style sheet gives shape, colours and arrows.
  */
 export function umlElements(model: OntologyModel, root: string, rows: SelectRow[], nameOf: (id: string) => string): ElementDefinition[] {
   const graph = graphFromRows(model, [{ h: root }, ...rows.filter((r) => r.h && r.r && r.t)]);
   const attributes = new Map<string, string[]>();
+  const named = new Map<string, string>();
+  for (const r of rows) {
+    if (r.h && r.hname) named.set(r.h, r.hname);
+    if (r.t && r.tname) named.set(r.t, r.tname);
+  }
   for (const r of rows) {
     if (!r.h || r.t || r.value === undefined) continue;
     const line = r.value ? `${r.label ?? r.r}: ${r.value}` : (r.label ?? r.r ?? '');
@@ -28,7 +34,7 @@ export function umlElements(model: OntologyModel, root: string, rows: SelectRow[
   const kept = new Set(boxes.map((n) => n.id));
   return [
     ...boxes.map((n): ElementDefinition => {
-      const name = nameOf(n.id);
+      const name = named.get(n.id) ?? nameOf(n.id);
       const own = attributes.get(n.id) ?? [];
       const lines = [name, ...own.map((l) => `+ ${l}`)];
       const widest = Math.min(MAX_CHARS, Math.max(...lines.map((l) => l.length)));

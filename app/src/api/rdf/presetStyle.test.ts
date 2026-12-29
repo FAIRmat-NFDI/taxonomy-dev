@@ -25,7 +25,7 @@ describe('parseGraphStyle: a style sheet (CSS syntax), filtered', () => {
       trailing garbage`);
     expect(style.rules).toEqual([{ selector: 'node', style: { color: 'red' } }]);
     // Right-angled lines (a tree panel) are a look, so allowed.
-    expect(parseGraphStyle('edge { curve-style: taxi; taxi-direction: horizontal; taxi-turn: 50% }').warnings).toEqual([]);
+    expect(parseGraphStyle('edge { curve-style: taxi; taxi-direction: horizontal; taxi-turn: 50%; target-label: data(label); target-text-offset: 60; text-rotation: none }').warnings).toEqual([]);
     expect(warnings.filter((w) => w.startsWith('at-rules'))).toHaveLength(2);
     expect(warnings).toContain('node: background-image not allowed');
     expect(warnings.some((w) => w.includes('trailing garbage'))).toBe(true);
