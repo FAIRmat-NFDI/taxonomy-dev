@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { EMPTY_STYLE, isIri, narrowedView, narrowRows, nodeFacts, presetsApi, type GraphPreset, type NarrowChoice, type ViewPanel, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
+import { compactWith, EMPTY_STYLE, isIri, narrowedView, narrowRows, nodeFacts, prefixesOf, presetsApi, type GraphPreset, type NarrowChoice, type ViewPanel, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
 import { useAppSelector } from '@/store';
 import { useOntology } from './useOntology';
 
@@ -69,7 +69,8 @@ export function useSelection() {
 export function useNarrowChoice(): NarrowChoice {
   const hiding = useSelection().selection?.hiding ?? NO_IDS;
   const lang = useAppSelector((s) => s.ui.lang);
-  return useMemo(() => ({ hiding, lang }), [hiding, lang]);
+  const technical = useAppSelector((s) => s.ui.technical);
+  return useMemo(() => ({ hiding, lang, technical }), [hiding, lang, technical]);
 }
 const NO_IDS: string[] = [];
 
@@ -102,7 +103,9 @@ export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel,
   });
   const choice = useNarrowChoice();
   const raw = query.data;
-  const data = useMemo(() => (raw && preset ? narrowedView(model, preset, raw, choice) : undefined), [raw, preset, model, choice]);
+  // Technical names: the file's own prefixes.
+  const compact = useMemo(() => (choice.technical && text ? compactWith(prefixesOf(text)) : undefined), [choice.technical, text]);
+  const data = useMemo(() => (raw && preset ? narrowedView(model, preset, raw, choice, compact) : undefined), [raw, preset, model, choice, compact]);
   return { data, error: query.error, isPending: query.isPending, isFetching: query.isFetching };
 }
 
@@ -141,8 +144,10 @@ export function useViewDetails(text: string | null, version: string, iri: string
   });
   // One language per value: the view's (from its rows).
   const { model } = useOntology();
-  const lang = useViewRows(model, text, version).data?.lang ?? '';
-  const data = useMemo(() => run.data && narrowRows(run.data, new Set(), lang), [run.data, lang]);
+  const viewRows = useViewRows(model, text, version).data;
+  const lang = viewRows?.lang ?? '';
+  const compact = viewRows?.compact;
+  const data = useMemo(() => run.data && narrowRows(run.data, new Set(), lang, undefined, compact), [run.data, lang, compact]);
   return { ...run, data };
 }
 
@@ -201,7 +206,7 @@ export function useViewPanel(query: string | undefined, text: string | null, ver
   const data = useMemo(() => {
     if (!run.data) return run.data;
     const hidden = new Set([...(rows?.hidden ?? [])].filter((id) => id !== iri));
-    return narrowRows(run.data, hidden, lang);
-  }, [run.data, rows?.hidden, iri, lang]);
+    return narrowRows(run.data, hidden, lang, undefined, rows?.compact);
+  }, [run.data, rows?.hidden, iri, lang, rows?.compact]);
   return { ...run, data };
 }

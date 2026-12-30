@@ -163,6 +163,10 @@ the rows the queries gave. The base and filters are in the URL (`?view=`, `?with
   without a language, else the first row's. The dialog lists the languages found when there are two or more; the
   one at first is the most common in the names. Names the queries compose (e.g. "has part some Atom") use English
   or no language.
+- **The names**: Annotated (at first) or Technical, in a cookie (`tp_names`). Technical shows a row's `?r`, else
+  its `?item`, else its `?h`, as a short IRI by the file's own prefixes (`skos:prefLabel`, `rdfs:subClassOf`,
+  `rep:Vector`), in every widget. A row without a name, a blank node or an IRI outside the file's prefixes keeps its
+  label.
 
 ## The side panels
 

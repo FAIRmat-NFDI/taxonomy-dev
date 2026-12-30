@@ -3,13 +3,14 @@ import { fileVersion } from '@/api';
 import { ChipGroup } from '@/components/graphView/ChipGroup';
 import { useOntology } from '@/hooks/useOntology';
 import { useSelection, useViewRows } from '@/hooks/usePresets';
-import { filtersOpened, languageSet, useAppDispatch } from '@/store';
-import { writeLanguage } from '@/store/preferences';
+import { filtersOpened, languageSet, technicalSet, useAppDispatch, useAppSelector } from '@/store';
+import { writeLanguage, writeTechnical } from '@/store/preferences';
 
 /**
  * The Filters dialog, (title – chips) × n like the /graph overview: the bases (one at a time) and the filters (each
  * on or off: adding to the base or hiding things; greyed out when the base does not take them), both in the URL;
- * then the languages the view's rows name things in, when there are two or more (narrow.ts: no query runs again).
+ * then the names (annotated: the queries' labels; technical: IRIs with the file's prefixes, e.g. skos:prefLabel) and
+ * the languages the view's rows name things in, when there are two or more (narrow.ts: no query runs again).
  */
 export function FiltersDialog() {
   const dispatch = useAppDispatch();
@@ -20,6 +21,11 @@ export function FiltersDialog() {
   const pickLanguage = (lang: string | null) => {
     writeLanguage(lang);
     dispatch(languageSet(lang));
+  };
+  const technical = useAppSelector((s) => s.ui.technical);
+  const pickNames = (names: string) => {
+    writeTechnical(names === 'technical');
+    dispatch(technicalSet(names === 'technical'));
   };
   const set = loaded.data;
   const on = new Set(selection?.on.map((f) => f.id));
@@ -53,6 +59,15 @@ export function FiltersDialog() {
               onToggle={toggleFilter}
             />
           )}
+          <ChipGroup
+            title="Names"
+            items={[
+              { id: 'annotated', label: 'Annotated', hint: 'Names as the file labels them (prefLabel, Sub class of, HasSignal)' },
+              { id: 'technical', label: 'Technical', hint: 'Names as IRIs with the file’s prefixes (skos:prefLabel, rdfs:subClassOf, rep:HasSignal)' },
+            ]}
+            selected={technical ? 'technical' : 'annotated'}
+            onToggle={pickNames}
+          />
           {languages.length > 1 && (
             <ChipGroup
               title="Language"
@@ -72,6 +87,7 @@ export function FiltersDialog() {
         <Button
           onClick={() => {
             pickLanguage(null);
+            pickNames('annotated');
             resetFilters();
           }}
         >
