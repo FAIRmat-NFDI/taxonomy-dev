@@ -17,9 +17,6 @@
         "owl:Class"
       ],
       "draw": "base/owl/draw.rq",
-      "labels": "base/owl/names.rq",
-      "tree": "base/owl/tree.rq",
-      "chips": "base/owl/chips.rq",
       "details": "base/owl/annotations.rq",
       "panels": [
         { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq", "group": "Axioms & relations" },

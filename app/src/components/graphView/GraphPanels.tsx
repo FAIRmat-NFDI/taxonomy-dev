@@ -27,7 +27,7 @@ function ChipsSkeleton() {
 }
 
 /**
- * Column 1 (div_1): the selected view's chips query as chip groups (e.g. classes, object / data properties),
+ * Column 1 (div_1): the selected view's chips (its draw rows, derive.ts) as chip groups (e.g. classes, object / data properties),
  * with one search that filters all groups. In the nav drawer on small screens.
  */
 export function GraphSidebarPanel() {
@@ -65,7 +65,7 @@ export function GraphSidebarPanel() {
           </Alert>
         )}
         {status === 'error' && <Alert severity="error">{error?.message}</Alert>}
-        {status === 'ready' && view.error && <Alert severity="error">The view’s chips query failed: {view.error.message}</Alert>}
+        {status === 'ready' && view.error && <Alert severity="error">The view’s queries failed: {view.error.message}</Alert>}
         {status === 'ready' && filtered && (
           // Keyed by the query: a new search starts again at 15 chips per group.
           <Stack key={deferredQuery} spacing={3}>

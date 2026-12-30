@@ -1,0 +1,28 @@
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+# The Taxonomy base's output (presets/README.md): the class hierarchy its chain made (base/taxonomy/taxonomy.rq), each
+# class a node at the tree's top level (no ?group) under its super classes (?up); its name in each language (?lang).
+SELECT ?h ?r ?t ?label ?lang ?kind ?kindName ?order ?up
+WHERE {
+  {
+    GRAPH ?out { ?h rdfs:subClassOf ?t }
+    FILTER(?h != ?t)
+    BIND(rdfs:subClassOf AS ?r)
+    OPTIONAL { { SELECT (MIN(?l) AS ?said) WHERE { GRAPH ?out { rdfs:subClassOf rdfs:label ?l } FILTER(isLiteral(?l) && (lang(?l) = "" || langMatches(lang(?l), "en"))) } } }
+    BIND(COALESCE(?said, "subClassOf") AS ?label)
+    BIND("rdfs:subClassOf" AS ?kind)
+    BIND("Sub class of" AS ?kindName)
+    BIND(8 AS ?order)
+    BIND(true AS ?up)
+  }
+  UNION
+  {
+    GRAPH ?out { ?h a owl:Class }
+    OPTIONAL { { SELECT ?h ?lang (MIN(?l) AS ?name) WHERE { GRAPH ?out { ?h rdfs:label ?l } FILTER(isLiteral(?l)) BIND(LANG(?l) AS ?lang) } GROUP BY ?h ?lang } }
+    BIND(COALESCE(?name, REPLACE(STR(?h), "^.*[/#]", "")) AS ?label)
+    BIND("owl:Class" AS ?kind)
+    BIND("Class" AS ?kindName)
+    BIND(0 AS ?order)
+  }
+}

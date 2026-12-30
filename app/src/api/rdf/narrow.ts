@@ -1,4 +1,5 @@
 import type { OntologyModel } from '../types';
+import { chipRows, namesOf, splitOutput, treeRows } from './derive';
 import { DEFAULT_MAP, drawnBy, graphFromRows, withoutItems } from './graph';
 import type { GraphPreset } from './presets';
 import { technicalRows, type Compact } from './names';
@@ -73,12 +74,9 @@ function pickLanguage(out: SelectRow[], lang: string): SelectRow[] {
   return out.filter((r) => keep.has(r));
 }
 
-/** What one run of a view's chain gave (usePresetGraph): its widget queries' rows, each hides query's rows, and the triples its own queries made. */
+/** What one run of a view's chain gave (usePresetGraph): its output (the draw rows), each hides query's rows, and the triples its own queries made. */
 export interface ViewRun {
   draw: SelectRow[];
-  names: SelectRow[];
-  tree: SelectRow[] | null;
-  chips: SelectRow[] | null;
   /** By filter id. */
   hides: Record<string, SelectRow[]>;
   /** The graph panels' own draw queries' rows, by query. */
@@ -87,33 +85,33 @@ export interface ViewRun {
 }
 
 /**
- * A view's run narrowed for every widget: `graph` without the hidden things, `full` with them (marks as node
- * flags); names and kinds of things; the tree rows (a hidden thing's children take its place: `hidden`, `struck`
- * for buildOverview) and the chips rows; the languages found and the one in effect; each graph panel's own graph
+ * A view's run narrowed for every widget, all from its one output (derive.ts): `graph` without the hidden things,
+ * `full` with them (marks as node flags); names and kinds of things; the tree rows (a hidden thing's children take
+ * its place: `hidden`, `struck` for buildOverview) and the chips rows; the languages found and the one in effect; each graph panel's own graph
  * (`panels`, by its draw query). `ownKinds`: node kinds of what the view's own queries made.
  */
 export function narrowedView(model: OntologyModel, preset: GraphPreset, raw: ViewRun, choice: NarrowChoice, compact?: Compact) {
   const marks = marksOf(Object.values(raw.hides).flat());
   const hidden = new Set(choice.hiding.flatMap((id) => [...itemsOf(raw.hides[id] ?? [])]));
-  const languages = languagesOf([raw.draw, raw.names]);
-  const lang = choice.lang && languages.includes(choice.lang) ? choice.lang : commonLanguage(raw.names);
+  const languages = languagesOf([raw.draw]);
+  const lang = choice.lang && languages.includes(choice.lang) ? choice.lang : commonLanguage(raw.draw.filter((r) => !r.r));
   const none = new Set<string>();
-  const full = graphFromRows(model, narrowRows(raw.draw, none, lang, undefined, compact), preset.map ?? DEFAULT_MAP, marks);
+  const map = preset.map ?? DEFAULT_MAP;
+  const rows = narrowRows(raw.draw, none, lang, undefined, compact);
+  const output = splitOutput(rows, map);
+  const full = graphFromRows(model, output.drawn, map, marks);
+  const listed = graphFromRows(model, output.listed, map, marks);
   // Kinds of what its own queries made (they may only add links between things the base typed).
   const own = drawnBy(full, raw.own);
   const ownKinds = [...new Set(full.nodes.filter((n) => own.has(n.id)).map((n) => n.kind))];
-  // What the labels query calls things (also those the graph does not draw), for node pages and links.
-  const labels: Record<string, string> = {};
-  const kinds: Record<string, string> = {};
-  for (const row of narrowRows(raw.names, none, lang, undefined, compact)) {
-    if (!row.item) continue;
-    if (row.label) labels[row.item] ??= row.label;
-    if (row.kind) kinds[row.item] ??= row.kind;
-  }
+  // What things are called (also those only listed), for node pages and links.
+  const { labels, kinds } = namesOf([full, listed]);
+  const tree = treeRows(rows, map, full, listed);
+  const graph = withoutItems(full, hidden);
   // Things a filter hides at first (e.g. deprecated) are struck through when it is switched off.
   const struck = new Set(preset.hides.filter((h) => h.default).flatMap((h) => [...itemsOf(raw.hides[h.id] ?? [])]));
   return {
-    graph: withoutItems(full, hidden),
+    graph,
     full,
     hidden,
     marks,
@@ -130,7 +128,7 @@ export function narrowedView(model: OntologyModel, preset: GraphPreset, raw: Vie
         return [query, { full: own, graph: withoutItems(own, hidden), hidden }];
       }),
     ),
-    tree: raw.tree && narrowRows(raw.tree, none, lang, undefined, compact),
-    chips: raw.chips && narrowRows(raw.chips, hidden, lang, ['item'], compact),
+    tree,
+    chips: chipRows(tree, graph),
   };
 }

@@ -78,7 +78,7 @@ describe('narrowing: the UI picks among the rows SPARQL gave (no query runs agai
   });
 
   it('data flows one way: no query takes a parameter from the UI but $this; the core code names no filter', async () => {
-    for (const view of everyView(await loadPresets())) for (const query of [view.draw, view.labels, view.tree, view.chips, view.details, ...view.hides.map((h) => h.query), ...view.panels.map((p) => p.query), ...view.rules]) {
+    for (const view of everyView(await loadPresets())) for (const query of [view.draw, view.details, ...view.hides.map((h) => h.query), ...view.panels.map((p) => p.query), ...view.rules]) {
       const params = [...(query ?? '').replace(/#[^\n]*/g, '').matchAll(/\$(\w+)/g)].map((m) => m[1]);
       expect(params.filter((p) => p !== 'this')).toEqual([]);
     }

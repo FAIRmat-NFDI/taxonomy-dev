@@ -76,29 +76,29 @@ const NO_IDS: string[] = [];
 
 /**
  * The graph a view draws for one file version: its base's queries (if it adds to the base) and its own CONSTRUCT
- * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (raw rows, read through its map: the graph),
- * its labels, tree, chips and hides queries (SELECT rows; null = none). The filters that hide and the language apply
+ * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (its one output: the graph, the tree,
+ * the chips and the names, derive.ts) and its hides queries (SELECT rows). The filters that hide and the language apply
  * to the rows the run gave (no query runs again): `graph` without the hidden items, `full` with them (marks as node flags). `ownKinds`:
  * node kinds of what its own queries made. Disabled for no view or no text.
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
   const query = useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.hides, preset?.panels, version],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.hides, preset?.panels, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
       // One chain: the base's queries first, so the view's own queries also see what the base produced.
       const baseRules = preset!.base?.rules ?? [];
-      const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips];
+      const lists = [preset!.draw];
       const hides = preset!.hides;
       // The graph panels' own draw queries run at the end of the same chain (they see what the view made).
       const drawQueries = [...new Set(preset!.panels.filter((p) => p.as === 'graph' && p.query).map((p) => p.query!))];
       const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, [...lists.filter((q) => q !== undefined), ...hides.map((h) => h.query), ...drawQueries]);
-      const [draw, names, tree, chips] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
+      const [draw] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
       const hidden = Object.fromEntries(hides.map((h) => [h.id, run.tables.shift()!]));
       const drawn = Object.fromEntries(drawQueries.map((q) => [q, run.tables.shift()!]));
-      return { draw: draw ?? [], names: names ?? [], tree: tree ?? null, chips: chips ?? null, hides: hidden, drawn, own: run.perRule.slice(baseRules.length).flat() };
+      return { draw: draw ?? [], hides: hidden, drawn, own: run.perRule.slice(baseRules.length).flat() };
     },
   });
   const choice = useNarrowChoice();

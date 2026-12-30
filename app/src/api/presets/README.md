@@ -6,15 +6,20 @@ to the app and are reviewed like its code. An ontology repository can add its ow
 The queries are plain SPARQL 1.1 and the look uses CSS syntax. The views files are the UI map: they add no
 RDF vocabulary, they only say which queries draw which view.
 
-Two ideas: a **base** draws the whole ontology one way (OWL, Taxonomy, RDF; one at a time), and **filters** are
+Two ideas: a **base** shows the whole ontology one way (OWL, Taxonomy, RDF; one at a time), and **filters** are
 switched on or off on top of it (any number, each naming the bases it fits). A filter either **adds** queries
-(HasRepresentation, HasSignal) or **hides** things (Hide deprecated). The graphs, the tree, the chips and the node
-pages all show the one view they make.
+(HasRepresentation, HasSignal) or **hides** things (Hide deprecated).
+
+A base is global: its chain and **one output**, its draw query's rows in the spec below
+([What the queries return](#what-the-queries-return-h-r-t)). The app builds every global widget from those rows: the
+graph, the `/doc` tree, the `/graph` chips and the names. So they never disagree, and what a filter adds or hides
+reaches all of them. A base's queries may do anything SPARQL can; only the shape of its output is fixed. The node
+pages' panels are queries about one thing (`$this`) over the file.
 
 ```
-base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, tree, chips, annotations, relations, uml, graphol, axiom-notes
-base/taxonomy/*.rq      the Taxonomy base (the class tree only: its own tree and chips list classes, no axioms)
-base/rdf/*.rq           the RDF base: every triple as it is, no rules; tree and chips group subjects by their rdf:type
+base/owl/*.rq           the OWL base: entities, lists, restrictions, expressions, kinds, labels, draw (with the tree's folders), annotations, relations, uml, graphol, axiom-notes
+base/taxonomy/*.rq      the Taxonomy base: the class tree only (its chain and its draw: classes, no axioms)
+base/rdf/*.rq           the RDF base: every triple as it is, no rules; its draw puts subjects in a folder per rdf:type
 filters/owl/*.rq        Hide deprecated (owl:deprecated true)
 filters/fairmat/*.rq    FAIRmat's own filters (NOMAD representation and signal): the only files with FAIRmat terms
 views/*.json            the bases and filters; 10-owl.json (default), 20-taxonomy.json, 30-fairmat.json, 40-rdf.json
@@ -38,8 +43,7 @@ style/*.css             the look; owl.css: one rule per kind (e.g. owl:Class) an
 { "bases": [
     { "id": "owl", "title": "OWL", "description": "…", "default": true, "style": ["owl.css"],
       "graph": ["base/owl/labels.rq", "base/owl/entities.rq", "base/owl/kinds.rq"],
-      "draw": "base/owl/draw.rq", "labels": "base/owl/names.rq", "tree": "base/owl/tree.rq",
-      "chips": "base/owl/chips.rq", "details": "base/owl/annotations.rq",
+      "draw": "base/owl/draw.rq", "details": "base/owl/annotations.rq",
       "panels": [ { "title": "Relations", "as": "rows", "query": "base/owl/relations.rq" },
                   { "title": "UML", "as": "uml", "query": "base/owl/uml.rq", "style": ["uml.css"] },
                   { "title": "Graph", "as": "graph" },
@@ -64,11 +68,12 @@ A file may hold either list or both. **Bases:**
   base needs one.
 - **`style`** (optional): the style files of this base. A base without its own uses the default base's.
 - **`map`** (optional): which of the draw query's columns gives which part of the picture, e.g.
-  `{ "label": "name", "legend": "kindName" }`. Keys: `label`, `kind`, `legend`, `order`, `stack`, `flags`, `from`;
+  `{ "label": "name", "legend": "kindName" }`. Keys: `label`, `kind`, `legend`, `order`, `stack`, `flags`, `from`, `group`, `drawn`;
   each defaults to the column of the table below. A base that draws with the default base's query uses its map.
-- **`labels`**, **`tree`**, **`chips`**, **`details`**, **`ontology`**, **`summary`**:
-  one query file each for names and kinds, the side panels, the ontology itself and the summary
-  (see below). A base without its own uses the default base's.
+- **`details`**, **`ontology`**, **`summary`**: one query file each for the Overview rows of the selected thing, the
+  ontology itself and the summary (see below). A base without its own uses the default base's. The tree, the chips
+  and the names have no query of their own: they are the draw rows (old views files with `labels`, `tree` or `chips`
+  get an error saying so).
 - **`panels`**: the node page's sections under the Overview, in order (see [Node page panels](#node-page-panels)).
   A base without its own uses the default base's; `[]` = none.
 **Filters** (the dialog's "Filters" group; the URL keeps the ones on: `?with=no-deprecated,signal`, `?with=` for
@@ -114,8 +119,16 @@ takes every other column through the view's `map` (defaults below):
 | `?up` | | `true`: points up a hierarchy, the layout stacks along it |
 | `?flags` | words that style sheets select on (`"core draft"` → `node[?core]`) | |
 | `?from` | | a link the view derived: the file node it came from (see below) |
+| `?group` | its `/doc` tree folder (none = the top level; `"Axioms/Disjoint classes"` is folder "Disjoint classes" in folder "Axioms"); one row per folder | |
+| `?drawn` | `false`: the row only lists the thing (tree, names): a thing with no other rows and no links is not drawn | |
 
 - Several rows for one node: the one with the lowest `?order` names it (its kind, label).
+- **The tree**: every thing with a node row, once per `?group` (in the order of each folder's first row: use
+  `ORDER BY`), under what its `up` links point at in the same folder. A thing with listing rows (`?drawn false`) goes
+  where those say, else where its other node rows say. `base/owl/draw.rq` lists the ontology and its imports
+  (Metadata), the axioms and the expressions the view draws as links (Expressions) this way.
+- **The chips**: the named things drawn (not blank, not external), by their first folder, else their kind's name.
+- **The names**: each drawn or listed thing's label and kind name, for node pages, value links and issues.
 - One link per triple and name: two links of one triple with different names stay two.
 - **External:** a node with no triples about it in the file (only pointed at) is drawn with a dashed outline
   (`node[?external]`); **blank** nodes are drawn smaller (`node[?blank]`).
@@ -158,7 +171,7 @@ the rows the queries gave. The base and filters are in the URL (`?view=`, `?with
   at first; a thing hidden at first is struck through in the tree when the filter is off. Its `?group ?label` mark
   the things: a node flag in the style (`node[?Deprecated]`) and a row on the thing's node page (`Status: Deprecated`).
 - **The language**: a query that names things in several languages gives one row per language, with a `?lang`
-  column (the OWL base's labels, names, draw, details, relations and uml queries do). Rows alike in `item`, `parent`,
+  column (the OWL base's labels, draw, details, relations and uml queries do). Rows alike in `item`, `parent`,
   `group`, `h`, `r` and `t` are about one thing, and one language is kept per thing: the one picked, else the rows
   without a language, else the first row's. The dialog lists the languages found when there are two or more; the
   one at first is the most common in the names. Names the queries compose (e.g. "has part some Atom") use English
@@ -174,9 +187,6 @@ Each panel is one query, and its result variables are the contract:
 
 | Panel | Query | Result |
 |---|---|---|
-| `/doc` tree (`tree`) | `SELECT ?item ?parent ?group ?label` | Items without `?group` at the top level, then one group per `?group` (in row order: use `ORDER BY`), each a tree along `?parent` (parents in the same group). A `/` nests groups: `"Axioms/Disjoint classes"` is a group inside the group "Axioms". |
-| `/graph` chips (`chips`) | `SELECT ?item ?group ?label` | One chip group per `?group`, in row order. |
-| Names (`labels`) | `SELECT ?item ?label ?lang ?kind` | Names and kind names of things for node pages, value links and issues, also of things the graph does not draw. |
 | Overview rows (`details`) | `SELECT ?h ?r ?t ?value ?lang ?label` | One row per `?r`, in row order (`ORDER BY`), named by `?label`; `$this` is the selected IRI. A value is a node (`?t`) or a literal (`?value`, with `?lang`). |
 | A filter's `hides` | `SELECT ?item ?group ?label` | The things the filter on hides from the graphs, the tree, the chips and the node pages' rows; `?group ?label` (optional) mark them: a node flag in the style (`node[?Deprecated]`) and a row on the thing's node page (`Status: Deprecated`). |
 | The ontology itself (`ontology`) | `SELECT ?item ?label` | The summary's title, and what an issue is about when nothing is selected. Over the file alone. |
@@ -184,13 +194,11 @@ Each panel is one query, and its result variables are the contract:
 | A `rows` panel (Relations) | `SELECT ?h ?r ?t ?value ?lang ?label ?order ?line` | Rows with `?h = $this`: its own links, by `?r` in row order, each at its `?line`; a literal is `?value`. Rows about a blank `?t`: what that anonymous value says, opened inline. Rows with `?t = $this`: the links pointing to it ("← label"). `base/owl/relations.rq` follows blank nodes 4 levels deep and RDF lists as their items. |
 
 - `?label` is optional: without it, the name is the item's name in the view's graph.
-- The draw, labels, tree, chips and hides queries run after the graph queries, in the same chain, so they also
-  see what the view made (e.g. the types from `base/owl/kinds.rq`). The details and panel queries run over the file alone.
+- The draw and hides queries run after the graph queries, in the same chain, so they also see what the view made
+  (e.g. the types from `base/owl/kinds.rq`). The details and panel queries run over the file alone.
 - In the tree, a thing under several parents appears under each of them; a cycle is shown once and marked.
-- Every tree group is a row of `base/owl/tree.rq` (Metadata with the ontology and its imports, Axioms, Expressions); an
-  item without a `?label` is named by the view's labels query.
 - **Node pages** (the Overview's IRI, kind and lines), value links, issues and `/vocab` read the view and the file:
-  a thing's name and kind come from the view (the draw query, else the labels query), else it shows its IRI; its
+  a thing's name and kind come from the view's draw rows, else it shows its IRI; its
   lines and what points at it come from the file.
 
 ## Node page panels

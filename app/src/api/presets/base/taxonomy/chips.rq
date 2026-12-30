@@ -1,8 +1,0 @@
-PREFIX owl: <http://www.w3.org/2002/07/owl#>
-
-# The Taxonomy /graph chips: its classes only.
-SELECT ?item ?group
-WHERE {
-  GRAPH ?out { ?item a owl:Class }
-  BIND("Classes" AS ?group)
-}

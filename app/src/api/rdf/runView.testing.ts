@@ -1,5 +1,6 @@
 import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigraph';
 import { loadPresets } from '../presets';
+import { chipRows } from './derive';
 import { narrowedView } from './narrow';
 import { compactWith, prefixesOf } from './names';
 import { LINE_QUERY, modelFromRows, nodeFacts } from './lines';
@@ -34,9 +35,6 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
     return r?.kind === 'select' ? r : { table: [] as SelectRow[] };
   };
   const draw = select(preset.draw);
-  const names = select(preset.labels).table;
-  const tree = select(preset.tree).table;
-  const chips = select(preset.chips).table;
   const hides = Object.fromEntries(preset.hides.map((h) => [h.id, select(h.query).table]));
   const drawn = Object.fromEntries(preset.panels.filter((p) => p.as === 'graph' && p.query).map((p) => [p.query!, select(p.query).table]));
   endChain(store, 'test', { namedNode });
@@ -52,7 +50,7 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
   // As usePresetGraph / useNodeFacts: the rows narrowed (`narrowed`); `graph` with every thing drawn.
   const hiding = choice.hiding ?? preset.hides.filter((h) => h.default).map((h) => h.id);
   const technical = !!choice.technical;
-  const narrowed = narrowedView(model, preset, { draw: rows, names, tree, chips, hides, drawn, own: [] }, { hiding, lang: choice.lang, technical }, technical ? compactWith(prefixesOf(text)) : undefined);
+  const narrowed = narrowedView(model, preset, { draw: rows, hides, drawn, own: [] }, { hiding, lang: choice.lang, technical }, technical ? compactWith(prefixesOf(text)) : undefined);
   const { full: graph, labels, kinds } = narrowed;
   const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds, marks: narrowed.marks });
   const ontologyRow = fileRows(preset.ontology)[0];
@@ -66,8 +64,9 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
     facts,
     ontology,
     summary: fileRows(preset.summary),
-    tree,
-    chips,
+    tree: narrowed.tree,
+    /** Every chip, the hidden ones too (narrowed.chips: without them). */
+    chips: chipRows(narrowed.tree, narrowed.full),
     hides,
     narrowed,
     details: (iri: string) => forThing(preset.details, iri),
