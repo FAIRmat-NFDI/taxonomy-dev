@@ -10,7 +10,7 @@ export interface EntityChip {
   disabled?: boolean;
 }
 
-/** A titled group of chips (one per ?group of the chips query). */
+/** A titled group of chips (one per ?group of the chip rows). */
 export interface ChipGroupData {
   title: string;
   items: EntityChip[];
@@ -19,7 +19,7 @@ export interface ChipGroupData {
 const byLabel = (a: EntityChip, b: EntityChip) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
 
 /**
- * The chips query's rows (SELECT ?item ?group ?label) as chip groups, in row order, each sorted by label. Names
+ * The chip rows (?item ?group ?label, derive.ts chipRows) as chip groups, in row order, each sorted by label. Names
  * come from ?label, else the view's graph. Things the file only references (external) are left out (the filters'
  * hidden ones are not in the rows).
  */

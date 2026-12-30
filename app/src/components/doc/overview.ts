@@ -3,7 +3,7 @@ import { isWritten, type OntologyGraph, type OntologyModel, type SelectRow } fro
 /**
  * View model of the Overview tree (pure).
  *
- *  the view's tree query rows (SELECT ?item ?parent ?group ?label), in row order: items without a ?group at the
+ *  the view's tree rows (?item ?parent ?group ?label, derive.ts treeRows), in row order: items without a ?group at the
  *  top level, one group per ?group ("A/B" is group B inside group A), each a tree along ?parent
  *
  * A thing with several parents appears under each of them (WebProtégé style), so item
@@ -38,11 +38,11 @@ export interface Overview {
 /** Upper bound on tree items (multiple inheritance can multiply paths). */
 const MAX_ITEMS = 20_000;
 
-/** What the tree query lists, and the view's graph for names, kinds and looks. */
+/** What the tree rows list, and the view's graph for names, kinds and looks. */
 export interface OverviewRows {
   rows: SelectRow[];
   graph: OntologyGraph;
-  /** What the view's labels query calls things (also those it does not draw, e.g. anonymous expressions). */
+  /** What the view calls things (also those it lists, not draws, e.g. anonymous expressions). */
   labels?: Record<string, string>;
   /** Icon colour of a node kind (its look in the graph). */
   colorOf: (kind: string, order?: number) => string;
@@ -94,7 +94,7 @@ const group = (id: string, label: string, children: OverviewItem[]): OverviewIte
   children,
 });
 
-/** The tree query's rows as tree items, in row order: the top level (no ?group) and one group per ?group. */
+/** The tree rows as tree items, in row order: the top level (no ?group) and one group per ?group. */
 function rowItems(model: OntologyModel, { rows, graph, colorOf, labels = {} }: OverviewRows, { hidden, struck }: Marks, budget: { left: number }): { items: OverviewItem[]; top: OverviewItem[] } {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const names = new Map<string, string>();
@@ -166,7 +166,7 @@ export interface Marks {
   struck: ReadonlySet<string>;
 }
 
-/** The Overview: the view's tree query rows (null = still running or none). */
+/** The Overview: the view's tree rows (null = still running or none). */
 export function buildOverview(model: OntologyModel, view: OverviewRows | null, marks: Marks = { hidden: new Set(), struck: new Set() }): Overview {
   const budget = { left: MAX_ITEMS };
   const listed = view ? rowItems(model, view, marks, budget) : { items: [], top: [] };

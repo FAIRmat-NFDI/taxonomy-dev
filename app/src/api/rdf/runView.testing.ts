@@ -1,6 +1,8 @@
 import { blankNode, defaultGraph, literal, namedNode, quad, Store } from 'oxigraph';
 import { loadPresets } from '../presets';
+import { chipRows } from './derive';
 import { narrowedView } from './narrow';
+import { compactWith, prefixesOf } from './names';
 import { LINE_QUERY, modelFromRows, nodeFacts } from './lines';
 import { parseTurtle } from './parser';
 import { bindThis, type GraphPreset } from './presets';
@@ -16,9 +18,10 @@ export async function loadFile(text: string) {
 
 /**
  * For tests: a view (default: the default view) over a Turtle text as the worker runs it, with Oxigraph for node.
- * `choice.hiding`: the hides filters on (null = those on by default); `choice.lang`: the language picked.
+ * `choice.hiding`: the hides filters on (null = those on by default); `choice.lang`: the language picked;
+ * `choice.technical`: technical names (the file's prefixes).
  */
-export async function runView(text: string, view?: GraphPreset, choice: { hiding: string[] | null; lang: string | null } = { hiding: null, lang: null }) {
+export async function runView(text: string, view?: GraphPreset, choice: { hiding: string[] | null; lang: string | null; technical?: boolean } = { hiding: null, lang: null }) {
   const presets = await loadPresets();
   const preset = view ?? presets.base;
   const { store, model } = await loadFile(text);
@@ -32,9 +35,6 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
     return r?.kind === 'select' ? r : { table: [] as SelectRow[] };
   };
   const draw = select(preset.draw);
-  const names = select(preset.labels).table;
-  const tree = select(preset.tree).table;
-  const chips = select(preset.chips).table;
   const hides = Object.fromEntries(preset.hides.map((h) => [h.id, select(h.query).table]));
   const drawn = Object.fromEntries(preset.panels.filter((p) => p.as === 'graph' && p.query).map((p) => [p.query!, select(p.query).table]));
   endChain(store, 'test', { namedNode });
@@ -49,7 +49,8 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
   const rows = draw.table;
   // As usePresetGraph / useNodeFacts: the rows narrowed (`narrowed`); `graph` with every thing drawn.
   const hiding = choice.hiding ?? preset.hides.filter((h) => h.default).map((h) => h.id);
-  const narrowed = narrowedView(model, preset, { draw: rows, names, tree, chips, hides, drawn, own: [] }, { hiding, lang: choice.lang });
+  const technical = !!choice.technical;
+  const narrowed = narrowedView(model, preset, { draw: rows, hides, drawn, own: [] }, { hiding, lang: choice.lang, technical }, technical ? compactWith(prefixesOf(text)) : undefined);
   const { full: graph, labels, kinds } = narrowed;
   const facts = (id: string) => nodeFacts(model, id, { graph, labels, kinds, marks: narrowed.marks });
   const ontologyRow = fileRows(preset.ontology)[0];
@@ -63,8 +64,9 @@ export async function runView(text: string, view?: GraphPreset, choice: { hiding
     facts,
     ontology,
     summary: fileRows(preset.summary),
-    tree,
-    chips,
+    tree: narrowed.tree,
+    /** Every chip, the hidden ones too (narrowed.chips: without them). */
+    chips: chipRows(narrowed.tree, narrowed.full),
     hides,
     narrowed,
     details: (iri: string) => forThing(preset.details, iri),

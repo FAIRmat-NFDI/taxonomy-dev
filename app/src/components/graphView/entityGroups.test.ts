@@ -11,13 +11,16 @@ beforeAll(async () => {
   ({ chips: rows, graph, narrowed: { chips: shownRows } } = await runView(readFileSync(new URL('../../../../samples/example-main.ttl', import.meta.url), 'utf8')));
 });
 
-describe('chipGroups from the default chips query (owl/chips.rq)', () => {
-  it('lists classes and object / data properties (as counted for /doc), sorted by label', () => {
+describe('chipGroups from the default base\'s draw rows (derive.ts chipRows)', () => {
+  it('lists the named things drawn, by their tree folder, else their kind (as counted for /doc), sorted by label', () => {
     const g = chipGroups(rows, graph);
     expect(g.map((x) => [x.title, x.items.length])).toEqual([
-      ['Classes', 35],
+      ['Class', 35],
+      ['Individuals', 12],
       ['Object properties', 21],
       ['Data properties', 13],
+      ['Annotation properties', 6],
+      ['Datatypes', 5],
     ]);
     expect(g[0]!.items.length).toBeGreaterThan(15);
     const labels = g[0]!.items.map((c) => c.label.toLowerCase());

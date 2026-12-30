@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { EMPTY_STYLE, isIri, narrowedView, narrowRows, nodeFacts, presetsApi, type GraphPreset, type NarrowChoice, type ViewPanel, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
+import { compactWith, EMPTY_STYLE, isIri, narrowedView, narrowRows, nodeFacts, prefixesOf, presetsApi, type GraphPreset, type NarrowChoice, type ViewPanel, type NodeFacts, type OntologyModel, type SelectRow, type ViewFacts } from '@/api';
 import { useAppSelector } from '@/store';
 import { useOntology } from './useOntology';
 
@@ -69,40 +69,43 @@ export function useSelection() {
 export function useNarrowChoice(): NarrowChoice {
   const hiding = useSelection().selection?.hiding ?? NO_IDS;
   const lang = useAppSelector((s) => s.ui.lang);
-  return useMemo(() => ({ hiding, lang }), [hiding, lang]);
+  const technical = useAppSelector((s) => s.ui.technical);
+  return useMemo(() => ({ hiding, lang, technical }), [hiding, lang, technical]);
 }
 const NO_IDS: string[] = [];
 
 /**
  * The graph a view draws for one file version: its base's queries (if it adds to the base) and its own CONSTRUCT
- * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (raw rows, read through its map: the graph),
- * its labels, tree, chips and hides queries (SELECT rows; null = none). The filters that hide and the language apply
+ * queries run in order (SPARQL worker, with limits), then in the same chain its draw query (its one output: the graph, the tree,
+ * the chips and the names, derive.ts) and its hides queries (SELECT rows). The filters that hide and the language apply
  * to the rows the run gave (no query runs again): `graph` without the hidden items, `full` with them (marks as node flags). `ownKinds`:
  * node kinds of what its own queries made. Disabled for no view or no text.
  */
 export function usePresetGraph(preset: GraphPreset | null, model: OntologyModel, text: string | null, version: string) {
   const query = useQuery({
-    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.labels, preset?.tree, preset?.chips, preset?.hides, preset?.panels, version],
+    queryKey: ['graph-preset', preset?.id, preset?.rules, preset?.base?.rules, preset?.draw, preset?.map, preset?.hides, preset?.panels, version],
     enabled: !!preset && !!text,
     staleTime: Infinity,
     retry: false,
     queryFn: async () => {
       // One chain: the base's queries first, so the view's own queries also see what the base produced.
       const baseRules = preset!.base?.rules ?? [];
-      const lists = [preset!.draw, preset!.labels, preset!.tree, preset!.chips];
+      const lists = [preset!.draw];
       const hides = preset!.hides;
       // The graph panels' own draw queries run at the end of the same chain (they see what the view made).
       const drawQueries = [...new Set(preset!.panels.filter((p) => p.as === 'graph' && p.query).map((p) => p.query!))];
       const run = await presetsApi.runPresetRules([...baseRules, ...preset!.rules], text!, version, [...lists.filter((q) => q !== undefined), ...hides.map((h) => h.query), ...drawQueries]);
-      const [draw, names, tree, chips] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
+      const [draw] = lists.map((q) => (q === undefined ? null : run.tables.shift()!));
       const hidden = Object.fromEntries(hides.map((h) => [h.id, run.tables.shift()!]));
       const drawn = Object.fromEntries(drawQueries.map((q) => [q, run.tables.shift()!]));
-      return { draw: draw ?? [], names: names ?? [], tree: tree ?? null, chips: chips ?? null, hides: hidden, drawn, own: run.perRule.slice(baseRules.length).flat() };
+      return { draw: draw ?? [], hides: hidden, drawn, own: run.perRule.slice(baseRules.length).flat() };
     },
   });
   const choice = useNarrowChoice();
   const raw = query.data;
-  const data = useMemo(() => (raw && preset ? narrowedView(model, preset, raw, choice) : undefined), [raw, preset, model, choice]);
+  // Technical names: the file's own prefixes.
+  const compact = useMemo(() => (choice.technical && text ? compactWith(prefixesOf(text)) : undefined), [choice.technical, text]);
+  const data = useMemo(() => (raw && preset ? narrowedView(model, preset, raw, choice, compact) : undefined), [raw, preset, model, choice, compact]);
   return { data, error: query.error, isPending: query.isPending, isFetching: query.isFetching };
 }
 
@@ -141,8 +144,10 @@ export function useViewDetails(text: string | null, version: string, iri: string
   });
   // One language per value: the view's (from its rows).
   const { model } = useOntology();
-  const lang = useViewRows(model, text, version).data?.lang ?? '';
-  const data = useMemo(() => run.data && narrowRows(run.data, new Set(), lang), [run.data, lang]);
+  const viewRows = useViewRows(model, text, version).data;
+  const lang = viewRows?.lang ?? '';
+  const compact = viewRows?.compact;
+  const data = useMemo(() => run.data && narrowRows(run.data, new Set(), lang, undefined, compact), [run.data, lang, compact]);
   return { ...run, data };
 }
 
@@ -201,7 +206,7 @@ export function useViewPanel(query: string | undefined, text: string | null, ver
   const data = useMemo(() => {
     if (!run.data) return run.data;
     const hidden = new Set([...(rows?.hidden ?? [])].filter((id) => id !== iri));
-    return narrowRows(run.data, hidden, lang);
-  }, [run.data, rows?.hidden, iri, lang]);
+    return narrowRows(run.data, hidden, lang, undefined, rows?.compact);
+  }, [run.data, rows?.hidden, iri, lang, rows?.compact]);
   return { ...run, data };
 }

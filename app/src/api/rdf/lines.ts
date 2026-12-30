@@ -134,9 +134,9 @@ export function nodeAtLine(model: OntologyModel, line: number): string | null {
 /** What a view says about one node, and where the file writes it: for node pages, issues and /vocab. */
 export interface NodeFacts {
   id: string;
-  /** Its name in the view (its graph, else its labels query), else its id. */
+  /** Its name in the view (its graph, else its listed names), else its id. */
   label: string;
-  /** Its kind's legend name in the view's graph, else what its labels query says. */
+  /** Its kind's legend name in the view's graph, else its listed kind name. */
   kind: string | null;
   blank: boolean;
   /** No triples about it in the file. */
@@ -149,7 +149,7 @@ export interface NodeFacts {
   incoming: string[];
 }
 
-/** The view's part: its graph, and its labels query's names and kinds. */
+/** The view's part: its graph, and the names and kinds of what its draw rows draw or list. */
 export interface ViewFacts {
   graph: OntologyGraph | null;
   labels: Record<string, string>;

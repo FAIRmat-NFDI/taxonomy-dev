@@ -34,7 +34,7 @@ function TreeSkeleton() {
 }
 
 /**
- * Column 1: grouped hierarchy (WebProtégé-style tree) from the selected view's tree query.
+ * Column 1: grouped hierarchy (WebProtégé-style tree) from the selected view's draw rows (derive.ts).
  * Rendered in the desktop column and in the mobile nav drawer, so it depends on nothing
  * but Redux (the model), the view's run (shared with its graph) and the URL (the selection, the view).
  */
@@ -72,7 +72,7 @@ export function HierarchyPanel() {
         {(status === 'idle' || status === 'loading' || (status === 'ready' && view.pending)) && <TreeSkeleton />}
         {status === 'ready' && view.error && (
           <Alert severity="error" sx={{ mx: 1 }}>
-            The view’s tree query failed: {view.error.message}
+            The view’s queries failed: {view.error.message}
           </Alert>
         )}
         {status === 'login-required' && (

@@ -67,8 +67,12 @@ export interface ColumnMap {
   flags: string;
   /** A derived link's source node in the file (where the reverse lookup finds it). */
   from: string;
+  /** A node row's tree folder ("A/B": folder B in folder A; none = the top level), see derive.ts. */
+  group: string;
+  /** "false": the node row only lists the thing (tree, names), it draws nothing. */
+  drawn: string;
 }
-export const DEFAULT_MAP: ColumnMap = { label: 'label', kind: 'kind', legend: 'kindName', order: 'order', stack: 'up', flags: 'flags', from: 'from' };
+export const DEFAULT_MAP: ColumnMap = { label: 'label', kind: 'kind', legend: 'kindName', order: 'order', stack: 'up', flags: 'flags', from: 'from', group: 'group', drawn: 'drawn' };
 
 const MAX_LABEL = 40;
 const number = (value: string | undefined) => (value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined);

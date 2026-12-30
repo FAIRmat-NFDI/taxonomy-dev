@@ -2,6 +2,7 @@ PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
 
 # The OWL view's graph as h r t rows (presets/README.md), from what the view's queries made (GRAPH ?out):
 #  links   every triple there (not types, names or statements); an rdf:Statement with an rdfs:label = a labelled link;
@@ -9,8 +10,9 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 #          (a statement's prov:wasDerivedFrom), so the reverse lookup finds where the file writes it.
 #  nodes   every typed thing and every end of a link, one row per type: the table below names the kind and
 #          orders the legend; the node shows the kind ordered first
-# A name in several languages gives one row per language (?lang); the UI picks one (views' "facetColumns").
-SELECT ?h ?r ?t ?label ?lang ?kind ?kindName ?order ?up ?from
+#  folders the /doc tree's: ?group per node row (below); the tree, the chips and the names are these rows (presets/README.md)
+# A name in several languages gives one row per language (?lang); the UI picks one.
+SELECT ?h ?r ?t ?label ?lang ?kind ?kindName ?order ?up ?from ?group ?drawn
 WHERE {
   {
     {
@@ -56,6 +58,72 @@ WHERE {
     # rdf:nil = no type (an unbound ?key would match every row of the table).
     BIND(COALESCE(?type, rdf:nil) AS ?key)
   }
+  UNION
+  {
+    # The /doc tree's folders (?group, unbound = the top level), as node rows that only list a thing (?drawn false):
+    # a thing the view draws takes its folder from them; one it does not draw (the ontology, its imports, expressions
+    # drawn as links) is listed only. Folders come in ?groupOrder.
+    {
+      VALUES (?type ?group ?groupOrder) {
+        (owl:Ontology "Metadata" -2) (owl:Class UNDEF 0) (owl:NamedIndividual "Individuals" 1) (owl:ObjectProperty "Object properties" 2)
+        (owl:DatatypeProperty "Data properties" 3) (owl:AnnotationProperty "Annotation properties" 4) (rdfs:Datatype "Datatypes" 5)
+      }
+      ?h a ?type .
+      FILTER(isIRI(?h) && !REGEX(STR(?h), "^http://www.w3.org/(1999/02/22-rdf-syntax-ns|2000/01/rdf-schema|2002/07/owl|2001/XMLSchema)#"))
+    }
+    UNION { [] a owl:Ontology ; owl:imports ?h . BIND("Metadata/Imports" AS ?group) BIND(-1 AS ?groupOrder) }
+    UNION
+    {
+      # Axioms about several things at once (no IRI), and general class axioms (an anonymous class on the left).
+      {
+        VALUES (?type ?group ?groupOrder) {
+          (owl:AllDisjointClasses "Axioms/Disjoint classes" 10) (owl:AllDisjointProperties "Axioms/Disjoint properties" 12)
+          (owl:AllDifferent "Axioms/Different individuals" 13) (owl:NegativePropertyAssertion "Axioms/Negative assertions" 14)
+          (owl:Axiom "Axioms/Annotated axioms" 15)
+        }
+        ?h a ?type .
+      }
+      UNION
+      {
+        ?h rdfs:subClassOf|owl:equivalentClass|owl:disjointWith ?any .
+        FILTER NOT EXISTS { ?owner ?link ?h }
+        BIND("Axioms/General class axioms" AS ?group)
+        BIND(11 AS ?groupOrder)
+      }
+      FILTER(isBlank(?h))
+    }
+    UNION
+    {
+      # Anonymous expressions written inside a named thing (nested ones are part of their parent's name).
+      ?s ?p ?h .
+      FILTER(isIRI(?s) && isBlank(?h) && ?p != owl:withRestrictions && ?p != rdf:subject && ?p != rdf:object)
+      FILTER NOT EXISTS { ?h rdf:first [] }
+      FILTER NOT EXISTS { ?h a rdf:Statement }
+      # The view chain copies a nested expression's IRIs up to the outer one: a real and / or / one of points at a list.
+      BIND(
+        IF(EXISTS { ?h owl:intersectionOf/rdf:first [] }, 2,
+        IF(EXISTS { ?h owl:unionOf/rdf:first [] }, 3,
+        IF(EXISTS { ?h owl:oneOf/rdf:first [] }, 5,
+        IF(EXISTS { ?h owl:complementOf ?c FILTER(isBlank(?c)) }, 4,
+        IF(EXISTS { ?h owl:onProperty|owl:onProperties [] }, 1,
+        IF(EXISTS { ?h owl:complementOf|owl:datatypeComplementOf [] }, 4,
+        IF(EXISTS { ?h owl:onDatatype [] }, 6,
+        IF(EXISTS { ?h owl:inverseOf [] }, 7,
+        IF(EXISTS { ?h a ?t9 FILTER(isIRI(?t9) && !STRSTARTS(STR(?t9), STR(owl:)) && !STRSTARTS(STR(?t9), STR(rdfs:))) }, 8, 9))))))))) AS ?n)
+      VALUES (?n ?group) {
+        (1 "Expressions/Restrictions") (2 "Expressions/Intersections") (3 "Expressions/Unions") (4 "Expressions/Complements")
+        (5 "Expressions/Enumerations") (6 "Expressions/Data ranges") (7 "Expressions/Inverse properties")
+        (8 "Expressions/Anonymous individuals") (9 "Expressions/Other")
+      }
+      BIND(20 + ?n AS ?groupOrder)
+    }
+    # Its name (the view's, or the ontology's title), one row per language; its kind: the type above, else the file's.
+    OPTIONAL { { SELECT ?h ?hLang (MIN(?l) AS ?hName) WHERE { { GRAPH ?out { ?h rdfs:label ?l } } UNION { ?h a owl:Ontology ; rdfs:label|dcterms:title ?l } FILTER(isLiteral(?l)) BIND(LANG(?l) AS ?hLang) } GROUP BY ?h ?hLang } }
+    OPTIONAL { ?h a ?fileType FILTER(!BOUND(?type) && isIRI(?fileType)) }
+    BIND(COALESCE(?hName, IF(isIRI(?h), REPLACE(STR(?h), "^.*[/#]", ""), ?none)) AS ?label)
+    BIND(COALESCE(?type, ?fileType, rdf:nil) AS ?key)
+    BIND(false AS ?drawn)
+  }
   # Kind names and legend order, by type or link IRI ("up": the layout stacks along it).
   OPTIONAL {
     VALUES (?key ?named ?legendName ?order ?up) {
@@ -100,3 +168,4 @@ WHERE {
   BIND(IF(?key = rdf:nil, ?none, COALESCE(?named, STR(?key))) AS ?kind)
   BIND(IF(?key = rdf:nil, ?none, COALESCE(?legendName, ?keyName, REPLACE(STR(?key), "^.*[/#]", ""))) AS ?kindName)
 }
+ORDER BY COALESCE(?groupOrder, 0)

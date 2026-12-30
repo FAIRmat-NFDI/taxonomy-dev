@@ -19,7 +19,7 @@ const flatten = (items: OverviewItem[]): OverviewItem[] => items.flatMap((i) => 
 const leaves = (item: OverviewItem | undefined) => flatten(item?.children ?? []).filter((i) => i.target);
 const roots = (item: OverviewItem | undefined) => (item?.children ?? []).map((i) => i.target);
 
-describe('buildOverview from the default tree query (owl/tree.rq)', () => {
+describe('buildOverview from the default base\'s draw rows (owl/draw.rq, derive.ts treeRows)', () => {
   it('groups like the design: Metadata, class roots, one group per kind, axioms and expressions', () => {
     const { items } = buildOverview(model, view);
     expect(items[0]!.label).toBe('Metadata');
@@ -49,7 +49,7 @@ describe('buildOverview from the default tree query (owl/tree.rq)', () => {
     expect(flatten(items).some((i) => i.label === 'has component some layer')).toBe(true);
   });
 
-  it('Metadata: tree rows (owl/tree.rq): the ontology, then its imports', () => {
+  it('Metadata: listing rows (?drawn false): the ontology, then its imports', () => {
     const metadata = buildOverview(model, view).items[0]!.children!;
     expect(metadata[0]).toMatchObject({ kind: 'thing', label: 'Taxonomy Playground showcase', target: 'https://example.org/fairmat/playground' });
     expect(metadata[1]).toMatchObject({ kind: 'group', label: 'Imports' });

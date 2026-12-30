@@ -4,6 +4,7 @@
  */
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 const LANG = 'tp_lang';
+const NAMES = 'tp_names';
 
 /** The language picked in the Filters dialog, or null (the data's most common one) when none is (or it cannot be read). */
 export function readLanguage(): string | null {
@@ -16,6 +17,18 @@ export function readLanguage(): string | null {
   } catch {
     return null;
   }
+}
+
+/** Technical names picked in the Filters dialog (cookie "technical"); annotated names otherwise. */
+export function readTechnical(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.cookie.split('; ').includes(`${NAMES}=technical`);
+}
+
+/** Remembers technical names; annotated (also Reset) clears the cookie. */
+export function writeTechnical(technical: boolean): void {
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${NAMES}=${technical ? 'technical' : ''}; Path=/; Max-Age=${technical ? ONE_YEAR_SECONDS : 0}; SameSite=Lax${secure}`;
 }
 
 /** Remembers the language; null (Reset) clears the cookie. */

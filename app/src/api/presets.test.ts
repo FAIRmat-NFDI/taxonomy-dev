@@ -34,9 +34,9 @@ describe('loadPresets: the app\'s own files (src/api/presets/), not the ontology
     expect(set.base.style.legend.nodes['owl:Class']).toEqual({ color: '#FFCC07', shape: 'ellipse' });
     expect(set.base.style.legend.edges['owl:allValuesFrom']).toEqual({ color: '#FF0066', line: 'dashed' });
     expect(set.bases[1]!.style).toEqual(set.base.style);
-    expect([set.base.draw, set.base.labels, set.base.tree, set.base.chips, set.base.details, ...set.base.panels.map((p) => p.query ?? '')].every((q) => typeof q === 'string')).toBe(true);
-    // A base without its own draw and labels queries uses the default base's.
-    expect(set.bases[1]!.draw).toBe(set.base.draw);
+    expect([set.base.draw, set.base.details, ...set.base.panels.map((p) => p.query ?? '')].every((q) => typeof q === 'string')).toBe(true);
+    // Taxonomy draws its own output (the class hierarchy): its tree and chips are its draw rows.
+    expect(set.bases[1]!.draw).toMatch(/Taxonomy base's output/);
     // The RDF base: no rules, every triple (its own draw query).
     expect([set.bases[2]!.rules, set.bases[2]!.draw]).toEqual([[], expect.stringMatching(/\?h \?r \?t FILTER\(!isLiteral\(\?t\)\)/)]);
     expect(set.warning).toBeNull();
@@ -128,25 +128,28 @@ describe('parseViews: views/*.json, the bases and the filters', () => {
     expect(one({ id: 'x', title: 'X', graph: ['s.rq'] }, { 'a.rq': Q, 's.rq': 'SELECT * WHERE { ?s ?p ?o }' })).toThrow(/only CONSTRUCT/);
   });
 
-  it('widget queries (all SELECT: "draw", "tree", "chips", "details", …): a base without its own uses the default base\'s', () => {
+  it('widget queries (all SELECT: "draw", "details", …): a base without its own uses the default base\'s; the tree, chips and names are the draw rows', () => {
     const S = 'SELECT ?item ?group WHERE { ?item a ?group }';
     const queries = { 'a.rq': Q, 't.rq': S, 'c.rq': S, 'd.rq': 'SELECT ?h ?r ?t WHERE { $this ?r ?t BIND($this AS ?h) }', 'own.rq': S };
     const { base, bases } = parseViews(
       views(
         [
-          { id: 'a', title: 'A', default: true, graph: ['a.rq'], tree: 't.rq', chips: 'c.rq', details: 'd.rq' },
-          { id: 'b', title: 'B', graph: ['a.rq'], chips: 'own.rq' },
+          { id: 'a', title: 'A', default: true, graph: ['a.rq'], draw: 't.rq', details: 'd.rq' },
+          { id: 'b', title: 'B', graph: ['a.rq'], draw: 'own.rq' },
         ],
         queries,
       ),
     );
-    expect([base.tree, base.chips, base.details]).toEqual([S, S, queries['d.rq']]);
-    expect([bases[1]!.tree, bases[1]!.chips, bases[1]!.details]).toEqual([S, S, queries['d.rq']]);
+    expect([base.draw, base.details]).toEqual([S, queries['d.rq']]);
+    expect([bases[1]!.draw, bases[1]!.details]).toEqual([S, queries['d.rq']]);
     const one = (view: object) => () => parseViews(views([{ id: 'a', title: 'A', default: true, graph: ['a.rq'], ...view }], queries));
-    expect(one({ tree: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
+    expect(one({ draw: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
     expect(one({ details: 'a.rq' })).toThrow(/a: a\.rq: only SELECT/);
-    expect(one({ chips: ['c.rq'] })).toThrow(/"chips" must name one query file/);
-    expect(one({ tree: 'none.rq' })).toThrow(/no query file none\.rq/);
+    expect(one({ details: ['c.rq'] })).toThrow(/"details" must name one query file/);
+    expect(one({ draw: 'none.rq' })).toThrow(/no query file none\.rq/);
+    // Old views files: the widgets these named are the draw rows now (the ?group column).
+    expect(one({ tree: 't.rq', chips: 'c.rq' })).toThrow(/a: "tree", "chips": the tree, the chips and the names come from the base's draw rows now/);
+    expect(one({ labels: 't.rq' })).toThrow(/"labels": .*remove it/);
   });
 
   it('"panels": the node page sections in order, each a renderer with its query (none for "graph") and style; inherited', () => {

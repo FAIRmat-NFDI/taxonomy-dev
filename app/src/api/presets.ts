@@ -44,11 +44,13 @@ export const APP_PRESET_FILES: PresetFiles = {
 /** A folder's files in file-name order (10-owl.json before 20-taxonomy.json). */
 const inOrder = (files: Record<string, string>) => Object.entries(files).sort(([a], [b]) => a.localeCompare(b));
 
-const BASE_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'style', 'draw', 'labels', 'tree', 'chips', 'details', 'panels', 'ontology', 'summary']);
+const BASE_KEYS = new Set(['id', 'title', 'description', 'default', 'hidden', 'graph', 'show', 'map', 'style', 'draw', 'details', 'panels', 'ontology', 'summary']);
 const FILTER_KEYS = new Set(['id', 'title', 'description', 'default', 'graph', 'hides', 'requires', 'style']);
 /** Widget query files and the query form each must have. */
-const WIDGETS = { draw: 'SELECT', labels: 'SELECT', tree: 'SELECT', chips: 'SELECT', details: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
+const WIDGETS = { draw: 'SELECT', details: 'SELECT', ontology: 'SELECT', summary: 'SELECT' } as const;
 const TOP_KEYS = new Set(['bases', 'filters']);
+/** Keys of old views files: these widgets are the base's draw rows now (derive.ts). */
+const DERIVED = ['labels', 'tree', 'chips'];
 const PANEL_KEYS = new Set(['title', 'as', 'query', 'style', 'group', 'hint', 'badge', 'layout', 'labels', 'scope', 'notes']);
 /** A base's panels as written (only the lists of objects: parseViews checks the rest). */
 const panelsOf = (view: Record<string, unknown>) => (Array.isArray(view.panels) ? (view.panels as unknown[]).filter((p): p is Record<string, unknown> => !!p && typeof p === 'object') : []);
@@ -70,7 +72,7 @@ export function joinStyles(styles: GraphStyle[]): GraphStyle {
 /**
  * The bases and filters of views/*.json, combined in file-name order and checked. A later file's entry with the
  * same id replaces the earlier one. Known keys only, exactly one default base, every query file present and allowed
- * (checkRule), every style file present. A base without its own widget query (tree, chips, details, …), panels, map
+ * (checkRule), every style file present. A base without its own widget query (draw, details, …), panels, map
  * or style uses the default base's. A filter adds queries (`graph`) or hides things (`hides`); its `requires` names
  * the bases it fits (none = any).
  * Errors name the file and the entry.
@@ -132,6 +134,8 @@ export function parseViews(app: PresetFiles, repo: PresetFiles | null = null): {
   const common = (view: Record<string, unknown>, file: string, keys: Set<string>) => {
     const name = view.id as string;
     const fail = (message: string) => failIn(file)(`${name}: ${message}`);
+    const derived = keys === BASE_KEYS ? DERIVED.filter((k) => Object.hasOwn(view, k)) : [];
+    if (derived.length) fail(`${derived.map((k) => `"${k}"`).join(', ')}: the tree, the chips and the names come from the base's draw rows now (the ?group column, presets/README.md): remove it.`);
     const unknown = Object.keys(view).filter((k) => !keys.has(k));
     if (unknown.length) fail(`unknown key ${unknown.map((k) => `"${k}"`).join(', ')}.`);
     if (typeof view.title !== 'string' || !view.title) fail('"title" is missing.');

@@ -21,5 +21,6 @@ export { isIri, type GraphPreset, type PresetFilter, type PanelLabels, type Pane
 export { EMPTY_STYLE, legendOverrides, withExtraStyle, type GraphStyle, type GraphStyleRule, type LegendOverrides } from './rdf/presetStyle';
 export { DEFAULT_MAP, drawnBy, graphFromRows, graphRootFor, withoutItems, type ColumnMap, type GraphEdge, type GraphNode, type LinkKind, type NodeKind, type OntologyGraph } from './rdf/graph';
 export { commonLanguage, itemsOf, languagesOf, marksOf, narrowedView, narrowRows, type NarrowChoice } from './rdf/narrow';
+export { compactWith, prefixesOf, technicalRows, type Compact } from './rdf/names';
 export * from './errors';
 export type * from './types';
